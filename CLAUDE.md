@@ -27,7 +27,7 @@ packages/    contracts · protocols (codecs Huawei puros) · algorithms · simul
 infra/       db/migrations (SQL canónico, única fuente) · db/seeds (solo sintéticos) · aws/
 docs/        adr/ y documentos vivos
 ```
-Monolito modular; dominio puro sin imports de RN/TypeORM/AWS. Detalle en `ARCHITECTURE.md`.
+Monolito modular; dominio puro sin imports de RN/TypeORM/AWS. **Android primero**: lo dependiente de plataforma va detrás de un puerto (adaptador Android ahora, iOS después; ADR 0003). Detalle en `ARCHITECTURE.md`.
 
 ## Trampas que fallan en silencio
 - **Ausente ≠ 0**: métrica no soportada o faltante se guarda/muestra como ausente (`null`/`unavailable`), nunca como cero ni interpolada.

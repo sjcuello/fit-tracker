@@ -6,14 +6,13 @@
 | --- | --- |
 | [`CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md`](./CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md) | Especificación principal: objetivos, arquitectura, roadmap por fases con gates y criterios de aceptación. |
 | [`constitution.md`](./constitution.md) | Principios innegociables del repo. |
-| `PROGRESS.md` | Estado de cada fase y su gate, con evidencia. *(Fase 0)* |
-| `DEVICE_CAPABILITIES.md` | Matriz de hardware y resultados de pruebas propias con la Band 10. *(Fase 0)* |
-| `REUSE_MATRIX.md` | Inventario de soluciones comunitarias por feature y decisión de uso. *(Fase 0)* |
-| `third-party.md` | Procedencia, licencia, decisión de uso y atribución de código de terceros. *(Fase 0)* |
-| `adr/` | Decisiones de arquitectura (`NNNN-<tema>.md`: contexto, opciones, decisión, consecuencias). *(Fase 0)* |
+| [`PROGRESS.md`](./PROGRESS.md) | Estado de cada fase y su gate, inventario del entorno y pasos pendientes. |
+| [`DEVICE_CAPABILITIES.md`](./DEVICE_CAPABILITIES.md) | Matriz de hardware y resultados de pruebas propias con la Band 10. |
+| [`REUSE_MATRIX.md`](./REUSE_MATRIX.md) | Inventario de soluciones comunitarias por feature y decisión de uso. |
+| [`third-party.md`](./third-party.md) | Procedencia, licencia, decisión de uso y atribución de código de terceros. |
+| [`adr/`](./adr/) | Decisiones de arquitectura (`NNNN-<tema>.md`: contexto, opciones, decisión, consecuencias). |
+| [`research/`](./research/) | Informes de investigación fechados sobre las referencias comunitarias (rutas y líneas exactas). No se reescriben: una investigación nueva es un archivo nuevo. |
 | `BLE_PROTOCOL.md`, `TEST_MATRIX.md`, `RUNBOOK.md`, `ALGORITHMS.md` | Se crean cuando la fase correspondiente los necesita (maestro §3.3, §10). |
-
-*(Fase N)* = todavía no existe; lo crea esa fase.
 
 ## Cómo decidir dónde escribir algo nuevo
 
