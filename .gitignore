@@ -1,0 +1,20 @@
+node_modules/
+dist/
+build/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+
+# Environment variables
+.env*
+!.env.example
+
+# Reference copies of community repos (master §2.1): never part of the product
+.research/
+
+# Local CodeGraph index (SQLite, rebuilt with `codegraph init`)
+.codegraph/
+
+# Playwright MCP session artifacts
+.playwright-mcp/

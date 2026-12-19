@@ -1,0 +1,183 @@
+schema: spec-driven
+
+# Contexto del proyecto
+# Se le muestra a la IA cuando crea artefactos de planificación.
+context: |
+  PRODUCTO
+  Plataforma personal (no comercial) de salud y actividad para dos
+  usuarios (Santiago, Android; Meli, iPhone), cada uno con su Huawei
+  Band 10 y su cuenta. App React Native que lee la pulsera por BLE,
+  persiste offline-first en SQLite y sube lotes (~cada 2 h) a un backend
+  propio NestJS + PostgreSQL 17; dashboard web React + Vite.
+
+  FUENTE DE VERDAD
+  docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md (el "maestro") es la
+  especificación principal: objetivos (§1), evidencia comunitaria y
+  capacidades (§2), arquitectura (§3), entorno local (§4), laboratorio BLE
+  (§5), background (§6), modelo de datos (§7), sync (§8), backend (§9),
+  algoritmos (§10), UX (§11), seguridad (§12), AWS (§13), tests (§14),
+  roadmap con gates (§15), Definition of Done (§16). Toda propuesta
+  referencia la fase y la sección del maestro que la origina. No
+  re-planificar lo que el maestro ya decidió: convertirlo en trabajo
+  verificable.
+
+  CONSTITUCIÓN DEL REPO
+  docs/constitution.md tiene los principios innegociables (evidencia
+  física, reutilizar antes de desarrollar, ausente ≠ 0, ownership
+  server-side, idempotencia, local primero, datos sensibles,
+  autorización del dueño, la spec manda, tests contra PostgreSQL real,
+  simple y portable, idioma). Leerlo antes de proponer o diseñar.
+
+  CÓMO SE ORGANIZA EL TRABAJO
+  - docs/PROGRESS.md: estado de cada fase y gate (lo exige el maestro).
+  - openspec/changes/: un change por entregable verificable de una fase.
+  - docs/adr/: decisiones transversales; el design.md las referencia en
+    vez de repetirlas. Decisiones pendientes de ADR (maestro §17):
+    workflow RN (Expo prebuild vs bare), librería BLE y fallback nativo,
+    proveedor auth, identidad de registros, runner de migraciones SQL,
+    rollup/retención, destino cloud y presupuesto.
+  - docs/DEVICE_CAPABILITIES.md y docs/REUSE_MATRIX.md: evidencia de
+    hardware y de reutilización.
+
+  ESTADO ACTUAL (2026-12-19)
+  Sin código de producto. Solo existen el maestro y la configuración de
+  agente/OpenSpec. La Fase 0 (spike de hardware y validación de
+  arquitectura) es la próxima. No asumir que existe ningún paquete,
+  script o carpeta del monorepo sin verificarlo.
+
+  STACK (maestro §3.2, a confirmar por ADR donde se indica)
+  pnpm (+ Turborepo si agrega valor) · React Native/TypeScript con build
+  nativa o Expo prebuild + dev client (nunca Expo Go con BLE) ·
+  react-native-ble-plx candidato, módulo Swift/Kotlin si JS no es
+  confiable · SQLite (expo-sqlite candidato) · NestJS + TypeORM sobre
+  PostgreSQL 17, REST `/v1`, OpenAPI · React + Vite · Docker Compose en
+  local · AWS Amplify Gen 3 + Lambda + API Gateway como candidato de nube
+  (Fase 5, solo con autorización).
+
+  TRAMPAS QUE FALLAN EN SILENCIO, NO CON ERROR
+  - Ausente ≠ 0: guardar 0 por una métrica no soportada falsea toda
+    estadística posterior. Nunca interpolar huecos.
+  - Capacidad comunitaria ≠ capacidad de nuestra unidad/firmware.
+    Resultados simulados separados de los reales.
+  - Pasos/calorías: acumulado vs delta; sumar acumulados duplica. Media
+    de medias sin ponderar por N es incorrecta.
+  - Tiempo: UTC (`timestamptz`), `recordedAt`/`receivedAt`/`ingestedAt`
+    separados, zona IANA `America/Argentina/Cordoba`; no convertir dos
+    veces; sueño que cruza medianoche se asocia a la fecha de despertar.
+  - `userId` provisto por el cliente nunca es identidad ni ownership.
+  - HRV del dispositivo (`avgHrv`) no equivale a un RMSSD propio; no
+    derivar RR de BPM promediado.
+  - TypeORM `synchronize=true` o migraciones autogeneradas compiten con
+    el SQL canónico de `infra/db/migrations`: un solo runner por entorno.
+  - `localhost` en el teléfono es el teléfono, no la Mac.
+
+  GUÍA ADICIONAL POR OPERACIÓN (propose / explore / update / sync)
+  El hook `operations:` de este archivo solo admite `apply`/`archive`;
+  esta guía cubre las otras operaciones con skill propia
+  (`openspec-propose`, `openspec-explore`, `openspec-update-change`,
+  `openspec-sync-specs`).
+  - Propose: revisar el código real, `openspec/changes/archive/`,
+    `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md` antes de proponer, para
+    no proponer algo que ya existe o que la comunidad ya resolvió.
+    Respetar el orden de fases y sus gates (maestro §15): no proponer
+    trabajo de una fase cuyo gate previo no está cumplido, salvo que el
+    maestro lo permita (ej. vertical slice simulado si falta hardware).
+    Usar `skip_specs: true` si no cambia comportamiento observable.
+  - Explore: para decisiones abiertas (las de ADR pendientes) antes de
+    comprometerse a un proposal. Modo de pensamiento: no escribir código
+    ni artefactos salvo pedido explícito.
+  - Update: mantener coherencia entre proposal/specs/design/tasks; si una
+    decisión nueva cambia el alcance, reflejarla en las 4 piezas. Nunca
+    edita código.
+  - Sync: fusionar inteligentemente los deltas de `specs/` del change en
+    `openspec/specs/` (agregar un escenario sin copiar todo el
+    requirement), nunca sobrescribir con copy-paste completo. Confirmar
+    que el capability path coincide EXACTAMENTE antes de fusionar.
+
+  IDIOMA
+  Los artefactos de planificación se escriben en español; código e
+  identificadores en inglés.
+
+# Reglas por artefacto
+rules:
+  proposal:
+    - "Referenciar la fase y la sección del maestro
+      (docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md) que originan el change.
+      Si el trabajo no está en el maestro, decirlo explícitamente y
+      justificar por qué hace falta."
+    - "Marcar con **BREAKING** todo lo que invalide contratos existentes
+      (especialmente `packages/contracts`, el contrato HTTP `/v1` y el
+      esquema de SQLite/PostgreSQL consumido por apps ya instaladas)."
+    - "Un change puramente de herramientas, estructura o documentación,
+      que no altera comportamiento observable, declara `skip_specs: true`
+      en su .openspec.yaml y explica por qué."
+    - "Si el change toca hardware, iPhone, AWS o credenciales reales,
+      listar qué requiere intervención o autorización de Santiago y qué
+      queda `blocked/unverified` sin ella."
+    - "Indicar qué se reutiliza de la comunidad (fila de
+      docs/REUSE_MATRIX.md) y por qué se escribe código nuevo para el gap."
+  specs:
+    - "Los requisitos describen comportamiento real, nunca una simulación
+      de UI. Ownership, autenticación, sincronización offline e
+      interacción con la pulsera tienen consecuencias reales."
+    - "Los requisitos de sincronización cubren idempotencia ante
+      reintentos y respuesta perdida, mismo batchId con payload distinto
+      (409), revisiones (igual = noop, anterior no pisa a nueva) y lote
+      all-or-nothing."
+    - "Toda métrica especifica unidad, fuente (`huawei_history`,
+      `huawei_live`, `simulator`, `derived`, ...), tipo (`measured`,
+      `device_estimate`, `computed`, `missing`) y qué pasa cuando falta
+      (escenario explícito de dato ausente, nunca 0)."
+    - "Los requisitos sobre datos de usuario incluyen un escenario de
+      acceso cruzado: el usuario A no puede leer ni modificar recursos de B."
+    - "Los requisitos que dependen de una capacidad del dispositivo citan
+      su estado en docs/DEVICE_CAPABILITIES.md; si no es `supported`,
+      el requisito va detrás de un feature flag o queda como experimental."
+  design:
+    - "Consultar la skill que corresponda ANTES de decidir un patrón
+      backend. Están en .agents/skills/ y hay que invocarlas: no se cargan
+      solas. `nodejs-backend-patterns` para módulos NestJS, errores,
+      auth/ownership, sync idempotente y PostgreSQL; `nodejs-best-practices`
+      para patrones async, seguridad y arquitectura."
+    - "Reutilizar antes de crear: piezas ya existentes del repo y
+      soluciones comunitarias registradas en docs/REUSE_MATRIX.md. No
+      duplicar modelos entre frontend y backend: `packages/contracts` es
+      la fuente."
+    - "Decisiones transversales van a un ADR en docs/adr/ y el design lo
+      referencia. Las decisiones se justifican con la alternativa
+      descartada y por qué."
+    - "El dominio (`packages/protocols`, `packages/algorithms`,
+      `packages/contracts`) no importa React Native, TypeORM ni AWS."
+    - "El contrato HTTP se publica vía OpenAPI; todo endpoint nuevo queda
+      documentado y cubierto por un test de contrato."
+  tasks:
+    - "Incluir tareas de verificación concretas: qué comando se corre y
+      qué resultado se espera. 'Probar que funciona' no es una tarea."
+    - "Las tareas que requieren hardware físico se marcan como tales y
+      su resultado se registra en docs/DEVICE_CAPABILITIES.md; si no se
+      pueden ejecutar, quedan `blocked/unverified`, nunca `done`."
+    - "Cerrar con una tarea de actualizar docs/PROGRESS.md (y
+      REUSE_MATRIX/DEVICE_CAPABILITIES si corresponde)."
+
+# Guía por operación
+# El hook `operations:` del CLI SOLO admite dos IDs: `apply` y `archive`
+# (cualquier otra clave tira "Unknown operation ID" y se ignora). La guía
+# para propose/explore/update/sync vive en el bloque `context:` de arriba.
+operations:
+  apply:
+    guidance:
+      - "ANTES de escribir código backend, consultá la skill que
+        corresponda en .agents/skills/ (`nodejs-backend-patterns`,
+        `nodejs-best-practices`): no se cargan solas."
+      - "REVISAR las trampas (arriba, sección TRAMPAS) antes de escribir
+        migraciones, parsers, agregaciones o consultas."
+      - "No enviar comandos a la pulsera, instalar en iPhone, tocar AWS ni
+        usar credenciales reales sin autorización explícita de Santiago."
+      - "Correr lint, typecheck y la suite de tests correspondiente antes
+        de dar por cerrado un change; reportar la salida real."
+  archive:
+    guidance:
+      - "Antes de archivar, confirmar que las verificaciones que el change
+        declaró están en verde de verdad, no por omisión, y que las de
+        hardware tienen evidencia o quedaron `blocked/unverified`."
+      - "Actualizar docs/PROGRESS.md con el estado de la fase."
