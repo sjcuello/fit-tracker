@@ -16,4 +16,4 @@
 
 - [x] 3.1 `pnpm -r typecheck` y `pnpm -r test` en verde (116/116)
 - [x] 3.2 Actualizar `docs/PROGRESS.md`
-- [ ] 3.3 **blocked/unverified** — filas reales guardadas: la pulsera reporta 0 pasos y 0 minutos desde el reset
+- [x] 3.3 Filas reales guardadas (2026-12-20): minutos con pasos y FC, y una noche; los mismos conteos en el teléfono y en PostgreSQL, sin duplicados

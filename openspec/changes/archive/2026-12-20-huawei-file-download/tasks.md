@@ -12,4 +12,4 @@
 
 - [x] 3.1 `pnpm typecheck` y `pnpm test` en verde (102/102)
 - [x] 3.2 Actualizar `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md`
-- [ ] 3.3 **unverified** — descarga de `sequence_data/SLEEP_DETAILS` contra la Band 10: el 2026-12-19 (pulsera recién reseteada) el init respondió estado `144001`, probablemente sin datos; repetir después de una noche de uso
+- [x] 3.3 Descarga de `sequence_data/SLEEP_DETAILS` contra la Band 10: el 2026-12-19 (pulsera recién reseteada) el init respondió `144001`; el 2026-12-20, después de una noche de uso, descargó la noche y la app la guardó y la envió (24 tramos)

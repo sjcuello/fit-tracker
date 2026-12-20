@@ -9,5 +9,5 @@
 
 - [x] 2.1 `pnpm typecheck` y `pnpm test` en verde (111/111)
 - [x] 2.2 Actualizar `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md`
-- [ ] 2.3 **blocked/unverified** — resumen y etapas de una noche real de la Band 10: requiere el vínculo, una noche de uso y la descarga (`huawei-file-download` 3.3); confirmar unidades de tiempo y gates 143/199
-- [ ] 2.4 **decisión pendiente** — si hace falta activar TruSleep en la pulsera (escritura de ajuste) para que registre el detalle
+- [x] 2.3 Noche real de la Band 10 (2026-12-20): resumen (02:53 a 10:18, puntaje 84) y 24 tramos de etapas; los horarios salen coherentes, así que son segundos Unix. Los gates 143/199 no quedaron registrados: la descarga funcionó sin comprobarlos aparte
+- [x] 2.4 TruSleep: no hizo falta escribir el ajuste; la pulsera registró la noche como quedó después del reset

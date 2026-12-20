@@ -25,9 +25,9 @@ IDs pseudonimizados. Nunca MAC, número de serie, ID de cuenta Huawei ni claves 
 | Reconexión sin re-pair | observado una vez (21:07, tras un corte) | unknown | Gadgetbridge | — |
 | Modelo, firmware, batería | **verificado** | unknown | Gadgetbridge | — |
 | FC en vivo (BPM) | unknown | unknown | Gadgetbridge, Huawhoop | — |
-| FC histórica | blocked/unverified (sin datos tras el reset) | unknown | Gadgetbridge, Band Health Sync | — |
-| Pasos / actividad / calorías | protocolo responde; valores unverified (0 pasos tras el reset) | unknown | Gadgetbridge | — |
-| Sueño (sesión + etapas) | protocolo responde; archivo vacío | unknown | Gadgetbridge, Huawhoop | — |
+| FC histórica | protocolo responde y guarda valores (2026-12-20); precisión unverified (paso 8) | unknown | Gadgetbridge, Band Health Sync | — |
+| Pasos / actividad / calorías | protocolo responde y guarda valores (2026-12-20); precisión unverified (paso 8) | unknown | Gadgetbridge | — |
+| Sueño (sesión + etapas) | **verificado** (2026-12-20): una noche con resumen, puntaje y 24 tramos, sin escribir TruSleep | unknown | Gadgetbridge, Huawhoop | — |
 | HRV nocturna (`avgHrv`) | unknown | unknown | Huawhoop | — |
 | SpO2 histórica | unknown | unknown | Gadgetbridge, Huawhoop | — |
 | Respiración nocturna | unknown | unknown | Huawhoop | — |
