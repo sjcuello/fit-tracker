@@ -2,7 +2,7 @@
 // Each kind has its own database.
 
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
-import { pendingSync, readHours, syncOwner, upsertDevice, type HourSummary, type PendingSync } from '@fit-tracker/storage';
+import { pendingSync, readableError, readHours, syncOwner, upsertDevice, type HourSummary, type PendingSync } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -113,7 +113,7 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
       setDay(await load(kind, shown));
       setDaysAgo(shown);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(readableError(failure));
       // What was saved before the failure is still worth showing.
       await load(kind, shown).then(setDay, () => undefined);
     }
@@ -142,7 +142,7 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
       `Lectura: ${plural(reading.saved, 'minuto nuevo o corregido', 'minutos nuevos o corregidos')} desde el ` +
       `${new Date(reading.from * 1000).toLocaleDateString('es-AR')} ${time(reading.from * 1000)}` +
       (reading.malformed ? `, ${plural(reading.malformed, 'ilegible', 'ilegibles')}` : '') +
-      (reading.sleepError ? `. Sueño sin leer (${reading.sleepError})` : `. Noches: ${reading.nights.length}`);
+      (reading.sleepError ? `. Sueño sin leer (${readableError(reading.sleepError)})` : `. Noches: ${reading.nights.length}`);
     // Shown before sending: without a connection the reading is safe in the phone anyway.
     setResult(read);
     if (session) setResult(`${read}\n${await send(session)}`);

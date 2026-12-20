@@ -14,5 +14,5 @@
 ## 3. Cierre
 
 - [x] 3.1 `pnpm --filter @fit-tracker/protocols typecheck` y `test` en verde, con la salida real reportada
-- [ ] 3.2 **blocked/unverified** — GCM contra el dispositivo: **requiere hardware** (captura propia redacted); queda `blocked/unverified` hasta el paso 7 de la Fase 0
+- [x] 3.2 GCM contra la Band 10 (2026-12-20): LinkParams da `deviceSupportType 4` y `encryptMethod 0`, así que la sesión usa AES-GCM con IV de 16 bytes, y cada lectura real descifra y verifica el tag. Sin vector en el repo: con datos reales expondría la clave de sesión. La prueba de autenticación usa ahora los valores reales y otra cubre `encryptMethod 1`
 - [x] 3.3 Actualizar `docs/PROGRESS.md`, `docs/REUSE_MATRIX.md` (decisión "portado" en las filas del codec) y el estado del ADR 0001

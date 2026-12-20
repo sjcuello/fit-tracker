@@ -12,4 +12,4 @@
 
 - [x] 3.1 `pnpm typecheck` y `pnpm test` en verde, con la salida real reportada
 - [x] 3.2 Documentar el mapa de comandos de la Band 10 observado por BHS en `docs/DEVICE_CAPABILITIES.md` y actualizar `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md`
-- [ ] 3.3 **blocked/unverified** — bitmaps crudos de la Band 10: **requiere hardware** (próxima captura propia, redactada)
+- [x] 3.3 Captura propia (2026-12-20, diagnóstico "Reconectar"): la lista de comandos decodificada por nuestro codec coincide con la de BHS servicio por servicio; ExpandCapability crudo (33 bytes) y bits 143/199 en `DEVICE_CAPABILITIES.md`. Sin identificadores

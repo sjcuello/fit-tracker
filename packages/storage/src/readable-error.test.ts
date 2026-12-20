@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { readableError } from './readable-error.ts';
+
+const REJECTED = "Call to function 'HuaweiBle.connect' has been rejected.\n→ Caused by: ";
+
+test('GATT 133 while connecting asks to bring the band closer', () => {
+  assert.equal(
+    readableError(new Error(`${REJECTED}Disconnected (GATT status 133)`)),
+    'No se pudo conectar con la pulsera. Acercala al teléfono y probá de nuevo.',
+  );
+});
+
+test('a connect timeout says the band did not answer', () => {
+  assert.equal(
+    readableError(new Error(`${REJECTED}kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 10000 ms`)),
+    'La pulsera no respondió a tiempo. ¿Está cerca y con batería?',
+  );
+});
+
+test('messages already meant for the person are kept', () => {
+  for (const text of ['La pulsera ya se está usando', 'Sin conexión con la API', 'La API respondió 500: la sesión sigue abierta']) {
+    assert.equal(readableError(new Error(text)), text);
+  }
+});
+
+test('anything unknown keeps its original text, errors or not', () => {
+  assert.equal(readableError(new Error('estado 144001')), 'estado 144001');
+  assert.equal(readableError('algo raro'), 'algo raro');
+});

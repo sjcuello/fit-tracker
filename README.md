@@ -63,7 +63,28 @@ adb reverse tcp:3000 tcp:3000                     # el teléfono llega a la API 
 
 La app instalada así abre sin la Mac. Para desarrollar con recarga al guardar: `adb reverse tcp:8081 tcp:8081` y `pnpm --filter @fit-tracker/mobile start`. **No desinstalarla**: se pierden la base cifrada y la vinculación con la pulsera.
 
-Para ver tus datos en la web: en la app, abrir **Mis datos**, entrar con tu cuenta y tocar **Actualizar**: lee la pulsera ya vinculada y envía. Nada se envía solo. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
+Para ver tus datos en la web: en la app, abrir **Mis datos**, entrar con tu cuenta y tocar **Actualizar**: lee la pulsera ya vinculada y envía. Con **Segundo plano** encendido, la app también lee y envía sola cada 15 minutos o más, con red. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
+
+## Usar sin cable (Tailscale)
+
+La web y la API se abren por HTTPS desde el teléfono, en casa o afuera, sin abrir puertos de la Mac ([ADR 0011](docs/adr/0011-acceso-sin-cable-por-tailscale.md)). Solo entran los dispositivos de tu tailnet.
+
+Una sola vez:
+
+1. Instalar Tailscale en la Mac y en el teléfono, con la misma cuenta.
+2. En la consola de administración de Tailscale, activar **MagicDNS**, **HTTPS Certificates** y **Serve**.
+3. Crear `.env` en la raíz (lo lee Compose; ver `.env.example`) con `PUBLIC_HOST=<mac>.<tailnet>.ts.net` y aplicarlo con `docker compose up -d`.
+4. Crear `apps/mobile/.env.local` (ver `apps/mobile/.env.example`) con `EXPO_PUBLIC_API_URL=https://<mac>.<tailnet>.ts.net:8443` y reinstalar la app con `pnpm --filter @fit-tracker/mobile install:phone`: la URL queda fija al compilar.
+
+```bash
+pnpm remote:up       # web en https://<mac>.<tailnet>.ts.net y API en el puerto 8443
+pnpm remote:status   # qué se está publicando
+pnpm remote:down     # deja de publicar (borra toda la configuración de serve)
+```
+
+Queda publicado aunque se reinicie la Mac, hasta `pnpm remote:down`. Si `tailscale` no está en el `PATH`, los scripts usan el de la app de macOS. Desde el teléfono, la web solo ofrece el login con contraseña: Alice y Bob entran solo en la Mac.
+
+Si la Mac está dormida o apagada, el teléfono guarda lo que lee y lo envía en el próximo intento. Sin `EXPO_PUBLIC_API_URL` la app vuelve al USB: `adb reverse tcp:3000 tcp:3000`.
 
 ## Ejemplo de pedido
 

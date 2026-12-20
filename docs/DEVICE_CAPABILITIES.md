@@ -71,6 +71,12 @@ Observado el 2026-12-19 en el log de BHS v0.92.10 (`HuaweiState`, después de Su
 | 30, 32, 34 | 01 |
 | 35 | 03 04 |
 
+Confirmado el 2026-12-20 con nuestra app (botón "Reconectar" del diagnóstico, codec propio de `packages/protocols`): la misma lista, servicio por servicio.
+
+ExpandCapability (33 bytes, crudo, el 2026-12-20): `ff3f014006c0784000a6bc420269820f8782a1150c2dc40a8c410000010c000008`. Bits 143 (sueño por diccionario) y 199 (hora de acostarse): encendidos.
+
+Enlace (LinkParams, el 2026-12-20): protocolo 2, slice 244, MTU 244, `authVersion 1`, `deviceSupportType 4`, `bondState 2`, `encryptMethod 0`. El cifrado es AES-GCM con IV aleatorio de 16 bytes porque `deviceSupportType` es 4 (no por `encryptMethod`, que es 0); la sesión funciona así en cada lectura.
+
 Nota: el servicio 0x19 declara `0x01`, el comando de FC puntual que BHS agrega para la Band 10 (sin probar todavía); `0x19/0x04` de la tabla de GB no aparece.
 
 ## Registro de pruebas

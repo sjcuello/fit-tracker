@@ -242,7 +242,8 @@ class FakeBand {
   }
 }
 
-const band10 = { deviceSupportType: 4, encryptMethod: 1, authVersion: 1 };
+// LinkParams of our Band 10 (NOR-B19, 5.0.0.167), read on 2026-12-20: GCM comes from deviceSupportType 4.
+const band10 = { deviceSupportType: 4, encryptMethod: 0, authVersion: 1 };
 const deps = () => ({ hashes, cipher, randomBytes: seededRandom(), now: () => 1_700_000_000_000 });
 
 describe('authenticate against a simulated band', () => {
@@ -306,6 +307,12 @@ describe('authenticate against a simulated band', () => {
 
   it('works with CBC PIN encryption (encryptMethod 0, deviceSupportType 1)', async () => {
     const band = new FakeBand({ deviceSupportType: 1, encryptMethod: 0, authVersion: 1 });
+    const result = await authenticate(band.exchange, { deviceUuid: 'A1B2', phoneModel: 'Pixel' }, deps());
+    assert.deepEqual(result.session.secretKey, band.lastReturnKey);
+  });
+
+  it('works with GCM PIN encryption (encryptMethod 1, deviceSupportType 4)', async () => {
+    const band = new FakeBand({ ...band10, encryptMethod: 1 });
     const result = await authenticate(band.exchange, { deviceUuid: 'A1B2', phoneModel: 'Pixel' }, deps());
     assert.deepEqual(result.session.secretKey, band.lastReturnKey);
   });

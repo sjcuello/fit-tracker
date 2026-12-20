@@ -6,6 +6,7 @@ import {
   batteryLevelRequest,
   enableAutomaticHeartRate,
   fitnessTotalsRequest,
+  hasExpandCapability,
   linkParamsRequest,
   parseBatteryLevel,
   parseFitnessTotals,
@@ -39,6 +40,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  * band that was reset by hand: binding one still bound to another app reset it (PROGRESS, step 6),
  * so authenticate() aborts in that case.
  */
+const hex = (n: number) => n.toString(16).padStart(2, '0');
+
 export default function App() {
   const [devices, setDevices] = useState<ScanResult[]>([]);
   const [selected, setSelected] = useState<ScanResult>();
@@ -108,6 +111,11 @@ export default function App() {
       append(bind ? 'Vinculada: authToken guardado en el Keystore' : 'Autenticada');
       const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
       append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`);
+      // Firmware facts, no identifiers: what DEVICE_CAPABILITIES.md records.
+      for (const [service, list] of caps.commands) append(`  ${hex(service)}: ${list.map(hex).join(' ')}`);
+      const expand = caps.expandCapabilities;
+      append(`  ExpandCapability (${expand?.length ?? 0} bytes): ${expand ? Array.from(expand, hex).join('') : 'no'}`);
+      append(`  bit 143 (sueño por diccionario): ${hasExpandCapability(expand, 143)}, bit 199 (hora de acostarse): ${hasExpandCapability(expand, 199)}`);
       if (write === 'heartRate') {
         // Configuration write: only from the confirmed button.
         if (supportsCommand(caps, FITNESS_SERVICE_ID, AUTOMATIC_HEART_RATE_ID)) {

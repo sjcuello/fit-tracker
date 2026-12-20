@@ -18,7 +18,10 @@
     "token:dev": "pnpm --silent --filter @fit-tracker/api token:dev",
     "user:create": "pnpm --silent --filter @fit-tracker/api build && node --env-file=apps/api/.env apps/api/dist/apps/api/src/auth/accounts-cli.js create",
     "user:password": "pnpm --silent --filter @fit-tracker/api build && node --env-file=apps/api/.env apps/api/dist/apps/api/src/auth/accounts-cli.js password",
-    "simulate": "node packages/simulator/src/cli.ts"
+    "simulate": "node packages/simulator/src/cli.ts",
+    "remote:up": "ts=$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale) && $ts serve --bg 5173 && $ts serve --bg --https=8443 3000",
+    "remote:down": "$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale) serve reset",
+    "remote:status": "$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale) serve status"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.12.0",
