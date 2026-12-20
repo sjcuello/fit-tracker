@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_HEART_RATE_ID,
   DEVICE_CONFIG_SERVICE_ID,
   HuaweiLink,
   authenticate,
@@ -7,6 +8,7 @@ import {
   FITNESS_TOTALS_ID,
   discoverCapabilities,
   downloadFile,
+  enableAutomaticHeartRate,
   fetchStepRecords,
   fitnessTotalsRequest,
   generateDeviceUuid,
@@ -21,6 +23,7 @@ import {
   parseBatteryLevel,
   parseLinkParams,
   setupDevice,
+  supportsCommand,
 } from '@fit-tracker/protocols/huawei';
 import { saveSleepSession, saveStepSamples, upsertDevice } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
@@ -134,7 +137,7 @@ export default function App() {
       );
     });
 
-  const authenticateAndRead = (device: ScanResult, bind: boolean, setup = false) =>
+  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate') =>
     withLink(device, async (link) => {
       const authToken = bind ? undefined : await secureStore.get(authTokenKey(device.address));
       if (!bind && !authToken) throw new Error('No hay authToken guardado para esta pulsera: primero vincular');
@@ -155,7 +158,16 @@ export default function App() {
       const caps = await discoverCapabilities(link.exchange, result.link.sliceSize);
       const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
       append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`);
-      if (setup) {
+      if (write === 'heartRate') {
+        // Configuration write: only from the confirmed button.
+        if (supportsCommand(caps, FITNESS_SERVICE_ID, AUTOMATIC_HEART_RATE_ID)) {
+          await enableAutomaticHeartRate(link.exchange);
+          append('FC automática: activada');
+        } else {
+          append('FC automática: la pulsera no declara el comando, no se escribió nada');
+        }
+      }
+      if (write === 'setup') {
         // Configuration writes (time, agreements, setup status...): only from the confirmed button.
         const results = await setupDevice(link, caps, {
           now: Math.floor(Date.now() / 1000),
@@ -212,13 +224,20 @@ export default function App() {
     }
   }
 
+  function confirmHeartRate(device: ScanResult) {
+    Alert.alert('FC automática', 'Activa en la pulsera la medición automática de frecuencia cardíaca. Gasta algo más de batería.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Activar', onPress: () => authenticateAndRead(device, false, 'heartRate') },
+    ]);
+  }
+
   function confirmSetup(device: ScanResult) {
     Alert.alert(
       'Configuración inicial',
       'Escribe en la pulsera la hora, la aceptación de acuerdos y el fin del emparejamiento (como Gadgetbridge). Sin reset ni firmware.',
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Configurar', onPress: () => authenticateAndRead(device, false, true) },
+        { text: 'Configurar', onPress: () => authenticateAndRead(device, false, 'setup') },
       ],
     );
   }
@@ -261,6 +280,7 @@ export default function App() {
           <Button title="Vincular" onPress={() => confirmBind(selected)} disabled={busy} />
           <Button title="Reconectar" onPress={() => authenticateAndRead(selected, false)} disabled={busy} />
           <Button title="Configuración inicial" onPress={() => confirmSetup(selected)} disabled={busy} />
+          <Button title="FC automática" onPress={() => confirmHeartRate(selected)} disabled={busy} />
         </View>
       )}
       <Text style={styles.section}>Log</Text>

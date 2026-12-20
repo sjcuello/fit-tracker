@@ -13,6 +13,7 @@ import {
 } from './__fixtures__/gadgetbridge-vectors.ts';
 import { decodeZeroIv, encodeZeroIv } from './__fixtures__/zero-iv.ts';
 import {
+  enableAutomaticHeartRate,
   fetchStepRecords,
   parseFitnessTotals,
   parseMessageCount,
@@ -130,5 +131,26 @@ describe('step data beyond the vectors', () => {
     asked.length = 0;
     await fetchStepRecords(band([5]), 0, 1); // band jumps past the count: stop
     assert.deepEqual(asked, [0]);
+  });
+
+  it('enables automatic heart rate and reports a rejection', async () => {
+    const band = (status: number) => async (req: AuthRequest): Promise<Tlv> => {
+      assert.equal(req.serviceId, 0x07);
+      assert.equal(req.commandId, 0x17);
+      assert.deepEqual(serializeTlv(req.tlv), Uint8Array.of(0x01, 0x01, 0x01));
+      return [{ tag: 0x7f, value: tlvValue.u32(status) }];
+    };
+    await enableAutomaticHeartRate(band(100_000));
+    await assert.rejects(enableAutomaticHeartRate(band(100_009)), { code: 'COMMAND_REJECTED' });
+  });
+
+  it('leaves out vital signs the band did not measure', () => {
+    // Seen on the Band 10: heart rate 64 with resting heart rate 0.
+    const minute = (hr: number, spo2: number, resting: number) =>
+      parseStepData(record(0, [{ offset: 0, data: [0xc0, 0x03, hr, spo2, resting] }])).samples[0]!;
+    assert.equal(minute(64, 0, 0).heartRate, 64);
+    assert.ok(!('spo2' in minute(64, 0, 0)) && !('restingHeartRate' in minute(64, 0, 0)));
+    const invalid = minute(0xff, 0xff, 0xff);
+    assert.ok(!('heartRate' in invalid) && !('spo2' in invalid) && !('restingHeartRate' in invalid));
   });
 });

@@ -17,7 +17,8 @@ export type HuaweiCodecErrorCode =
   | 'TIMEOUT'
   | 'LINK_CLOSED'
   | 'FILE_DOWNLOAD'
-  | 'MALFORMED_SEQUENCE';
+  | 'MALFORMED_SEQUENCE'
+  | 'COMMAND_REJECTED';
 
 export class HuaweiCodecError extends Error {
   public readonly code: HuaweiCodecErrorCode;

@@ -68,6 +68,8 @@ export {
   FITNESS_TOTALS_ID,
   STEP_COUNT_ID,
   STEP_DATA_ID,
+  AUTOMATIC_HEART_RATE_ID,
+  enableAutomaticHeartRate,
   fetchStepRecords,
   fitnessTotalsRequest,
   parseFitnessTotals,

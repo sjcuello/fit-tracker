@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ported from Gadgetbridge devices/huawei/packets/FitnessData.java (MessageCount, MessageData.StepResponse,
-// FitnessTotals) and service/devices/huawei/requests/GetStepDataCountRequest.java, GetStepDataRequest.java
+// FitnessTotals, EnableAutomaticHeartrate) and service/devices/huawei/requests/GetStepDataCountRequest.java, GetStepDataRequest.java
 // @ b7bbf2c3b.
 
 import type { AuthExchange } from './auth.ts';
@@ -11,6 +11,7 @@ export const FITNESS_SERVICE_ID = 0x07;
 export const FITNESS_TOTALS_ID = 0x03;
 export const STEP_COUNT_ID = 0x0a;
 export const STEP_DATA_ID = 0x0b;
+export const AUTOMATIC_HEART_RATE_ID = 0x17;
 const TIMEOUT_MS = 5_000;
 
 /** One minute of activity. Absent fields were not reported by the band (Gadgetbridge uses -1). */
@@ -68,6 +69,9 @@ export function parseStepData(tlv: Tlv): StepRecord {
   return { number, timestamp, samples };
 }
 
+/** The Band 10 sends 0 for a vital sign it did not measure; 0xFF is -1 (not measured) in Gadgetbridge. */
+const measured = (value: number, max = 0xfe): number | undefined => (value === 0 || value > max ? undefined : value);
+
 /**
  * Feature bitmap 1 (bit 0x80 = bitmap 2 follows): 2-byte BE values except tags 0x20 and 0x40 (1 byte).
  * 0x02 steps, 0x04 calories, 0x08 distance, 0x40 heart rate. Bitmap 2, 1 byte each: 0x01 SpO2,
@@ -93,21 +97,45 @@ function parseMinute(timestamp: number, data: Uint8Array): StepSample {
     if (bit === 0x02) sample.steps = value;
     else if (bit === 0x04) sample.calories = value;
     else if (bit === 0x08) sample.distance = value;
-    else if (bit === 0x40) sample.heartRate = value;
-    else sample.unknown.push({ bitmap: 1, tag: bit, value });
+    else if (bit === 0x40) {
+      const heartRate = measured(value);
+      if (heartRate !== undefined) sample.heartRate = heartRate;
+    } else sample.unknown.push({ bitmap: 1, tag: bit, value });
   }
   for (let bit = 0x01; bit <= 0x80; bit <<= 1) {
     if (!(bitmap2 & bit)) continue;
     if (data.length - i < 1) return fail('Data is too short for selected features.');
     const value = data[i++]!;
-    if (bit === 0x01) sample.spo2 = value;
-    else if (bit === 0x02) sample.restingHeartRate = value;
-    else sample.unknown.push({ bitmap: 2, tag: bit, value });
+    if (bit === 0x01) {
+      const spo2 = measured(value, 100);
+      if (spo2 !== undefined) sample.spo2 = spo2;
+    } else if (bit === 0x02) {
+      const restingHeartRate = measured(value);
+      if (restingHeartRate !== undefined) sample.restingHeartRate = restingHeartRate;
+    } else sample.unknown.push({ bitmap: 2, tag: bit, value });
   }
   return sample;
 }
 
 export const fitnessTotalsRequest = (): Tlv => [{ tag: 0x01, value: new Uint8Array(0) }];
+
+/**
+ * Configuration write: turns on the automatic heart rate measurement, which is what fills the heart
+ * rate of the per-minute records. Throws if the band answers with an error status.
+ */
+export async function enableAutomaticHeartRate(exchange: AuthExchange): Promise<void> {
+  const reply = await exchange({
+    serviceId: FITNESS_SERVICE_ID,
+    commandId: AUTOMATIC_HEART_RATE_ID,
+    tlv: [{ tag: 0x01, value: tlvValue.bool(true) }],
+    sliced: true,
+    timeoutMs: TIMEOUT_MS,
+  });
+  const status = getUint(reply, 0x7f);
+  if (status !== undefined && status !== 100_000) {
+    throw new HuaweiCodecError('COMMAND_REJECTED', `Automatic heart rate rejected with status ${status}`);
+  }
+}
 
 /** Today's totals, summed over the 0x83 containers. */
 export function parseFitnessTotals(tlv: Tlv): { steps: number; calories: number; distance: number } {

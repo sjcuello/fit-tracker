@@ -92,4 +92,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Paso 8 (parcial, 23:20): la pulsera muestra 13 pasos y nuestra lectura da 13, tanto en los totales del día como en la suma de los registros por minuto; la fila quedó en la base cifrada. Sin muestras de FC todavía; calorías 0 y distancia 7 (unidades sin confirmar, sin perfil de usuario).
 
-Próximo: FC (verificar si la medición continua está activa en la pulsera, sin cambiarla sin aprobación) y una muestra de pasos más grande; perfil de usuario; sueño tras una noche y `144001`. Después, comparar pasos/FC con la pulsera (paso 8) y el sueño tras una noche; confirmar `144001`. Decidir TruSleep.
+- FC automática (change `huawei-automatic-heart-rate`, escritura aprobada por Santiago): una medición manual en la pulsera (68 lpm) no aparece en los registros por minuto. Portado `0x07/0x17`, solo encender, con botón y confirmación; la Band 10 lo declara y lo aceptó (23:28). 23:31: 2 muestras (64–75 lpm) leídas y guardadas. La primera lectura con FC destapó un bug: la FC en reposo no medida llega como `0`, el `CHECK` la rechazaba y revertía todo el lote; ahora el parser deja ausentes los `0` y los valores fuera de rango de FC, FC en reposo y SpO2. 123/123 tests.
+
+Próximo: comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
