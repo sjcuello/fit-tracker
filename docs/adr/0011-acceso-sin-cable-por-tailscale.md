@@ -26,6 +26,7 @@
 - Tailscale es un tercero autorizado: ve metadatos (dispositivos, IPs, cuenta), no el contenido.
 - Afuera de casa funciona solo si la Mac está despierta; si no, la app guarda y reintenta (ADR 0006).
 - `PUBLISHED_ON_LOOPBACK` ya no alcanza como garantía: con un proxy en la Mac, loopback no significa "nadie más". Por eso el login sin contraseña rechaza los encabezados de proxy.
-- `unverified` hasta instalar Tailscale: qué `Host` y qué encabezados entrega `tailscale serve`. Si cambiara el `Host` a loopback, los encabezados de proxy siguen cerrando el login sin contraseña; si no mandara ninguno, habría que revisar esta decisión antes de publicar.
+- Verificado el 2026-12-20: `tailscale serve` conserva el `Host` del tailnet (con su puerto) y agrega `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto` y `Tailscale-User-*`. Si una versión futura dejara de mandarlos, habría que revisar el login sin contraseña.
+- La web oculta el login sin contraseña fuera de la Mac, porque la API lo rechaza por cualquier otro nombre.
 - iOS usa la app Tailscale y el mismo nombre; ATS queda conforme por ser una CA pública.
 - Actualiza ADR 0007 (puertos y login sin contraseña), 0009 (Wi-Fi y cookie `Secure`) y 0010 (destino de los datos).

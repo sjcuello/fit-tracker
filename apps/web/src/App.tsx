@@ -144,19 +144,26 @@ function Login(props: {
           {error}
         </p>
       )}
-      <h2>Datos simulados</h2>
-      <p>Usuarios inventados de desarrollo, sin contraseña.</p>
-      <div className="row">
-        <button disabled={busy} onClick={() => enterAs('alice')}>
-          Entrar como Alice
-        </button>
-        <button disabled={busy} onClick={() => enterAs('bob')}>
-          Entrar como Bob
-        </button>
-      </div>
+      {ON_THIS_MAC && (
+        <>
+          <h2>Datos simulados</h2>
+          <p>Usuarios inventados de desarrollo, sin contraseña.</p>
+          <div className="row">
+            <button disabled={busy} onClick={() => enterAs('alice')}>
+              Entrar como Alice
+            </button>
+            <button disabled={busy} onClick={() => enterAs('bob')}>
+              Entrar como Bob
+            </button>
+          </div>
+        </>
+      )}
     </main>
   );
 }
+
+/** The API refuses the login without password by any other name (ADR 0011). */
+const ON_THIS_MAC = ['127.0.0.1', 'localhost'].includes(location.hostname);
 
 const sourceOf = (device?: Device): Source =>
   device?.manufacturer === 'Synthetic' ? 'simulator' : 'huawei_history';

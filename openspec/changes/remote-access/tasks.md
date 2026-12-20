@@ -13,8 +13,9 @@
 
 ## 3. Con Tailscale (los pasos de cuenta los hace Santiago)
 
-- [ ] 3.1 Instalar Tailscale en la Mac y el moto g84 con la misma cuenta; activar MagicDNS y HTTPS Certificates
-- [ ] 3.2 Ver qué `Host` y encabezados recibe la API detrás de `tailscale serve` (paso 3 del plan) y confirmar el diseño
-- [ ] 3.3 `PUBLIC_HOST` en `.env`, `docker compose up -d`, `tailscale serve --bg 5173` y `tailscale serve --bg --https=8443 3000`; los puertos siguen en `127.0.0.1`
-- [ ] 3.4 App con `EXPO_PUBLIC_API_URL=https://<nombre>:8443`, sin cable: envío por Wi-Fi y por datos móviles, sin duplicados
-- [ ] 3.5 Web desde el teléfono: login con contraseña, cookie `Secure`, Día/Semana/Mes
+- [x] 3.1 Tailscale 1.106.7 en la Mac (paquete firmado por Tailscale Inc. y notarizado) y en el moto g84, misma cuenta; MagicDNS, HTTPS Certificates y Serve activados por Santiago
+- [x] 3.2 Detrás de `tailscale serve` llegan el `Host` del tailnet con su puerto, `X-Forwarded-For` (reemplaza el del cliente), `X-Forwarded-Host`, `X-Forwarded-Proto: https` y `Tailscale-User-*`: el diseño se sostiene
+- [x] 3.3 `PUBLIC_HOST` en `.env`, `docker compose up -d`, `tailscale serve --bg 5173` y `tailscale serve --bg --https=8443 3000`; 3000, 5173 y 5432 siguen solo en `127.0.0.1`; el login sin contraseña da 401 por los dos nombres
+- [x] 3.4 App con `EXPO_PUBLIC_API_URL` en `apps/mobile/.env.local` y sin `adb reverse`: "Actualizar" envió por Wi-Fi y por datos móviles (Wi-Fi apagado), y el segundo plano envió solo; sin duplicados en PostgreSQL
+- [x] 3.5 Web desde el Chrome del teléfono: carga por el nombre del tailnet, sin desborde, y solo ofrece el login con contraseña (Alice y Bob solo en la Mac)
+- [ ] 3.6 Entrar a la web desde el teléfono con la contraseña (la escribe Santiago) y recorrer Día, Semana y Mes
