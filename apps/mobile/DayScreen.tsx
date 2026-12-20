@@ -4,6 +4,7 @@
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import {
   getCursor,
+  heartRateCoverage,
   pendingSync,
   readableError,
   readHours,
@@ -593,6 +594,7 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
   const steps = hours.filter((h) => h.stepMinutes > 0);
   const heart = hours.filter((h) => h.heartRateMinutes > 0);
   const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
+  const coverage = heartRateCoverage(hours, day.from, day.until);
   const all = Array.from({ length: Math.ceil((day.until - day.from) / HOUR) }, (_, i) => {
     const start = day.from + i * HOUR;
     return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0 };
@@ -612,7 +614,7 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
         {...(heart.length
           ? {
               value: `${Math.min(...heart.map((h) => h.heartRateMin!))}–${Math.max(...heart.map((h) => h.heartRateMax!))}`,
-              detail: `lpm, mínima y máxima · ${plural(sum(heart.map((h) => h.heartRateMinutes)), 'minuto medido', 'minutos medidos')}`,
+              detail: `lpm, mínima y máxima · FC en ${coverage.withHeartRate} de ${coverage.elapsed} horas`,
             }
           : {})}
       >

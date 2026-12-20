@@ -27,6 +27,7 @@ interface DayRow {
   hr_minutes: number | null;
   hr_min: number | null;
   hr_max: number | null;
+  hr_hours: number | null;
   sessions: number | null;
   longest_minutes: number | null;
   sleep_score: number | null;
@@ -45,6 +46,7 @@ const toDay = (r: DayRow): DaySummary => ({
           minBpm: r.hr_min!,
           maxBpm: r.hr_max!,
           minutes: r.hr_minutes,
+          hours: r.hr_hours!,
         },
       }
     : {}),
@@ -85,6 +87,7 @@ function total(rows: DayRow[]): DailySummary['total'] {
             minBpm: Math.min(...heart.map(r => r.hr_min!)),
             maxBpm: Math.max(...heart.map(r => r.hr_max!)),
             minutes: heartMinutes,
+            hours: sum(heart.map(r => r.hr_hours!)),
             days: heart.length,
           },
         }
@@ -158,8 +161,10 @@ export class MetricsService {
     await this.devices.assertOwned(userId, deviceId);
 
     // One statement, so a batch arriving meanwhile cannot leave days of two moments. Sums and
-    // counts, not averages, so the range weighs every minute the same. A session belongs to the
-    // day it ends on; the longest one stands for the day, so a nap is not added to the night.
+    // counts, not averages, so the range weighs every minute the same. A local hour with one
+    // heart-rate minute counts as covered: the band does not measure every minute. A session
+    // belongs to the day it ends on; the longest one stands for the day, so a nap is not added to
+    // the night.
     const rows: DayRow[] = await this.database.query(
       `WITH bounds AS (
          SELECT $4::date::timestamp AT TIME ZONE $6 AS lo, $5::date::timestamp AT TIME ZONE $6 AS hi
@@ -167,7 +172,9 @@ export class MetricsService {
          SELECT (m.bucket_start AT TIME ZONE $6)::date AS day,
            sum(m.steps_delta)::int AS steps, count(m.steps_delta)::int AS step_minutes,
            sum(m.heart_rate_bpm)::int AS hr_sum, count(m.heart_rate_bpm)::int AS hr_minutes,
-           min(m.heart_rate_bpm)::int AS hr_min, max(m.heart_rate_bpm)::int AS hr_max
+           min(m.heart_rate_bpm)::int AS hr_min, max(m.heart_rate_bpm)::int AS hr_max,
+           count(DISTINCT date_trunc('hour', m.bucket_start AT TIME ZONE $6))
+             FILTER (WHERE m.heart_rate_bpm IS NOT NULL)::int AS hr_hours
          FROM minute_metrics m, bounds b
          WHERE m.device_id = $1 AND m.user_id = $2 AND m.source = $3
            AND m.bucket_start >= b.lo AND m.bucket_start < b.hi
@@ -185,7 +192,7 @@ export class MetricsService {
          ORDER BY day, longest_minutes DESC, end_at
        )
        SELECT to_char(d, 'YYYY-MM-DD') AS date, m.steps, m.step_minutes, m.hr_sum, m.hr_minutes,
-         m.hr_min, m.hr_max, n.sessions, n.longest_minutes, n.sleep_score
+         m.hr_min, m.hr_max, m.hr_hours, n.sessions, n.longest_minutes, n.sleep_score
        FROM generate_series($4::date, $5::date - 1, interval '1 day') d
        LEFT JOIN minutes m ON m.day = d::date
        LEFT JOIN nights n ON n.day = d::date

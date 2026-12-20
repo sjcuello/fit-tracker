@@ -1,5 +1,7 @@
 // Weeks and months of local dates ('YYYY-MM-DD'). A week is ISO: Monday to Sunday.
 
+import type { DaySummary } from '@fit-tracker/contracts';
+
 import { addDays } from './day.ts';
 
 export type Period = 'week' | 'month';
@@ -64,3 +66,26 @@ export const shortDay = (date: string): string =>
 /** "lunes 15 de diciembre" in a reading or a label. */
 export const longDay = (date: string): string =>
   format(date, { weekday: 'long', day: 'numeric', month: 'long' });
+
+/** A past day with heart rate in fewer hours than this was not worn long enough to stand for it. */
+export const COMPLETE_HOURS = 12;
+
+/**
+ * Hours of the day with heart rate, of how many have begun, and whether the day is incomplete.
+ * Undefined without heart rate: that day has no data, it is not an incomplete one. Today counts
+ * the hours begun so far and is never incomplete before it ends.
+ */
+export function heartCoverage(
+  day: DaySummary,
+  today: string,
+  todayHours: number,
+): { hours: number; of: number; incomplete: boolean } | undefined {
+  if (!day.heartRate) return undefined;
+  const { hours } = day.heartRate;
+  return {
+    hours,
+    // ponytail: 24 also on a 23 or 25 hour day of a clock change; Cordoba has none.
+    of: day.date === today ? todayHours : 24,
+    incomplete: day.date < today && hours < COMPLETE_HOURS,
+  };
+}

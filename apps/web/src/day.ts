@@ -117,6 +117,20 @@ export function hourly(
   }));
 }
 
+/**
+ * Hours of [from, to) begun before `until` with at least one point, and how many have begun. The
+ * band does not measure heart rate every minute: an hour with one value was worn, one without is a gap.
+ */
+export function coverage(
+  points: readonly Point[],
+  from: number,
+  to: number,
+  until: number,
+): { hours: number; of: number } {
+  const begun = hourly(points, from, to).filter(h => h.start < until);
+  return { hours: begun.filter(h => h.summary).length, of: begun.length };
+}
+
 /** Round axis values that cover [min, max], about four steps. */
 export function ticks(min: number, max: number): number[] {
   const rough = Math.max(max - min, 1) / 4;

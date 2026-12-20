@@ -169,6 +169,9 @@ test('daily queries take local dates of at most a month, and an absent day is no
     dailySummarySchema.safeParse(answer(day)).success;
   assert.ok(valid({}));
   assert.ok(valid({ steps: { total: 0, minutes: 1 } }));
+  const heartRate = { averageBpm: 70, minBpm: 60, maxBpm: 80, minutes: 3 };
+  assert.ok(valid({ heartRate: { ...heartRate, hours: 2 } }));
+  assert.ok(!valid({ heartRate }));
   assert.ok(!valid({ steps: null }));
   assert.ok(!valid({ sleep: { sessions: 0, longestMinutes: 0 } }));
 });

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { periodRange, periodTitle, shiftPeriod } from './period.ts';
+import {
+  heartCoverage,
+  periodRange,
+  periodTitle,
+  shiftPeriod,
+} from './period.ts';
 
 test('a week goes from Monday to Sunday, also across months and years', () => {
   // 2026-12-20 is a Sunday, 2026-12-21 a Monday.
@@ -40,4 +45,25 @@ test('titles name the period in Spanish', () => {
     periodTitle('week', '2026-12-31'),
     'Semana del 28 de diciembre al 3 de enero de 2027',
   );
+});
+
+test('a past day with heart rate in fewer than 12 hours is incomplete, today never is', () => {
+  const day = (date: string, hours: number) => ({
+    date,
+    heartRate: { averageBpm: 70, minBpm: 60, maxBpm: 80, minutes: 30, hours },
+  });
+  const today = '2026-12-20';
+  assert.deepEqual(heartCoverage(day('2026-12-19', 11), today, 9), {
+    hours: 11,
+    of: 24,
+    incomplete: true,
+  });
+  assert.equal(heartCoverage(day('2026-12-19', 12), today, 9)?.incomplete, false);
+  assert.deepEqual(heartCoverage(day(today, 3), today, 9), {
+    hours: 3,
+    of: 9,
+    incomplete: false,
+  });
+  // No heart rate at all is no data, not an incomplete day.
+  assert.equal(heartCoverage({ date: '2026-12-19' }, today, 9), undefined);
 });

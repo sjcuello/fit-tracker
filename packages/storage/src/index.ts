@@ -11,3 +11,4 @@ export * from './band-reading.ts';
 export * from './background-run.ts';
 export * from './readable-error.ts';
 export * from './sleep-stages.ts';
+export * from './coverage.ts';

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Chart, type Scale } from './Chart.tsx';
 import { MINUTE, ticks } from './day.ts';
 import { MISSING, MissingKey, Tile } from './parts.tsx';
-import { longDay, shortDay } from './period.ts';
+import { heartCoverage, longDay, shortDay } from './period.ts';
 import { duration } from './sleep.ts';
 
 const number = (value: number) => Math.round(value).toLocaleString('es-AR');
@@ -14,6 +14,8 @@ export interface PeriodData {
   summary: DailySummary;
   /** Later days have not happened: they are not missing. */
   today: string;
+  /** Hours of today begun when it was read. */
+  todayHours: number;
 }
 
 export function PeriodView(props: {
@@ -24,6 +26,16 @@ export function PeriodView(props: {
   const { steps, heartRate, sleep } = total;
   const passed = days.filter(d => d.date <= props.data.today);
   const of = (withData: number) => `${withData} de ${passed.length} días`;
+  const { today, todayHours } = props.data;
+  const coverage = (d: DaySummary) => heartCoverage(d, today, todayHours);
+  const incomplete = passed.filter(d => coverage(d)?.incomplete).length;
+  /** "9 de 24 h, día incompleto". */
+  const hoursWithHeart = (d: DaySummary) => {
+    const c = coverage(d);
+    return (
+      c && `${c.hours} de ${c.of} h${c.incomplete ? ', día incompleto' : ''}`
+    );
+  };
 
   if (!steps && !heartRate && !sleep)
     return (
@@ -61,7 +73,7 @@ export function PeriodView(props: {
           value={heartRate && `${number(heartRate.averageBpm)} lpm`}
           detail={
             heartRate &&
-            `De ${number(heartRate.minutes)} min medidos en ${of(heartRate.days)}`
+            `${number(heartRate.hours)} h con FC en ${of(heartRate.days)}; ${incomplete} ${incomplete === 1 ? 'día incompleto' : 'días incompletos'}`
           }
         />
         <Tile
@@ -114,7 +126,8 @@ export function PeriodView(props: {
         <h2>Frecuencia cardíaca por día</h2>
         <p className="caption">
           La línea va de la mínima a la máxima del día; el punto es el promedio
-          de sus minutos medidos. <MissingKey />
+          de sus minutos medidos. Un día pasado con FC en menos de 12 de sus 24
+          horas es un día incompleto. <MissingKey />
         </p>
         <DailyChart
           label="Frecuencia cardíaca por día"
@@ -123,7 +136,7 @@ export function PeriodView(props: {
           yTicks={heartTicks}
           read={d =>
             d.heartRate &&
-            `${number(d.heartRate.averageBpm)} lpm promedio, ${d.heartRate.minBpm} – ${d.heartRate.maxBpm}`
+            `${number(d.heartRate.averageBpm)} lpm promedio, ${d.heartRate.minBpm} – ${d.heartRate.maxBpm}; FC en ${hoursWithHeart(d)}`
           }
           draw={(d, { left, width }, { y }, active) => {
             if (!d.heartRate) return null;
@@ -190,7 +203,7 @@ export function PeriodView(props: {
                 <th scope="col">Minutos con pasos</th>
                 <th scope="col">FC promedio</th>
                 <th scope="col">FC mínima y máxima</th>
-                <th scope="col">Minutos con FC</th>
+                <th scope="col">Horas con FC</th>
                 <th scope="col">Sesión de sueño más larga</th>
                 <th scope="col">Sesiones</th>
                 <th scope="col">Puntaje</th>
@@ -218,7 +231,7 @@ export function PeriodView(props: {
                       ? `${d.heartRate.minBpm} – ${d.heartRate.maxBpm} lpm`
                       : MISSING}
                   </td>
-                  <td>{d.heartRate?.minutes ?? 0}</td>
+                  <td>{hoursWithHeart(d) ?? MISSING}</td>
                   <td>{d.sleep ? hours(d.sleep.longestMinutes) : MISSING}</td>
                   <td>{d.sleep?.sessions ?? 0}</td>
                   <td>

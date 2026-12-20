@@ -2,6 +2,7 @@ import type { SleepNight } from '@fit-tracker/contracts';
 
 import { Chart } from './Chart.tsx';
 import {
+  coverage,
   gaps,
   HOUR,
   hourly,
@@ -51,6 +52,7 @@ export function DayView({ data }: { data: DayData }) {
     ...nights.map(n => Date.parse(n.endAt)),
   );
   const elapsed = Math.floor((until - from) / MINUTE);
+  const heartCoverage = coverage(heartRate, from, to, until);
   const covered = (minutes: number) =>
     `${number(minutes)} de ${number(elapsed)} min medidos`;
   const xTicks = hourly([], from, to).map(h => ({
@@ -83,7 +85,9 @@ export function DayView({ data }: { data: DayData }) {
         <Tile
           label="FC promedio"
           value={heart && `${number(heart.average)} lpm`}
-          detail={heart && covered(heart.minutes)}
+          detail={
+            heart && `FC en ${heartCoverage.hours} de ${heartCoverage.of} horas`
+          }
         />
         <Tile
           label="FC mínima y máxima"

@@ -11,7 +11,7 @@ La web SHALL cortar la línea y sombrear todo tramo de más de 5 minutos sin dat
 
 #### Scenario: Pulsera cargando
 - **WHEN** faltan 50 minutos de datos
-- **THEN** la línea se interrumpe, la zona queda sombreada y el resumen indica los minutos medidos
+- **THEN** la línea se interrumpe, la zona queda sombreada y el resumen de FC indica en cuántas horas hubo FC
 
 #### Scenario: Día sin datos
 - **WHEN** no hay ninguna muestra

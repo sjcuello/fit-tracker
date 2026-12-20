@@ -586,13 +586,26 @@ test('daily cuts days at the local midnight, weighs every minute and leaves empt
     {
       date: '2026-01-01',
       steps: { total: 100, minutes: 2 },
-      heartRate: { averageBpm: 60, minBpm: 60, maxBpm: 60, minutes: 1 },
+      heartRate: {
+        averageBpm: 60,
+        minBpm: 60,
+        maxBpm: 60,
+        minutes: 1,
+        hours: 1,
+      },
       sleep: { sessions: 1, longestMinutes: 500 },
     },
     {
       date: '2026-01-02',
       steps: { total: 5, minutes: 1 },
-      heartRate: { averageBpm: 100, minBpm: 100, maxBpm: 100, minutes: 3 },
+      // Three minutes of the same local hour: one hour with heart rate.
+      heartRate: {
+        averageBpm: 100,
+        minBpm: 100,
+        maxBpm: 100,
+        minutes: 3,
+        hours: 1,
+      },
       sleep: { sessions: 2, longestMinutes: 480, sleepScore: 80 },
     },
     { date: '2026-01-03' },
@@ -605,6 +618,7 @@ test('daily cuts days at the local midnight, weighs every minute and leaves empt
       minBpm: 60,
       maxBpm: 100,
       minutes: 4,
+      hours: 2,
       days: 2,
     },
     sleep: {

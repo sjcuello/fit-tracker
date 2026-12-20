@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   addDays,
+  coverage,
   dayRange,
   gaps,
   HOUR,
@@ -71,6 +72,24 @@ test('an hour without data has no total, an hour of zeros has 0', () => {
     min: 50,
     max: 70,
     average: 60,
+  });
+});
+
+test('heart rate coverage counts hours with a value among the ones begun', () => {
+  // Three minutes in the first hour, one in the third, none in the second.
+  const points = [at(0), at(1), at(59), at(150)];
+  assert.deepEqual(coverage(points, 0, 24 * HOUR, 24 * HOUR), {
+    hours: 2,
+    of: 24,
+  });
+  // Today at 02:31: the third hour has begun, later ones have not happened.
+  assert.deepEqual(coverage(points, 0, 24 * HOUR, 151 * MINUTE), {
+    hours: 2,
+    of: 3,
+  });
+  assert.deepEqual(coverage([], 0, 24 * HOUR, 24 * HOUR), {
+    hours: 0,
+    of: 24,
   });
 });
 

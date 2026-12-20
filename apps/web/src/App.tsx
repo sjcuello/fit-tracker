@@ -18,7 +18,7 @@ import {
   timeseries,
   type Session,
 } from './api.ts';
-import { addDays, dayRange, localDate } from './day.ts';
+import { addDays, dayRange, HOUR, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
 import { deviceLabel } from './devices.ts';
 import { ExportButton } from './ExportButton.tsx';
@@ -244,7 +244,10 @@ function Dashboard(props: {
             abort.signal,
           );
           if (abort.signal.aborted) return;
-          setShown({ view, data: { summary, today } });
+          const todayHours = Math.ceil(
+            (Date.now() - dayRange(today, me.timezone).from) / HOUR,
+          );
+          setShown({ view, data: { summary, today, todayHours } });
           setLoading(false);
           return;
         }

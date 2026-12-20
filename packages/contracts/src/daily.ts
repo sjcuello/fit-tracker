@@ -32,6 +32,8 @@ const heartRateSchema = z.strictObject({
   minBpm: bpm,
   maxBpm: bpm,
   minutes: count,
+  /** Local hours with at least one measured minute: the band does not measure every minute. */
+  hours: count,
 });
 const scoreSchema = z.number().nonnegative();
 

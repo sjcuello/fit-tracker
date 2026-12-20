@@ -1,7 +1,7 @@
 // Historial: the last week or month of the band, one row per local day, from this phone's database.
 // Missing days stay "Sin datos", never 0; averages only count days with data.
 
-import { readHours } from '@fit-tracker/storage';
+import { heartRateCoverage, readHours } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -24,6 +24,8 @@ interface DayRow {
   steps?: number;
   heartMin?: number;
   heartMax?: number;
+  /** Finished day with heart rate in fewer than 12 of its hours. */
+  incomplete: boolean;
   /** Longest night that ended that day, in milliseconds. */
   sleep?: number;
 }
@@ -35,7 +37,8 @@ async function loadDays(days: number): Promise<DayRow[]> {
   const today = new Date();
   const midnight = (shift: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + shift).getTime();
   const from = midnight(1 - days);
-  const hours = await readHours(db, deviceId, source, from, Date.now());
+  const now = Date.now();
+  const hours = await readHours(db, deviceId, source, from, now);
   const nights = await db.all<{ start_at: number; end_at: number }>(
     'SELECT start_at, end_at FROM sleep_sessions WHERE device_id = ? AND end_at >= ?',
     [deviceId, from],
@@ -50,6 +53,7 @@ async function loadDays(days: number): Promise<DayRow[]> {
     return {
       from: start,
       daysAgo: days - 1 - i,
+      incomplete: heartRateCoverage(inDay, start, Math.min(end, now), now >= end).incomplete,
       ...(steps.length ? { steps: steps.reduce((n, h) => n + (h.steps ?? 0), 0) } : {}),
       ...(heart.length
         ? { heartMin: Math.min(...heart.map((h) => h.heartRateMin!)), heartMax: Math.max(...heart.map((h) => h.heartRateMax!)) }
@@ -113,7 +117,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
                 onPress={() => onOpen(r.daysAgo)}
                 accessibilityLabel={`${new Date(r.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })}: ${
                   r.steps === undefined ? 'pasos sin datos' : `${r.steps} pasos`
-                }${r.heartMin ? `, FC ${r.heartMin} a ${r.heartMax}` : ''}${r.sleep ? `, sueño ${hm(r.sleep)}` : ''}`}
+                }${r.heartMin ? `, FC ${r.heartMin} a ${r.heartMax}${r.incomplete ? ', incompleto' : ''}` : ''}${r.sleep ? `, sueño ${hm(r.sleep)}` : ''}`}
               >
                 <Label size="note" muted style={styles.date}>
                   {new Date(r.from).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' })}
@@ -125,7 +129,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
                   {r.steps === undefined ? '—' : r.steps.toLocaleString('es-AR')}
                 </Label>
                 <Label size="note" style={[styles.value, styles.heart]}>
-                  {r.heartMin === undefined ? '—' : `${r.heartMin}–${r.heartMax}`}
+                  {r.heartMin === undefined ? '—' : `${r.incomplete ? '!' : ''}${r.heartMin}–${r.heartMax}`}
                 </Label>
                 <Label size="note" style={styles.value}>
                   {r.sleep ? hm(r.sleep) : '—'}
@@ -133,7 +137,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
               </Pressable>
             ))}
             <Label size="note" muted>
-              Columnas: día, pasos, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. Tocá un día para verlo.
+              Columnas: día, pasos, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. !: día incompleto, con FC en menos de 12 de sus 24 horas. Tocá un día para verlo.
             </Label>
           </Card>
           <Label size="note" muted>
@@ -154,5 +158,5 @@ const styles = StyleSheet.create({
   track: { flex: 1, height: 14, borderRadius: 4, justifyContent: 'center' },
   bar: { height: 14, borderRadius: 4 },
   value: { width: 48, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  heart: { width: 56 },
+  heart: { width: 62 },
 });
