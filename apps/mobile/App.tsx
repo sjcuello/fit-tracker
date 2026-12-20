@@ -3,22 +3,15 @@ import {
   HuaweiLink,
   linkParamsRequest,
   parseLinkParams,
-  type AesCipher,
 } from '@fit-tracker/protocols/huawei';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Button, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { HuaweiBle, androidBleTransport, type ScanResult } from './modules/huawei-ble';
+import { HuaweiBle, androidBleTransport, nativeCipher, nativeRandomBytes, type ScanResult } from './modules/huawei-ble';
+import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
 const SCAN_MS = 10_000;
-
-// ponytail: no native AES yet. Diagnostics only send unencrypted, pre-auth requests, so the
-// cipher is never called; the handshake needs a native AesCipher (Android Keystore/javax.crypto).
-const noCipher: AesCipher = {
-  encrypt: () => Promise.reject(new Error('AES not available yet')),
-  decrypt: () => Promise.reject(new Error('AES not available yet')),
-};
 
 // Identifiers stay out of screenshots: only the last two address bytes, and no name suffix.
 const maskAddress = (address: string) => `**:**:**:**:${address.slice(-5)}`;
@@ -67,12 +60,21 @@ export default function App() {
     }, SCAN_MS);
   }
 
+  async function runCryptoSelfTest() {
+    try {
+      const failures = await cryptoSelfTest();
+      append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`);
+    } catch (error) {
+      append(`Autoprueba cripto: error ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   async function readLinkParams(device: ScanResult) {
     HuaweiBle.stopScan();
     setScanning(false);
     setBusy(true);
     const label = `${maskName(device.name)} (${maskAddress(device.address)})`;
-    const link = new HuaweiLink(androidBleTransport, { cipher: noCipher });
+    const link = new HuaweiLink(androidBleTransport, { cipher: nativeCipher, randomBytes: nativeRandomBytes });
     try {
       append(`Conectando a ${label}…`);
       const mtu = await HuaweiBle.connect(device.address);
@@ -103,6 +105,7 @@ export default function App() {
     <View style={styles.container}>
       <Text style={styles.title}>Diagnóstico BLE</Text>
       <Button title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={scan} disabled={scanning || busy} />
+      <Button title="Autoprueba cripto" onPress={runCryptoSelfTest} disabled={busy} />
       <Text style={styles.section}>Dispositivos (tocá uno para leer LinkParams)</Text>
       {devices.map((d) => (
         <Pressable key={d.address} style={styles.device} disabled={busy} onPress={() => readLinkParams(d)}>

@@ -74,4 +74,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Adaptador BLE Android (ADR 0004): módulo Expo local `apps/mobile/modules/huawei-ble` en Kotlin (scan, conexión GATT `FE86`, MTU 512, notificaciones `FE02`, escritura con confirmación en `FE01`, una operación GATT a la vez) expuesto como `BleTransport`. Pantalla de diagnóstico en `App.tsx`: escanea, conecta, pide LinkParams y desconecta; muestra la MAC y el nombre BLE enmascarados. **No corre el handshake**: BHS sigue vinculada a la pulsera y un bind HiChain nuevo desde otra app ya provocó un reset (paso 6). Probada con la Band 10 (BHS cerrada con `force-stop`): conecta, negocia MTU 247 y LinkParams coincide con la captura de BHS. Detalle en `DEVICE_CAPABILITIES.md`.
 
-Próximo: `AesCipher` nativo para poder autenticar, y decidir cómo autenticar sin repetir el bind que reseteó la pulsera (la Band 10 está vinculada a BHS).
+- Cripto nativa (módulo `HuaweiCrypto` en Kotlin sobre JCA, sin dependencias): `AesCipher` (GCM con tag de 128 bits y AAD, CBC con PKCS#7), SHA-256, HMAC-SHA256, HKDF-SHA256 y bytes aleatorios (`SecureRandom`), porque Hermes no tiene WebCrypto. Autoprueba en la pantalla de diagnóstico con vectores RFC 4231/5869 y salidas de WebCrypto: **OK en el moto g84** (también confirma que Hermes tiene `TextDecoder`).
+
+Próximo: decidir cómo autenticar sin repetir el bind que reseteó la pulsera (la Band 10 está vinculada a BHS).

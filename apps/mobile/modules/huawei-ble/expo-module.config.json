@@ -1,6 +1,11 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "android": {
-    "modules": ["com.fittracker.huaweible.HuaweiBleModule"]
+    "modules": [
+      "com.fittracker.huaweible.HuaweiBleModule",
+      "com.fittracker.huaweible.HuaweiCryptoModule"
+    ]
   }
 }

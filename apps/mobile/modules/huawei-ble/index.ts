@@ -1,4 +1,4 @@
-import type { BleTransport } from '@fit-tracker/protocols/huawei';
+import type { AesCipher, BleTransport, HashFunctions, RandomBytes } from '@fit-tracker/protocols/huawei';
 import { NativeModule, requireNativeModule } from 'expo';
 
 export interface ScanResult {
@@ -33,3 +33,28 @@ export const androidBleTransport: BleTransport = {
     return () => subscription.remove();
   },
 };
+
+declare class HuaweiCryptoModule extends NativeModule {
+  aes(encrypt: boolean, mode: string, data: Uint8Array, key: Uint8Array, iv: Uint8Array, aad: Uint8Array | null): Promise<Uint8Array>;
+  sha256(data: Uint8Array): Promise<Uint8Array>;
+  hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uint8Array>;
+  hkdfSha256(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array>;
+  randomBytes(length: number): Uint8Array;
+}
+
+const HuaweiCrypto = requireNativeModule<HuaweiCryptoModule>('HuaweiCrypto');
+const bytes = async (result: Promise<Uint8Array>) => new Uint8Array(await result);
+
+/** Hermes has no WebCrypto: AES, hashes and randomness come from the platform (ADR 0003). */
+export const nativeCipher: AesCipher = {
+  encrypt: (mode, data, key, iv, aad) => bytes(HuaweiCrypto.aes(true, mode, data, key, iv, aad ?? null)),
+  decrypt: (mode, data, key, iv, aad) => bytes(HuaweiCrypto.aes(false, mode, data, key, iv, aad ?? null)),
+};
+
+export const nativeHashes: HashFunctions = {
+  sha256: (data) => bytes(HuaweiCrypto.sha256(data)),
+  hmacSha256: (key, data) => bytes(HuaweiCrypto.hmacSha256(key, data)),
+  hkdfSha256: (ikm, salt, info, length) => bytes(HuaweiCrypto.hkdfSha256(ikm, salt, info, length)),
+};
+
+export const nativeRandomBytes: RandomBytes = (length) => new Uint8Array(HuaweiCrypto.randomBytes(length));
