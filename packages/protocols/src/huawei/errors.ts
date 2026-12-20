@@ -11,7 +11,9 @@ export type HuaweiCodecErrorCode =
   | 'MALFORMED_TLV'
   | 'VALUE_OUT_OF_RANGE'
   | 'MISSING_KEY'
-  | 'CRYPTO';
+  | 'CRYPTO'
+  | 'AUTH_FAILED'
+  | 'AUTH_UNSUPPORTED';
 
 export class HuaweiCodecError extends Error {
   public readonly code: HuaweiCodecErrorCode;

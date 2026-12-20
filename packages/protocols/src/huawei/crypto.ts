@@ -13,11 +13,19 @@ export type AesMode = 'gcm' | 'cbc';
  * CBC uses PKCS#7 padding (Java's "PKCS5Padding" for 16-byte blocks).
  */
 export interface AesCipher {
-  encrypt(mode: AesMode, data: Uint8Array, key: Uint8Array, iv: Uint8Array): Promise<Uint8Array>;
-  decrypt(mode: AesMode, data: Uint8Array, key: Uint8Array, iv: Uint8Array): Promise<Uint8Array>;
+  /** aad: GCM additional authenticated data (HiChain); ignored by CBC. */
+  encrypt(mode: AesMode, data: Uint8Array, key: Uint8Array, iv: Uint8Array, aad?: Uint8Array): Promise<Uint8Array>;
+  decrypt(mode: AesMode, data: Uint8Array, key: Uint8Array, iv: Uint8Array, aad?: Uint8Array): Promise<Uint8Array>;
 }
 
 export type RandomBytes = (length: number) => Uint8Array;
+
+/** Audited hash primitives, injected per platform like AesCipher. HKDF is RFC 5869. */
+export interface HashFunctions {
+  sha256(data: Uint8Array): Promise<Uint8Array>;
+  hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uint8Array>;
+  hkdfSha256(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array>;
+}
 
 /** Mutable per-connection crypto state. encryptionCounter advances on every encrypted send. */
 export interface CryptoSession {

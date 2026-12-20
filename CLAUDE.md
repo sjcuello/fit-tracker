@@ -52,4 +52,4 @@ Conectar/escribir a la pulsera más allá de lecturas no destructivas, resetearl
 **CodeGraph**: si existe `.codegraph/` en la raíz, `codegraph_explore` antes que grep/read. El índice lo inicializa Santiago (`codegraph init`), no el agente.
 
 ## Definition of Done (maestro §16)
-Compila, lint/typecheck y tests pertinentes corridos con su salida real; sin secretos/PII en git; docs/migraciones actualizados; hardware probado físicamente o marcado `blocked/unverified`; funciona local sin AWS. Reporte final: qué se implementó, archivos, cómo correrlo, qué se verificó y qué no, bloqueos y próximo paso.
+Compila, lint/typecheck y tests pertinentes corridos con su salida real; sin secretos/PII en git; docs/migraciones actualizados; hardware probado físicamente o marcado `blocked/unverified`; funciona local sin AWS. Reporte final: qué se implementó, archivos, cómo correrlo, qué se verificó y qué no, bloqueos y próximo paso. **Al cerrar cada paso, dar el mensaje de commit listo (Conventional Commits, en español, sin atribución de IA), sin commitear**: Santiago revisa, stagea y commitea.
