@@ -84,6 +84,9 @@ importers:
       '@fit-tracker/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols
+      '@fit-tracker/simulator':
+        specifier: workspace:*
+        version: link:../../packages/simulator
       '@fit-tracker/storage':
         specifier: workspace:*
         version: link:../../packages/storage

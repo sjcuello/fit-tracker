@@ -4,6 +4,7 @@
   "main": "index.ts",
   "dependencies": {
     "@fit-tracker/protocols": "workspace:*",
+    "@fit-tracker/simulator": "workspace:*",
     "expo": "~58.1.4",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",

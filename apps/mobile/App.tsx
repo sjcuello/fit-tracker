@@ -40,6 +40,7 @@ import {
   type ScanResult,
 } from './modules/huawei-ble';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
+import { SimulatedDay } from './SimulatedDay';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
 const SCAN_MS = 10_000;
@@ -79,6 +80,7 @@ export default function App() {
   const [selected, setSelected] = useState<ScanResult>();
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [simulated, setSimulated] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const append = (line: string) => setLog((lines) => [...lines, `${new Date().toLocaleTimeString()}  ${line}`]);
 
@@ -253,9 +255,12 @@ export default function App() {
     );
   }
 
+  if (simulated) return <SimulatedDay onClose={() => setSimulated(false)} />;
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Diagnóstico BLE</Text>
+      <Button title="Ver datos simulados" onPress={() => setSimulated(true)} disabled={scanning || busy} />
       <Button title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={scan} disabled={scanning || busy} />
       <Button title="Autoprueba cripto" onPress={() => cryptoSelfTest().then(
         (failures) => append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`),

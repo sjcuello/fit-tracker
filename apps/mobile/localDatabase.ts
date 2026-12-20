@@ -6,7 +6,8 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import { nativeRandomBytes, secureStore } from './modules/huawei-ble';
 
-const DB_NAME = 'fit-tracker.db';
+/** Invented data has its own file: it can never end up among the readings of the band. */
+export type DatabaseName = 'fit-tracker.db' | 'simulator.db';
 const DB_KEY_NAME = 'storage.sqlcipherKey';
 
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -56,20 +57,23 @@ function wrap(db: SQLiteDatabase): SqlDatabase {
   };
 }
 
-let opening: Promise<SqlDatabase> | undefined;
+const open = new Map<DatabaseName, Promise<SqlDatabase>>();
 
 /** Opens (once), keys and migrates the database. */
-export function openLocalDatabase(): Promise<SqlDatabase> {
-  opening ??= (async () => {
+export function openLocalDatabase(name: DatabaseName = 'fit-tracker.db'): Promise<SqlDatabase> {
+  const current = open.get(name);
+  if (current) return current;
+  const opening = (async () => {
     const hexKey = toHex(await databaseKey());
-    const raw = await openDatabaseAsync(DB_NAME);
+    const raw = await openDatabaseAsync(name);
     // Must be the first statement on the connection; a raw key skips SQLCipher's passphrase KDF.
     await raw.execAsync(`PRAGMA key = "x'${hexKey}'"`);
     const db = wrap(raw);
     await migrate(db);
     return db;
   })();
-  opening.catch(() => (opening = undefined));
+  open.set(name, opening);
+  opening.catch(() => open.delete(name));
   return opening;
 }
 

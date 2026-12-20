@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { migrate, upsertDevice } from '@fit-tracker/storage';
+import { migrate, readHours, upsertDevice } from '@fit-tracker/storage';
 import { openNodeDatabase } from '@fit-tracker/storage/node';
 
 import { saveSimulation, simulate } from './simulator.ts';
@@ -81,6 +81,32 @@ test('is stored as simulator, also out of order and repeated', async () => {
   assert.deepEqual(
     await db.all('SELECT DISTINCT source, revision FROM sleep_sessions'),
     [{ source: 'simulator', revision: 1 }],
+  );
+  db.close();
+});
+
+test('hours read back from the database match the samples, without inventing the missing ones', async () => {
+  const db = openNodeDatabase();
+  await migrate(db);
+  await upsertDevice(db, { id: 'synthetic', address: 'simulator' });
+  const data = simulate({ ...week, days: 2 });
+  await saveSimulation(db, 'synthetic', data, until);
+  const from = Date.parse('2026-01-14T03:00:00Z');
+  const to = from + 86_400_000;
+  const hours = await readHours(db, 'synthetic', 'simulator', from, to);
+  const own = data.samples.filter(
+    s => s.timestamp * 1000 >= from && s.timestamp * 1000 < to,
+  );
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  assert.equal(sum(hours.map(h => h.steps ?? 0)), sum(own.map(s => s.steps!)));
+  assert.equal(sum(hours.map(h => h.stepMinutes)), own.length);
+  assert.equal(
+    Math.max(...hours.map(h => h.heartRateMax!)),
+    Math.max(...own.map(s => s.heartRate!)),
+  );
+  assert.deepEqual(
+    await readHours(db, 'synthetic', 'huawei_history', from, to),
+    [],
   );
   db.close();
 });

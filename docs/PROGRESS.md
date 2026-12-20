@@ -5,7 +5,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | Fase | Estado | Gate |
 |---|---|---|
 | 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
-| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; todo en Compose; faltan datos simulados en la app y su transporte HTTP) | — |
+| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; todo en Compose; datos simulados en la app; falta el transporte HTTP de la app, que es de la Fase 2) | — |
 | 2 — Android real | pendiente | — |
 | 3 — iOS real | pendiente | — |
 | 4 — Métricas y UX diaria | pendiente | — |
@@ -110,4 +110,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - E2E con datos simulados (2026-12-20, Compose limpio, web recorrida con el MCP de Playwright): SQLite en archivo → outbox → API → PostgreSQL → web, con cada paso del teléfono en un proceso nuevo. Sin red: 6 lotes en espera y la web dice "No hay datos". Respuesta perdida después del commit: el servidor tenía 3 lotes y el teléfono 2; al reabrir reenvió y quedaron 2636 minutos y 2 noches de 2638 registros, 0 duplicados. Totales de la web iguales a los generados en 2 días; una corrección de +1000 pasos se vio al actualizar; Bob recibe 404. El teléfono fue un proceso de Node, no la app. Es un recorrido manual, no queda una suite de navegador: decisión de Santiago, los flujos de uso se prueban con el MCP.
 
-Próximo (software): mostrar datos simulados en la app, para cerrar el gate de la Fase 1. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
+- Datos simulados en la app (change `mobile-simulated-day`): pantalla con hoy y ayer (pasos, FC, noche, horas sin datos, minutos sin enviar), en una base cifrada aparte (`simulator.db`). Verificado en el moto g84 (2026-12-20): ayer da 9432 pasos, FC 56–110 y 1335 minutos, igual que la API con la misma semilla; el archivo de la base real no cambió. Se cargó por Metro sobre la app ya instalada: sin código nativo nuevo no hizo falta reinstalar. No envía nada. 154 tests unitarios y 27 de integración.
+
+Gate de la Fase 1: cumplido con datos sintéticos, pendiente de la revisión de Santiago (incluye el ADR 0006, todavía propuesto). Próximo (software): transporte HTTP y envío desde la app; mandar datos reales necesita su aprobación. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.

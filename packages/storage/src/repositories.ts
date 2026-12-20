@@ -214,3 +214,46 @@ export async function saveSleepSession(
     return id;
   });
 }
+
+export interface HourSummary {
+  /** Epoch milliseconds. */
+  start: number;
+  /** Measured minutes; 0 = no data, and then the values are absent. */
+  stepMinutes: number;
+  steps?: number;
+  heartRateMinutes: number;
+  heartRateMin?: number;
+  heartRateMax?: number;
+}
+
+/** The hours of [from, to) that have any measured minute. Epoch milliseconds. */
+export async function readHours(
+  db: SqlDatabase,
+  deviceId: string,
+  source: Source,
+  from: number,
+  to: number,
+): Promise<HourSummary[]> {
+  const rows = await db.all<{
+    hour: number;
+    step_minutes: number;
+    steps: number | null;
+    hr_minutes: number;
+    hr_min: number | null;
+    hr_max: number | null;
+  }>(
+    `SELECT (bucket_start - ?) / 3600000 AS hour, count(steps) AS step_minutes, sum(steps) AS steps,
+       count(heart_rate) AS hr_minutes, min(heart_rate) AS hr_min, max(heart_rate) AS hr_max
+     FROM minute_metrics WHERE device_id = ? AND source = ? AND bucket_start >= ? AND bucket_start < ?
+     GROUP BY hour ORDER BY hour`,
+    [from, deviceId, source, from, to],
+  );
+  return rows.map(r => ({
+    start: from + r.hour * 3_600_000,
+    stepMinutes: r.step_minutes,
+    steps: r.steps ?? undefined,
+    heartRateMinutes: r.hr_minutes,
+    heartRateMin: r.hr_min ?? undefined,
+    heartRateMax: r.hr_max ?? undefined,
+  }));
+}
