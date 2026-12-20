@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.fittracker'
+version = '0.0.0'
+
+android {
+  namespace "com.fittracker.huaweible"
+}

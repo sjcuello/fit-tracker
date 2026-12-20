@@ -7,5 +7,5 @@
 
 - [x] 2.1 `pnpm typecheck` y `pnpm test` en verde (95/95)
 - [x] 2.2 Actualizar `docs/PROGRESS.md`
-- [ ] 2.3 **blocked** — adaptador nativo Android de `BleTransport`: requiere aprobar stack de la app (ADR) y dependencias
+- [x] 2.3 Adaptador nativo Android de `BleTransport` (ADR 0004, `apps/mobile/modules/huawei-ble`) y pantalla de diagnóstico (scan, conexión, LinkParams)
 - [ ] 2.4 **blocked/unverified** — handshake y lecturas contra la Band 10 con nuestro código: requiere 2.3 y hardware

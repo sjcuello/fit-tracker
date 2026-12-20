@@ -72,4 +72,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - App móvil creada (ADR 0004): `apps/mobile` con Expo SDK 58 (RN 0.88.2) desde el template `blank-typescript`, development build local, sin EAS. `android/` se genera con `expo prebuild` y no se versiona.
 
-Próximo: módulo Expo local en Kotlin que implementa `BleTransport` (GATT `FE86`/`FE01`/`FE02`, MTU, permisos) y pantalla mínima de diagnóstico para correr el handshake contra la Band 10.
+- Adaptador BLE Android (ADR 0004): módulo Expo local `apps/mobile/modules/huawei-ble` en Kotlin (scan, conexión GATT `FE86`, MTU 512, notificaciones `FE02`, escritura con confirmación en `FE01`, una operación GATT a la vez) expuesto como `BleTransport`. Pantalla de diagnóstico en `App.tsx`: escanea, conecta, pide LinkParams y desconecta; muestra la MAC y el nombre BLE enmascarados. **No corre el handshake**: BHS sigue vinculada a la pulsera y un bind HiChain nuevo desde otra app ya provocó un reset (paso 6). Sin probar contra la Band 10.
+
+Próximo: probar la pantalla de diagnóstico con la Band 10 (requiere decidir si se desconecta BHS mientras tanto) y un `AesCipher` nativo para poder autenticar.
