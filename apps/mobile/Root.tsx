@@ -1,0 +1,140 @@
+// The app: Hoy, Historial and Ajustes as tabs at the bottom (openspec/changes/app-design), the theme of the account,
+// and the session shared by every screen. Tabs are plain state: no navigation library.
+
+import type { Theme } from '@fit-tracker/contracts';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+
+import { storedSession, type Session } from './api';
+import { Diagnostic } from './App';
+import { DayScreen } from './DayScreen';
+import { History } from './History';
+import { log } from './log';
+import { Login } from './Login';
+import { Settings } from './Settings';
+import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
+
+type Tab = 'today' | 'history' | 'settings';
+type Screen = Tab | 'login' | 'simulated' | 'diagnostic';
+const TABS: readonly { value: Tab; label: string }[] = [
+  { value: 'today', label: 'Hoy' },
+  { value: 'history', label: 'Historial' },
+  { value: 'settings', label: 'Ajustes' },
+];
+/** Where Android's back button goes from each screen; Hoy has none, so it leaves the app. */
+const BACK: Partial<Record<Screen, Screen>> = { history: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings' };
+
+const describe = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
+
+export default function Root() {
+  const system = useColorScheme();
+  const [theme, setThemeState] = useState<Theme>('system');
+  const [session, setSession] = useState<Session>();
+  const [screen, setScreen] = useState<Screen>();
+
+  const pullTheme = (current?: Session) => {
+    if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${describe(failure)}`));
+  };
+
+  useEffect(() => {
+    storedTheme().then(setThemeState, () => undefined);
+    storedSession().then(
+      (stored) => {
+        setSession(stored);
+        setScreen(stored ? 'today' : 'login');
+        pullTheme(stored);
+      },
+      () => setScreen('login'),
+    );
+  }, []);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && pullTheme(session));
+    return () => sub.remove();
+  }, [session]);
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      const to = screen && BACK[screen];
+      if (to) setScreen(to);
+      return !!to;
+    });
+    return () => back.remove();
+  }, [screen]);
+
+  const setTheme = (chosen: Theme) => {
+    setThemeState(chosen);
+    saveTheme(chosen, session).catch((failure: unknown) => log(`Tema: se envía después (${describe(failure)})`));
+  };
+  const colors = colorsFor(theme, system);
+
+  const body = () => {
+    switch (screen) {
+      case undefined:
+        return <View style={{ flex: 1, backgroundColor: colors.page }} />;
+      case 'login':
+        return (
+          <Login
+            onDone={(opened) => {
+              if (opened) {
+                setSession(opened);
+                pullTheme(opened);
+              }
+              setScreen('today');
+            }}
+          />
+        );
+      case 'diagnostic':
+        return <Diagnostic onClose={() => setScreen('settings')} />;
+      case 'today':
+      case 'simulated':
+        return (
+          <DayScreen
+            key={screen}
+            kind={screen === 'today' ? 'band' : 'simulated'}
+            session={session}
+            onSession={setSession}
+            onLogin={() => setScreen('login')}
+          />
+        );
+      case 'history':
+        return <History />;
+      case 'settings':
+        return <Settings session={session} onSession={setSession} onLogin={() => setScreen('login')} onOpen={setScreen} />;
+    }
+  };
+  const tab: Tab | undefined = screen === 'simulated' ? 'settings' : TABS.some((t) => t.value === screen) ? (screen as Tab) : undefined;
+  return (
+    <ThemeContext.Provider value={{ colors, theme, setTheme }}>
+      <View style={[styles.fill, { backgroundColor: colors.page }]}>
+        <StatusBar style={colors === colorsFor('dark', null) ? 'light' : 'dark'} />
+        <View style={styles.fill}>{body()}</View>
+        {tab && (
+          <View style={[styles.tabs, { backgroundColor: colors.surface }]} accessibilityRole="tablist">
+            {TABS.map((t) => {
+              const on = t.value === tab;
+              return (
+                <Pressable
+                  key={t.value}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setScreen(t.value)}
+                  style={styles.tab}
+                >
+                  <View style={[styles.indicator, on && { backgroundColor: colors.action }]} />
+                  <Text style={{ color: on ? colors.text : colors.text2, fontWeight: on ? '700' : '500', fontSize: 14 }}>{t.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    </ThemeContext.Provider>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  tabs: { flexDirection: 'row', paddingBottom: 24, paddingTop: 4 },
+  tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  indicator: { width: 32, height: 4, borderRadius: 999 },
+});

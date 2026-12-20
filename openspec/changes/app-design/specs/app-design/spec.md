@@ -24,6 +24,18 @@ La app y la web MUST usar los tokens de `design.md`, con contraste AA en claro y
 - **WHEN** se revisa texto y gráficos en los dos temas
 - **THEN** el texto llega a 4,5:1 y los gráficos a 3:1
 
+### Requirement: Registro en vivo
+
+La app MUST conservar un registro en tiempo real, visible en Ajustes → Diagnóstico, con lo que hacen el diagnóstico, "Actualizar", los envíos y el segundo plano, sin claves, tokens, MAC completas ni datos de salud más allá de conteos.
+
+#### Scenario: Actualizar desde Hoy
+- **WHEN** se toca "Actualizar" en Hoy y después se abre el diagnóstico
+- **THEN** el registro muestra la lectura y el envío con su hora, y el error crudo si falló
+
+#### Scenario: Diagnóstico
+- **WHEN** se usan los botones del diagnóstico (escanear, LinkParams, Reconectar)
+- **THEN** el registro se actualiza en el momento, como hoy
+
 ### Requirement: Inicio de la app en Hoy
 
 Con sesión, la app MUST abrir en "Hoy", con pestañas Hoy, Historial y Ajustes, y el diagnóstico dentro de Ajustes.

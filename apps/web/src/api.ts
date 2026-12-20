@@ -5,10 +5,12 @@ import {
   devSessionSchema,
   loginResultSchema,
   meSchema,
+  preferencesSchema,
   sleepNightsSchema,
   timeseriesSchema,
   type DevUser,
   type Metric,
+  type Preferences,
   type SleepNight,
   type TimeseriesQuery,
 } from '@fit-tracker/contracts';
@@ -18,9 +20,16 @@ import type { Point } from './day.ts';
 /** What the person can do about it: log in again, start the API, or report the request id. */
 export class ApiFailure extends Error {
   public readonly kind: 'unauthenticated' | 'unreachable' | 'rejected';
-  public constructor(kind: ApiFailure['kind'], message: string) {
+  /** The HTTP status, when the API answered. */
+  public readonly status?: number;
+  public constructor(
+    kind: ApiFailure['kind'],
+    message: string,
+    status?: number,
+  ) {
     super(message);
     this.kind = kind;
+    this.status = status;
   }
 }
 
@@ -45,18 +54,20 @@ async function call<T>(
 
 function refusal(response: Response, body: unknown): ApiFailure {
   if (response.status === 401)
-    return new ApiFailure('unauthenticated', 'La sesión no es válida.');
+    return new ApiFailure('unauthenticated', 'La sesión no es válida.', 401);
   if (response.status === 429) {
     const minutes = Math.ceil(Number(response.headers.get('retry-after')) / 60);
     return new ApiFailure(
       'rejected',
       `Demasiados intentos. Probá de nuevo en ${minutes} min.`,
+      429,
     );
   }
   const id = apiErrorSchema.safeParse(body).data?.requestId;
   return new ApiFailure(
     'rejected',
     `La API respondió ${response.status}${id ? ` (pedido ${id})` : ''}.`,
+    response.status,
   );
 }
 
@@ -117,6 +128,33 @@ export async function logout({ token }: Session): Promise<void> {
   } catch (error) {
     if (!(error instanceof ApiFailure && error.kind === 'unauthenticated'))
       throw error;
+  }
+}
+
+/**
+ * Reads the preferences, or saves them when given. Undefined when the API does not have the
+ * endpoint yet (404): the local copy is enough until then.
+ */
+export async function preferences(
+  token: string | undefined,
+  change?: Preferences,
+): Promise<Preferences | undefined> {
+  const auth: Record<string, string> = token
+    ? { authorization: `Bearer ${token}` }
+    : {};
+  try {
+    if (!change)
+      return await get(preferencesSchema, '/v1/me/preferences', token);
+    // The answer of the PUT is not needed: the choice is already applied.
+    await call({ parse: () => undefined }, '/v1/me/preferences', {
+      method: 'PUT',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    return change;
+  } catch (error) {
+    if (error instanceof ApiFailure && error.status === 404) return undefined;
+    throw error;
   }
 }
 

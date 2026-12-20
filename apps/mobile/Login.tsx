@@ -1,10 +1,13 @@
-import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Button, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput } from 'react-native';
 
 import { login, loginAsAlice, type Session } from './api';
+import { log } from './log';
+import { useTheme } from './theme';
+import { Action, Card, Label, Screen } from './ui';
 
 export function Login({ onDone }: { onDone: (session?: Session) => void }) {
+  const { colors } = useTheme();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -14,7 +17,9 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
     setBusy(true);
     setError(undefined);
     try {
-      onDone(await open());
+      const session = await open();
+      log(`Sesión abierta: ${session.name}`);
+      onDone(session);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
@@ -23,50 +28,55 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
   const submit = () => {
     if (username && password && !busy) void enter(() => login(username, password));
   };
+  const input = [styles.input, { backgroundColor: colors.surface2, color: colors.text }];
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Entrar</Text>
-      <Text>Usuario</Text>
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Usuario"
-        value={username}
-        onChangeText={setUsername}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="username"
-      />
-      <Text>Contraseña</Text>
-      <TextInput
-        style={styles.input}
-        accessibilityLabel="Contraseña"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        autoComplete="current-password"
-        maxLength={128}
-        onSubmitEditing={submit}
-      />
-      <Button title={busy ? 'Entrando…' : 'Entrar'} onPress={submit} disabled={busy || !username || !password} />
+    <Screen title="Entrar">
+      <Label muted>Con tu cuenta, lo que lee la pulsera se envía a la API de tu Mac.</Label>
+      <Card>
+        <Label size="note" muted>
+          Usuario
+        </Label>
+        <TextInput
+          style={input}
+          accessibilityLabel="Usuario"
+          value={username}
+          onChangeText={setUsername}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+        />
+        <Label size="note" muted style={styles.gap}>
+          Contraseña
+        </Label>
+        <TextInput
+          style={input}
+          accessibilityLabel="Contraseña"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+          maxLength={128}
+          onSubmitEditing={submit}
+        />
+      </Card>
+      <Action title={busy ? 'Entrando…' : 'Entrar'} onPress={submit} disabled={busy || !username || !password} />
       {error && (
-        <Text style={styles.error} accessibilityRole="alert">
+        <Label color={colors.error} style={styles.gap}>
           {error}
-        </Text>
+        </Label>
       )}
-      <Text style={styles.note}>Alice es un usuario inventado de desarrollo, sin contraseña.</Text>
-      <Button title="Usar Alice" onPress={() => void enter(loginAsAlice)} disabled={busy} />
-      <Button title="Volver" onPress={() => onDone()} disabled={busy} />
-      <StatusBar style="auto" />
-    </View>
+      <Action kind="secondary" title="Seguir sin cuenta" onPress={() => onDone()} disabled={busy} />
+      <Label size="note" muted style={styles.gap}>
+        Alice es un usuario inventado de desarrollo, sin contraseña: solo acepta datos simulados.
+      </Label>
+      <Action kind="secondary" title="Usar Alice" onPress={() => void enter(loginAsAlice)} disabled={busy} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, paddingTop: 56, gap: 8, backgroundColor: '#fff' },
-  title: { fontSize: 20, fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: '#767676', borderRadius: 6, paddingHorizontal: 12, minHeight: 48, color: '#000' },
-  error: { color: '#b42324' },
-  note: { marginTop: 24, color: '#666', fontSize: 13 },
+  input: { borderRadius: 12, paddingHorizontal: 14, minHeight: 48, fontSize: 16 },
+  gap: { marginTop: 8 },
 });

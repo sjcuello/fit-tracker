@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Device, DevUser, TimeseriesQuery } from '@fit-tracker/contracts';
+import type {
+  Device,
+  DevUser,
+  Theme,
+  TimeseriesQuery,
+} from '@fit-tracker/contracts';
 
 import {
   ApiFailure,
@@ -8,6 +13,7 @@ import {
   login,
   logout,
   openSession,
+  preferences,
   sleepNights,
   timeseries,
   type Session,
@@ -22,6 +28,7 @@ import {
   type Period,
 } from './period.ts';
 import { PeriodView, type PeriodData } from './PeriodView.tsx';
+import { applyTheme, localTheme } from './theme.ts';
 
 type Source = TimeseriesQuery['source'];
 type View = 'day' | Period;
@@ -30,6 +37,11 @@ type Shown =
   | { view: Period; data: PeriodData };
 
 const LABELS: Record<View, string> = { day: 'Día', week: 'Semana', month: 'Mes' };
+const THEME_LABELS: Record<Theme, string> = {
+  system: 'Sistema',
+  light: 'Claro',
+  dark: 'Oscuro',
+};
 
 const describe = (error: unknown) =>
   error instanceof ApiFailure
@@ -187,6 +199,32 @@ function Dashboard(props: {
   const [error, setError] = useState<unknown>();
   const [loading, setLoading] = useState(false);
   const [leaveError, setLeaveError] = useState<unknown>();
+  const [theme, setTheme] = useState(localTheme);
+  const [themeError, setThemeError] = useState<unknown>();
+
+  // The choice saved in the account wins over the copy of this browser.
+  useEffect(() => {
+    preferences(token).then(
+      saved => {
+        if (!saved) return;
+        applyTheme(saved.theme);
+        setTheme(saved.theme);
+      },
+      // The local copy is good enough; the data below reports a broken session or API.
+      () => undefined,
+    );
+  }, [token]);
+
+  const chooseTheme = (next: Theme) => {
+    applyTheme(next);
+    setTheme(next);
+    setThemeError(undefined);
+    preferences(token, { theme: next }).catch((failure: unknown) => {
+      if (failure instanceof ApiFailure && failure.kind === 'unauthenticated')
+        return onLogout('La sesión venció. Volvé a entrar.');
+      setThemeError(failure);
+    });
+  };
 
   useEffect(() => {
     if (!deviceId) return;
@@ -254,22 +292,46 @@ function Dashboard(props: {
     <main>
       <header>
         <h1>Fit Tracker</h1>
-        <span>{me.displayName}</span>
-        <ExportButton
-          token={token}
-          onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
-        />
-        <button
-          onClick={() => {
-            setLeaveError(undefined);
-            logout(props.session).then(() => onLogout(), setLeaveError);
-          }}>
-          Cerrar sesión
-        </button>
+        <label className="inline">
+          <span className="wide">Tema</span>
+          <select
+            aria-label="Tema"
+            value={theme}
+            onChange={e => chooseTheme(e.target.value as Theme)}>
+            {Object.entries(THEME_LABELS).map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {/* Name, export and logout fold into one button: one line on a phone. */}
+        <details className="account">
+          <summary>{me.displayName}</summary>
+          <div>
+            <ExportButton
+              token={token}
+              onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
+            />
+            <button
+              onClick={() => {
+                setLeaveError(undefined);
+                logout(props.session).then(() => onLogout(), setLeaveError);
+              }}>
+              Cerrar sesión
+            </button>
+          </div>
+        </details>
       </header>
       {leaveError !== undefined && (
         <p role="alert" className="error">
           La sesión sigue abierta. {describe(leaveError)}
+        </p>
+      )}
+      {themeError !== undefined && (
+        <p role="alert" className="error">
+          El tema se aplicó acá pero no se guardó en tu cuenta.{' '}
+          {describe(themeError)}
         </p>
       )}
 

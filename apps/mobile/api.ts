@@ -1,6 +1,6 @@
 // The API and the session of this phone. The token lives in the Keystore-backed store: never log it.
 
-import { apiErrorSchema, devSessionSchema, loginResultSchema, meSchema } from '@fit-tracker/contracts';
+import { apiErrorSchema, devSessionSchema, loginResultSchema, meSchema, preferencesSchema, type Preferences } from '@fit-tracker/contracts';
 
 import { secureStore } from './modules/huawei-ble';
 
@@ -21,12 +21,12 @@ export interface Session {
   synthetic: boolean;
 }
 
-async function request(path: string, init: { body?: string; token?: string }) {
+async function request(path: string, init: { body?: string; token?: string; method?: 'PUT' }) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(API_URL + path, {
-      method: init.body === undefined ? 'GET' : 'POST',
+      method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
       headers: {
         'content-type': 'application/json',
         ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
@@ -97,4 +97,14 @@ export async function logout(session: Session): Promise<void> {
   });
   if (status !== 204 && status !== 401) throw new Error(`La API respondió ${status}: la sesión sigue abierta`);
   await secureStore.delete(SESSION_KEY);
+}
+
+/** The preferences of this account (ADR 0012). Throws without a connection or on any answer but 200. */
+export async function preferences(session: Session, change?: Preferences): Promise<Preferences> {
+  const answer = await request('/v1/me/preferences', {
+    token: session.token,
+    ...(change ? { method: 'PUT' as const, body: JSON.stringify(change) } : {}),
+  });
+  if (answer.status !== 200) throw new Error(explain(answer));
+  return preferencesSchema.parse(answer.body);
 }

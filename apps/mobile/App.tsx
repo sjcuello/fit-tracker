@@ -16,13 +16,12 @@ import {
   type Capabilities,
   type HuaweiLink,
 } from '@fit-tracker/protocols/huawei';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Alert, Button, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Button, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { openSession, readAndStore, requestPermissions, withBand } from './band';
-import { DayScreen } from './DayScreen';
-import type { DayKind } from './syncDay';
+import { log as append, useLog } from './log';
+import { useTheme } from './theme';
 import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
@@ -42,14 +41,18 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  */
 const hex = (n: number) => n.toString(16).padStart(2, '0');
 
-export default function App() {
+/** Settings → Diagnóstico: the BLE tools and the live log of the whole app. */
+export function Diagnostic({ onClose }: { onClose: () => void }) {
+  const { colors } = useTheme();
   const [devices, setDevices] = useState<ScanResult[]>([]);
   const [selected, setSelected] = useState<ScanResult>();
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [day, setDay] = useState<DayKind>();
-  const [log, setLog] = useState<string[]>([]);
-  const append = (line: string) => setLog((lines) => [...lines, `${new Date().toLocaleTimeString()}  ${line}`]);
+  const log = useLog();
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => (onClose(), true));
+    return () => back.remove();
+  }, [onClose]);
 
   useEffect(() => {
     const subscriptions = [
@@ -195,27 +198,24 @@ export default function App() {
     );
   }
 
-  if (day) return <DayScreen kind={day} onClose={() => setDay(undefined)} />;
-
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Diagnóstico BLE</Text>
-      <Button title="Mis datos" onPress={() => setDay('band')} disabled={scanning || busy} />
-      <Button title="Ver datos simulados" onPress={() => setDay('simulated')} disabled={scanning || busy} />
+    <View style={[styles.container, { backgroundColor: colors.page }]}>
+      <Text style={[styles.title, { color: colors.text }]}>Diagnóstico</Text>
+      <Button title="Volver" onPress={onClose} disabled={busy} />
       <Button title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={scan} disabled={scanning || busy} />
       <Button title="Autoprueba cripto" onPress={() => cryptoSelfTest().then(
         (failures) => append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`),
         (error) => append(`Autoprueba cripto: error ${message(error)}`),
       )} disabled={busy} />
-      <Text style={styles.section}>Dispositivos (tocá uno para elegirlo)</Text>
+      <Text style={[styles.section, { color: colors.text }]}>Dispositivos (tocá uno para elegirlo)</Text>
       {devices.map((d) => (
         <Pressable
           key={d.address}
-          style={[styles.device, selected?.address === d.address && styles.selected]}
+          style={[styles.device, { backgroundColor: selected?.address === d.address ? colors.surface2 : colors.surface }]}
           disabled={busy}
           onPress={() => setSelected(d)}
         >
-          <Text>
+          <Text style={{ color: colors.text }}>
             {maskName(d.name)} · {maskAddress(d.address)} · {d.rssi} dBm
           </Text>
         </Pressable>
@@ -229,26 +229,24 @@ export default function App() {
           <Button title="FC automática" onPress={() => confirmHeartRate(selected)} disabled={busy} />
         </View>
       )}
-      <Text style={styles.section}>Log</Text>
-      <ScrollView style={styles.log}>
+      <Text style={[styles.section, { color: colors.text }]}>Registro en vivo</Text>
+      <ScrollView style={[styles.log, { backgroundColor: colors.surface }]}>
         {log.map((line, i) => (
-          <Text key={i} style={styles.logLine}>
+          <Text key={i} style={[styles.logLine, { color: colors.text }]}>
             {line}
           </Text>
         ))}
       </ScrollView>
-      <StatusBar style="auto" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, paddingTop: 56, gap: 8, backgroundColor: '#fff' },
+  container: { flex: 1, padding: 16, paddingTop: 56, gap: 8 },
   title: { fontSize: 20, fontWeight: '600' },
   section: { marginTop: 12, fontWeight: '600' },
-  device: { padding: 12, borderRadius: 8, backgroundColor: '#eef2f7' },
-  selected: { backgroundColor: '#cfe0f5' },
+  device: { padding: 12, borderRadius: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
-  log: { flex: 1, backgroundColor: '#f6f6f6', padding: 8 },
+  log: { flex: 1, padding: 8, borderRadius: 12 },
   logLine: { fontFamily: Platform.OS === 'android' ? 'monospace' : undefined, fontSize: 12 },
 });

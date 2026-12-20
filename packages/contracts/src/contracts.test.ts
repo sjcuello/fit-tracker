@@ -6,6 +6,7 @@ import {
   dailyQuerySchema,
   dailySummarySchema,
   dataExportSchema,
+  preferencesSchema,
   sleepNightsSchema,
   sleepQuerySchema,
   syncBatchSchema,
@@ -211,5 +212,15 @@ test('the export names every absent value with null and refuses what it does not
   assert.ok(!valid({ userId: id }));
   assert.ok(
     !dataExportSchema.safeParse({ ...exported, schemaVersion: 2 }).success,
+  );
+});
+
+test('preferences accept only the three themes and nothing else', () => {
+  for (const theme of ['system', 'light', 'dark'])
+    assert.ok(preferencesSchema.safeParse({ theme }).success);
+  assert.ok(!preferencesSchema.safeParse({ theme: 'blue' }).success);
+  assert.ok(!preferencesSchema.safeParse({}).success);
+  assert.ok(
+    !preferencesSchema.safeParse({ theme: 'dark', userId: 'x' }).success,
   );
 });

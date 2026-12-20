@@ -9,6 +9,7 @@ import * as TaskManager from 'expo-task-manager';
 import { storedSession } from './api';
 import { hasPermissions, readPairedBand } from './band';
 import { openLocalDatabase } from './localDatabase';
+import { log } from './log';
 import { DAY_KINDS, describeSync, syncDay } from './syncDay';
 
 const TASK = 'band-background-sync';
@@ -35,6 +36,7 @@ TaskManager.defineTask(TASK, async () => {
     cannotSend,
     send: async () => describeSync(await syncDay('band', (await storedSession())!)),
   });
+  log(`Segundo plano: ${run.detail}`);
   await saveLastRun(run).catch(() => undefined);
   return run.ok ? BackgroundTask.BackgroundTaskResult.Success : BackgroundTask.BackgroundTaskResult.Failed;
 });

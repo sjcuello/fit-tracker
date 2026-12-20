@@ -31,6 +31,8 @@ Moderna y calma, como las apps de salud de 2026-2027: el dato primero, poco crom
 
 Radios: 20 / 12 / 999 (píldoras). Los valores se ajustan durante la implementación hasta pasar contraste AA (4,5:1 texto, 3:1 gráficos); el cambio se anota acá.
 
+Web (2.1): los valores de la tabla pasan AA sin cambios en los dos temas. La web suma tres neutros fuera de la tabla: `grid` (`#e6e6e3` / `#2c2c30`) y `axis` (`#c2c2c0` / `#4a4a50`) para líneas de gráfico que no llevan datos, y `control` (`#76767c` / `#8a8a92`, ≥ 4,17:1) para bordes de campos. El número de las tarjetas es 32 en la web (24 en el teléfono) en vez de 40, porque la unidad va en la misma línea; una tarjeta dentro de otra usa `surface-2`.
+
 La web los define como variables CSS y la app como un objeto TypeScript. **Duplicados a propósito**: un paquete compartido no se paga con dos consumidores y valores que casi no cambian (`ponytail:` en los dos archivos, apuntando a esta tabla).
 
 ## Tema
@@ -46,6 +48,7 @@ La web los define como variables CSS y la app como un objeto TypeScript. **Dupli
 - **Hoy** (inicio, si hay sesión): fecha con flechas; tres tarjetas (pasos, FC, sueño de la noche que terminó hoy) con el número grande y una línea de contexto; botón "Actualizar"; píldora de estado: "Al día · hace 3 min", "12 minutos sin enviar" o "Sin conexión con la Mac". Detalle por hora debajo.
 - **Historial**: semana y mes con los mismos resúmenes de la web, leídos de la base local.
 - **Ajustes**: cuenta, tema, segundo plano y última corrida, datos simulados y "Diagnóstico" (la pantalla actual, sin cambios de lógica).
+- **Registro en vivo** (pedido por Santiago): uno solo para toda la app, en memoria (últimas 500 líneas), que escriben el diagnóstico, "Actualizar", los envíos y el segundo plano; se ve en Ajustes → Diagnóstico como hoy. Lleva el error crudo, que la pantalla Hoy traduce (`readableError`).
 - Pestañas con estado propio de React, sin librería de navegación; el botón Atrás de Android vuelve a Hoy.
 - Sin sesión: la pantalla de login, con el mismo estilo.
 

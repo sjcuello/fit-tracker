@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { ApiFailure, exportData } from './api.ts';
+import { ApiFailure, exportData, preferences } from './api.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -35,5 +35,22 @@ test('an export refused or cut short says why', async () => {
   await assert.rejects(
     exportData(undefined),
     (e: unknown) => e instanceof ApiFailure && e.kind === 'unreachable',
+  );
+});
+
+test('preferences are read and saved with the token, and a 404 keeps the local copy', async () => {
+  const calls = answer(new Response('{"theme":"dark"}'));
+  assert.deepEqual(await preferences('token-1'), { theme: 'dark' });
+  answer(new Response(null, { status: 204 }));
+  assert.deepEqual(await preferences(undefined, { theme: 'light' }), {
+    theme: 'light',
+  });
+  assert.equal(calls[0]![0], '/v1/me/preferences');
+  answer(new Response('{}', { status: 404 }));
+  assert.equal(await preferences(undefined, { theme: 'light' }), undefined);
+  answer(new Response('{}', { status: 500 }));
+  await assert.rejects(
+    preferences(undefined),
+    (e: unknown) => e instanceof ApiFailure && e.status === 500,
   );
 });

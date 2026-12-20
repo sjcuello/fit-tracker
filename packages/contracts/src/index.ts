@@ -7,3 +7,4 @@ export * from './daily.ts';
 export * from './dev-auth.ts';
 export * from './auth.ts';
 export * from './export.ts';
+export * from './preferences.ts';

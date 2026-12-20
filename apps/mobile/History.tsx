@@ -1,0 +1,147 @@
+// Historial: the last week or month of the band, one row per local day, from this phone's database.
+// Missing days stay "Sin datos", never 0; averages only count days with data.
+
+import { readHours } from '@fit-tracker/storage';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { time } from './DayScreen';
+import { openLocalDatabase } from './localDatabase';
+import { DAY_KINDS, storedDevice } from './syncDay';
+import { useTheme } from './theme';
+import { Card, Label, Screen, Segmented } from './ui';
+
+const PERIODS = [
+  { value: 'week', label: 'Semana', days: 7 },
+  { value: 'month', label: 'Mes', days: 30 },
+] as const;
+type Period = (typeof PERIODS)[number]['value'];
+
+interface DayRow {
+  from: number;
+  steps?: number;
+  heartMin?: number;
+  heartMax?: number;
+  /** Longest night that ended that day, in milliseconds. */
+  sleep?: number;
+}
+
+async function loadDays(days: number): Promise<DayRow[]> {
+  const { database, source } = DAY_KINDS.band;
+  const db = await openLocalDatabase(database);
+  const deviceId = (await storedDevice(db))?.id ?? '';
+  const today = new Date();
+  const midnight = (shift: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + shift).getTime();
+  const from = midnight(1 - days);
+  const hours = await readHours(db, deviceId, source, from, Date.now());
+  const nights = await db.all<{ start_at: number; end_at: number }>(
+    'SELECT start_at, end_at FROM sleep_sessions WHERE device_id = ? AND end_at >= ?',
+    [deviceId, from],
+  );
+  return Array.from({ length: days }, (_, i) => {
+    const start = midnight(1 - days + i);
+    const end = midnight(2 - days + i);
+    const inDay = hours.filter((h) => h.start >= start && h.start < end);
+    const steps = inDay.filter((h) => h.stepMinutes > 0);
+    const heart = inDay.filter((h) => h.heartRateMinutes > 0);
+    const sleep = Math.max(0, ...nights.filter((n) => n.end_at >= start && n.end_at < end).map((n) => n.end_at - n.start_at));
+    return {
+      from: start,
+      ...(steps.length ? { steps: steps.reduce((n, h) => n + (h.steps ?? 0), 0) } : {}),
+      ...(heart.length
+        ? { heartMin: Math.min(...heart.map((h) => h.heartRateMin!)), heartMax: Math.max(...heart.map((h) => h.heartRateMax!)) }
+        : {}),
+      ...(sleep ? { sleep } : {}),
+    };
+  }).reverse();
+}
+
+const hm = (ms: number) => `${Math.floor(ms / 3_600_000)} h ${String(Math.round((ms % 3_600_000) / 60_000)).padStart(2, '0')}`;
+
+export function History() {
+  const { colors } = useTheme();
+  const [period, setPeriod] = useState<Period>('week');
+  const [rows, setRows] = useState<DayRow[]>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    setRows(undefined);
+    loadDays(PERIODS.find((p) => p.value === period)!.days).then(setRows, (failure: unknown) => setError(String(failure)));
+  }, [period]);
+
+  const measured = rows?.filter((r) => r.steps !== undefined) ?? [];
+  const total = measured.reduce((n, r) => n + r.steps!, 0);
+  const slept = rows?.filter((r) => r.sleep !== undefined) ?? [];
+  const highest = Math.max(1, ...measured.map((r) => r.steps!));
+  return (
+    <Screen title="Historial">
+      <Segmented label="Período" options={PERIODS} value={period} onChange={setPeriod} />
+      {error && <Label color={colors.error}>{error}</Label>}
+      {rows && (
+        <>
+          <View style={styles.row}>
+            <Card style={styles.half}>
+              <Label size="note" muted>
+                Pasos por día con datos
+              </Label>
+              <Label size="title">{measured.length ? Math.round(total / measured.length).toLocaleString('es-AR') : 'Sin datos'}</Label>
+              <Label size="note" muted>
+                {measured.length} de {rows.length} días
+              </Label>
+            </Card>
+            <Card style={styles.half}>
+              <Label size="note" muted>
+                Sueño promedio
+              </Label>
+              <Label size="title">{slept.length ? hm(slept.reduce((n, r) => n + r.sleep!, 0) / slept.length) : 'Sin datos'}</Label>
+              <Label size="note" muted>
+                {slept.length} de {rows.length} noches
+              </Label>
+            </Card>
+          </View>
+          <Card>
+            {rows.map((r) => (
+              <View
+                key={r.from}
+                style={styles.day}
+                accessible
+                accessibilityLabel={`${new Date(r.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })}: ${
+                  r.steps === undefined ? 'pasos sin datos' : `${r.steps} pasos`
+                }${r.heartMin ? `, FC ${r.heartMin} a ${r.heartMax}` : ''}${r.sleep ? `, sueño ${hm(r.sleep)}` : ''}`}
+              >
+                <Label size="note" muted style={styles.date}>
+                  {new Date(r.from).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' })}
+                </Label>
+                <View style={[styles.track, r.steps === undefined && { backgroundColor: colors.missing }]}>
+                  {r.steps !== undefined && <View style={[styles.bar, { backgroundColor: colors.steps, width: `${(r.steps / highest) * 100}%` }]} />}
+                </View>
+                <Label size="note" style={styles.value}>
+                  {r.steps === undefined ? '—' : r.steps.toLocaleString('es-AR')}
+                </Label>
+                <Label size="note" style={styles.value}>
+                  {r.sleep ? hm(r.sleep) : '—'}
+                </Label>
+              </View>
+            ))}
+            <Label size="note" muted>
+              Columnas: día, pasos y sueño. Gris: sin datos, no cero.
+            </Label>
+          </Card>
+          <Label size="note" muted>
+            Actualizado a las {time(Date.now())}. Un día se cuenta en la zona del teléfono; el sueño, en el día en que terminó.
+          </Label>
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 12 },
+  half: { flex: 1 },
+  day: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30 },
+  date: { width: 64 },
+  track: { flex: 1, height: 14, borderRadius: 4, justifyContent: 'center' },
+  bar: { height: 14, borderRadius: 4 },
+  value: { width: 56, textAlign: 'right', fontVariant: ['tabular-nums'] },
+});

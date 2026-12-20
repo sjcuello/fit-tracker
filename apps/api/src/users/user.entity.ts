@@ -1,3 +1,4 @@
+import type { Theme } from '@fit-tracker/contracts';
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
 @Entity('users')
@@ -16,4 +17,7 @@ export class User {
 
   @Column('text')
   public timezone!: string;
+
+  @Column('text')
+  public theme!: Theme;
 }
