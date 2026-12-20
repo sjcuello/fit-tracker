@@ -1,0 +1,23 @@
+name: fit-tracker
+
+services:
+  postgres:
+    # 17.11; pinned so every machine runs the same build.
+    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    environment:
+      # Development only: the port is bound to the loopback interface.
+      POSTGRES_USER: fit_tracker
+      POSTGRES_PASSWORD: fit_tracker_dev
+      POSTGRES_DB: fit_tracker
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U fit_tracker -d fit_tracker']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

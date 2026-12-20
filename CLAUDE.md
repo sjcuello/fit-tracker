@@ -5,7 +5,7 @@ Plataforma personal (no comercial) de salud y actividad para Santiago y Meli: ap
 **Especificación principal: `docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md`** (el "maestro"). Objetivos, arquitectura, roadmap por fases con gates y criterios de aceptación viven ahí; este archivo solo resume reglas operativas y no lo reemplaza. Si algo de acá contradice al maestro, gana el maestro (y se corrige este archivo).
 
 ## Estado
-Código de producto en curso: `packages/protocols` (codec y protocolo Huawei), `packages/storage` (persistencia local y outbox, ADR 0005 y 0006), `packages/contracts` (contrato de sincronización, ADR 0006) y `apps/mobile` (Expo SDK 58 con development build, ADR 0004). El resto del stack se crea en la Fase 1 (maestro §15): **no afirmar que un comando, paquete o carpeta existe sin verificarlo**. Estado de cada fase y su gate: `docs/PROGRESS.md` (se crea en la Fase 0).
+Código de producto en curso: `packages/protocols` (codec y protocolo Huawei), `packages/storage` (persistencia local y outbox, ADR 0005 y 0006), `packages/contracts` (contrato de sincronización, ADR 0006), `apps/api` (NestJS + PostgreSQL local, ADR 0007) y `apps/mobile` (Expo SDK 58 con development build, ADR 0004). El resto del stack se crea en la Fase 1 (maestro §15): **no afirmar que un comando, paquete o carpeta existe sin verificarlo**. Estado de cada fase y su gate: `docs/PROGRESS.md` (se crea en la Fase 0).
 
 ## Dónde vive cada cosa
 | Qué | Dónde |
@@ -50,6 +50,9 @@ Conectar/escribir a la pulsera más allá de lecturas no destructivas, resetearl
 
 ## Herramientas de agente
 **CodeGraph**: si existe `.codegraph/` en la raíz, `codegraph_explore` antes que grep/read. El índice lo inicializa Santiago (`codegraph init`), no el agente.
+
+## Comandos de la API local
+`pnpm db:up` (PostgreSQL en Docker) → `pnpm db:migrate:local` → `pnpm db:seed:local` → `pnpm --filter @fit-tracker/api start`. Config en `apps/api/.env` (copiar `.env.example`). `pnpm token:dev alice` da un token de 1 hora (después de compilar). `pnpm test` no necesita Docker; `pnpm test:integration` sí.
 
 ## Definition of Done (maestro §16)
 Compila, lint/typecheck y tests pertinentes corridos con su salida real; sin secretos/PII en git; docs/migraciones actualizados; hardware probado físicamente o marcado `blocked/unverified`; funciona local sin AWS. Reporte final: qué se implementó, archivos, cómo correrlo, qué se verificó y qué no, bloqueos y próximo paso. **Al cerrar cada paso, dar el mensaje de commit listo (Conventional Commits, en español, sin atribución de IA), sin commitear**: Santiago revisa, stagea y commitea.

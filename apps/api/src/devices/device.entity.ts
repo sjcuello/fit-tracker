@@ -1,0 +1,26 @@
+import { Column, Entity, PrimaryColumn } from 'typeorm';
+
+@Entity('devices')
+export class DeviceEntity {
+  @PrimaryColumn('uuid')
+  public id!: string;
+
+  @Column('uuid', { name: 'user_id' })
+  public userId!: string;
+
+  @Column('text')
+  public manufacturer!: string;
+
+  @Column('text')
+  public model!: string;
+
+  /** null = unknown. */
+  @Column('text', { nullable: true })
+  public firmware!: string | null;
+
+  @Column('timestamptz', { name: 'created_at' })
+  public createdAt!: Date;
+
+  @Column('timestamptz', { name: 'updated_at' })
+  public updatedAt!: Date;
+}

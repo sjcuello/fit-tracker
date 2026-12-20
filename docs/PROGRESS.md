@@ -5,7 +5,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | Fase | Estado | Gate |
 |---|---|---|
 | 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
-| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite y outbox; faltan API, PostgreSQL, simulador y web) | — |
+| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con usuarios y dispositivos; faltan ingesta, métricas, simulador, web y la API en Compose) | — |
 | 2 — Android real | pendiente | — |
 | 3 — iOS real | pendiente | — |
 | 4 — Métricas y UX diaria | pendiente | — |
@@ -96,4 +96,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Contrato de sincronización y outbox (ADR 0006 **propuesto**, change `sync-outbox`): `packages/contracts` (`zod`, lote y ACK) y cola durable en `packages/storage`, probada con un servidor simulado (respuesta perdida, corrección en vuelo, sesión vencida, app muerta, 413, registro inválido). Esquema local v2 aplicado en el moto g84 (23:38): 3 minutos, 13 pasos y 2 muestras de FC antes y después, integridad y claves foráneas OK; releer las últimas 24 h de la pulsera no duplicó filas. Corregido: un cambio solo en las etapas de una noche no subía la revisión. No se envía nada: no hay transporte ni servidor. 138/138 tests.
 
-Próximo (software): API NestJS local con PostgreSQL. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
+- API local (ADR 0007, change `local-api`): PostgreSQL 17 en Compose, runner de migraciones SQL y `apps/api` (NestJS 12) con health, `/v1/me` y `/v1/devices`, tokens de desarrollo para dos usuarios sintéticos y OpenAPI en `/docs`. Todo en loopback y sin datos reales. 141 tests unitarios y 13 de integración contra PostgreSQL real.
+
+Próximo (software): ingesta de lotes (`POST /v1/sync/batches`) y lectura de métricas; en el outbox, un 404 por dispositivo no registrado pasa a bloqueado. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.

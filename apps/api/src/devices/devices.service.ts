@@ -1,0 +1,61 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import type { Device, DeviceRegistration } from '@fit-tracker/contracts';
+import { Repository } from 'typeorm';
+
+import { DeviceConflictError } from '../libs/errors.ts';
+import { DeviceEntity } from './device.entity.ts';
+
+const toDevice = (d: DeviceEntity): Device => ({
+  id: d.id,
+  manufacturer: d.manufacturer,
+  model: d.model,
+  ...(d.firmware === null ? {} : { firmware: d.firmware }),
+  createdAt: d.createdAt.toISOString(),
+  updatedAt: d.updatedAt.toISOString(),
+});
+
+@Injectable()
+export class DevicesService {
+  public constructor(
+    @InjectRepository(DeviceEntity)
+    private readonly devices: Repository<DeviceEntity>,
+  ) {}
+
+  /**
+   * Idempotent: registering an own device again updates it. One statement, so two requests at once
+   * cannot both insert, and the owner never changes. An absent firmware keeps the known one.
+   */
+  public async register(
+    userId: string,
+    device: DeviceRegistration,
+  ): Promise<Device> {
+    const rows: unknown[] = await this.devices.query(
+      `INSERT INTO devices (id, user_id, manufacturer, model, firmware) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (id) DO UPDATE SET
+         manufacturer = excluded.manufacturer, model = excluded.model,
+         firmware = coalesce(excluded.firmware, devices.firmware), updated_at = now()
+       WHERE devices.user_id = excluded.user_id
+       RETURNING id`,
+      [
+        device.id,
+        userId,
+        device.manufacturer,
+        device.model,
+        device.firmware ?? null,
+      ],
+    );
+    if (rows.length === 0) throw new DeviceConflictError();
+    return toDevice(
+      await this.devices.findOneByOrFail({ id: device.id, userId }),
+    );
+  }
+
+  public async list(userId: string): Promise<Device[]> {
+    const rows = await this.devices.find({
+      where: { userId },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    return rows.map(toDevice);
+  }
+}

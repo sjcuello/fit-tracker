@@ -1,0 +1,37 @@
+{
+  "name": "@fit-tracker/api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "tsc && node --env-file=.env dist/apps/api/src/main.js",
+    "db:migrate": "tsc && node --env-file=.env dist/apps/api/src/db/cli.js migrate",
+    "db:seed": "tsc && node --env-file=.env dist/apps/api/src/db/cli.js seed",
+    "token:dev": "node --env-file=.env dist/apps/api/src/auth/dev-token-cli.js",
+    "test": "tsc && node --test \"dist/apps/api/test/**/*.test.js\"",
+    "test:integration": "tsc && node --test \"dist/apps/api/test/**/*.itest.js\""
+  },
+  "dependencies": {
+    "@fit-tracker/contracts": "workspace:*",
+    "@nestjs/common": "^12.7.3",
+    "@nestjs/core": "^12.7.3",
+    "@nestjs/platform-express": "^12.7.3",
+    "@nestjs/swagger": "^12.1.3",
+    "@nestjs/typeorm": "^12.0.3",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^1.1.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.7.3",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "typescript": "~5.9.3"
+  }
+}

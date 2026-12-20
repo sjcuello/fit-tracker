@@ -1,0 +1,47 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AuthGuard } from './auth/auth.guard.ts';
+import { DevIdentityVerifier, IdentityVerifier } from './auth/identity.ts';
+import type { Config } from './config.ts';
+import { DeviceEntity } from './devices/device.entity.ts';
+import { DevicesController } from './devices/devices.controller.ts';
+import { DevicesService } from './devices/devices.service.ts';
+import { HealthController } from './health/health.controller.ts';
+import { ApiExceptionFilter } from './libs/exception.filter.ts';
+import { MeController } from './users/me.controller.ts';
+import { User } from './users/user.entity.ts';
+
+@Module({})
+export class AppModule {
+  public static register(config: Config): DynamicModule {
+    const entities = [User, DeviceEntity];
+    return {
+      module: AppModule,
+      imports: [
+        TypeOrmModule.forRoot({
+          type: 'postgres',
+          url: config.DATABASE_URL,
+          entities,
+          // The schema belongs to infra/db/migrations (ADR 0007).
+          synchronize: false,
+          logging: false,
+          retryAttempts: 3,
+          retryDelay: 1000,
+        }),
+        TypeOrmModule.forFeature(entities),
+      ],
+      controllers: [HealthController, MeController, DevicesController],
+      providers: [
+        DevicesService,
+        {
+          provide: IdentityVerifier,
+          useValue: new DevIdentityVerifier(config),
+        },
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_FILTER, useClass: ApiExceptionFilter },
+      ],
+    };
+  }
+}

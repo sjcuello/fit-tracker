@@ -9,7 +9,12 @@
   "scripts": {
     "openspec": "openspec",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "test:integration": "pnpm --filter @fit-tracker/api test:integration",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:migrate:local": "pnpm --filter @fit-tracker/api db:migrate",
+    "db:seed:local": "pnpm --filter @fit-tracker/api db:seed",
+    "token:dev": "pnpm --silent --filter @fit-tracker/api token:dev"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.12.0"
