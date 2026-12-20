@@ -20,6 +20,7 @@ import {
   linkParamsRequest,
   parseBatteryLevel,
   parseLinkParams,
+  setupDevice,
 } from '@fit-tracker/protocols/huawei';
 import { saveSleepSession, saveStepSamples, upsertDevice } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
@@ -133,7 +134,7 @@ export default function App() {
       );
     });
 
-  const authenticateAndRead = (device: ScanResult, bind: boolean) =>
+  const authenticateAndRead = (device: ScanResult, bind: boolean, setup = false) =>
     withLink(device, async (link) => {
       const authToken = bind ? undefined : await secureStore.get(authTokenKey(device.address));
       if (!bind && !authToken) throw new Error('No hay authToken guardado para esta pulsera: primero vincular');
@@ -154,6 +155,17 @@ export default function App() {
       const caps = await discoverCapabilities(link.exchange, result.link.sliceSize);
       const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
       append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`);
+      if (setup) {
+        // Configuration writes (time, agreements, setup status...): only from the confirmed button.
+        const results = await setupDevice(link, caps, {
+          now: Math.floor(Date.now() / 1000),
+          offsetMinutes: -new Date().getTimezoneOffset(),
+          deviceName: device.name ?? 'HUAWEI Band 10',
+        });
+        for (const r of results) {
+          append(`  ${r.step}: ${r.outcome}${r.outcome === 'rejected' ? ` (${r.status})` : r.outcome === 'failed' ? ` (${r.error})` : ''}`);
+        }
+      }
       const battery = parseBatteryLevel(
         await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 5000 }),
       );
@@ -200,6 +212,17 @@ export default function App() {
     }
   }
 
+  function confirmSetup(device: ScanResult) {
+    Alert.alert(
+      'Configuración inicial',
+      'Escribe en la pulsera la hora, la aceptación de acuerdos y el fin del emparejamiento (como Gadgetbridge). Sin reset ni firmware.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Configurar', onPress: () => authenticateAndRead(device, false, true) },
+      ],
+    );
+  }
+
   function confirmBind(device: ScanResult) {
     Alert.alert(
       'Vincular la pulsera',
@@ -237,6 +260,7 @@ export default function App() {
           <Button title="LinkParams" onPress={() => readLinkParams(selected)} disabled={busy} />
           <Button title="Vincular" onPress={() => confirmBind(selected)} disabled={busy} />
           <Button title="Reconectar" onPress={() => authenticateAndRead(selected, false)} disabled={busy} />
+          <Button title="Configuración inicial" onPress={() => confirmSetup(selected)} disabled={busy} />
         </View>
       )}
       <Text style={styles.section}>Log</Text>
@@ -258,7 +282,7 @@ const styles = StyleSheet.create({
   section: { marginTop: 12, fontWeight: '600' },
   device: { padding: 12, borderRadius: 8, backgroundColor: '#eef2f7' },
   selected: { backgroundColor: '#cfe0f5' },
-  actions: { flexDirection: 'row', justifyContent: 'space-between' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
   log: { flex: 1, backgroundColor: '#f6f6f6', padding: 8 },
   logLine: { fontFamily: Platform.OS === 'android' ? 'monospace' : undefined, fontSize: 12 },
 });

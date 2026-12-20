@@ -78,7 +78,14 @@ export {
   type StepRecord,
   type StepSample,
 } from './fitness.ts';
-export { HICHAIN_COMMAND_ID, HICHAIN_GROUP_ID, runHiChain, type HiChainDeps, type HiChainResult, type HiChainRun } from './hichain.ts';
+export {
+  HICHAIN_COMMAND_ID,
+  HICHAIN_GROUP_ID,
+  runHiChain,
+  type HiChainDeps,
+  type HiChainResult,
+  type HiChainRun,
+} from './hichain.ts';
 export {
   FILE_DOWNLOAD_SERVICE_ID,
   FILE_TYPE,
@@ -99,9 +106,25 @@ export {
   type FileRequest,
 } from './file-download.ts';
 export { HuaweiCodecError, type HuaweiCodecErrorCode } from './errors.ts';
-export { decodeMessage, encodeMessage, type DecodedMessage, type EncodeOptions } from './message.ts';
-export { HuaweiLink, type BleTransport, type LinkDeps, type MessageListener } from './link.ts';
-export { FrameReassembler, hasRawPayload, serializeFrames, type Message, type ReassemblyResult } from './packet.ts';
+export {
+  decodeMessage,
+  encodeMessage,
+  type DecodedMessage,
+  type EncodeOptions,
+} from './message.ts';
+export {
+  HuaweiLink,
+  type BleTransport,
+  type LinkDeps,
+  type MessageListener,
+} from './link.ts';
+export {
+  FrameReassembler,
+  hasRawPayload,
+  serializeFrames,
+  type Message,
+  type ReassemblyResult,
+} from './packet.ts';
 export {
   parseSequenceFile,
   parseSleepStages,
@@ -127,3 +150,16 @@ export {
 } from './tlv.ts';
 export { decodeVarInt, encodeVarInt } from './varint.ts';
 export { webCryptoCipher, webCryptoHashes } from './webcrypto.ts';
+export {
+  acceptAgreementRequest,
+  connectStatusRequest,
+  extendedAccountRequest,
+  reverseCapabilitiesRequest,
+  settingRelatedRequest,
+  setTimeRequest,
+  setupDevice,
+  setupDeviceStatusRequest,
+  wearStatusRequest,
+  type PhoneClock,
+  type SetupStepResult,
+} from './device-setup.ts';
