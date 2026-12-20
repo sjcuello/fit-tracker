@@ -41,8 +41,10 @@ async function request(path: string, init: { body?: string; token?: string }) {
   }
 }
 
-export const explain = ({ status, body }: { status: number; body?: unknown }) =>
-  `La API respondió ${status}${apiErrorSchema.safeParse(body).data ? ` (${apiErrorSchema.parse(body).code})` : ''}`;
+export const explain = ({ status, body }: { status: number; body?: unknown }) => {
+  const code = apiErrorSchema.safeParse(body).data?.code;
+  return `La API respondió ${status}${code ? ` (${code})` : ''}`;
+};
 
 /** A session the server refuses is forgotten, so the screen asks to log in again. */
 export const authorizedPost = (session: Session) => async (path: string, body: string) => {

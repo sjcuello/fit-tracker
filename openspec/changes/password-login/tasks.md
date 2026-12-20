@@ -13,4 +13,4 @@
 
 - [x] 3.1 Web recorrida con el MCP de Playwright
 - [x] 3.2 Moto g84: contraseña incorrecta, sesión vencida, sin conexión, envío y cambio de cuenta; base real idéntica
-- [x] 3.3 `pnpm lint`, `pnpm typecheck`, `pnpm test` (156/156) y `pnpm test:integration` (41/41)
+- [x] 3.3 `pnpm lint`, `pnpm typecheck`, `pnpm test` (158/158) y `pnpm test:integration` (41/41)

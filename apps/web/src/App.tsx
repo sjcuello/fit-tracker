@@ -31,7 +31,9 @@ export function App() {
   useEffect(() => {
     openSession()
       .then(setSession, (error: unknown) => {
-        if (isDown(error)) setNotice(`${describe(error)} ${START_API}`);
+        // Without a session there is nothing to explain; a failure must not look like a logout.
+        if (!(error instanceof ApiFailure && error.kind === 'unauthenticated'))
+          setNotice(`${describe(error)} ${isDown(error) ? START_API : ''}`);
       })
       .finally(() => setRestoring(false));
   }, []);

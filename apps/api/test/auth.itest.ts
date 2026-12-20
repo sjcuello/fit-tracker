@@ -211,8 +211,9 @@ test('changing the password closes every session and the old one stops working',
 });
 
 test('a login does not survive a password change that overtakes it', async () => {
+  let answered = false;
   const [response] = await Promise.all([
-    login('gina'),
+    login('gina').finally(() => (answered = true)),
     // Commits while the login is deriving the key, or while it waits for this row.
     withClient(api.database, async client => {
       await client.query('BEGIN');
@@ -220,7 +221,8 @@ test('a login does not survive a password change that overtakes it', async () =>
         `UPDATE credentials SET password_hash = password_hash || 'x' WHERE user_id =
            (SELECT id FROM users WHERE auth_subject = 'gina')`,
       );
-      for (;;) {
+      // Without the lock the login answers on its own: the test has to fail, not to wait forever.
+      while (!answered) {
         const { rows } = await client.query(
           `SELECT 1 FROM pg_stat_activity
            WHERE datname = current_database() AND wait_event_type = 'Lock'`,

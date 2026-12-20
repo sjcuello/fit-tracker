@@ -6,3 +6,4 @@ export {
 } from './database.ts';
 export * from './repositories.ts';
 export * from './outbox.ts';
+export * from './device-sync.ts';

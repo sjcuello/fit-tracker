@@ -9,6 +9,7 @@ import {
 } from '@fit-tracker/contracts';
 
 import { migrate } from './database.ts';
+import { syncDevice } from './device-sync.ts';
 import { openNodeDatabase } from './node-sqlite.ts';
 import {
   queueBatches,
@@ -20,6 +21,7 @@ import {
 import {
   saveSleepSession,
   saveStepSamples,
+  syncOwner,
   upsertDevice,
 } from './repositories.ts';
 
@@ -366,4 +368,71 @@ test('a record that breaks the contract is set aside without holding back the re
       ['dead_letter', 'invalid_record'],
     ],
   );
+});
+
+test('the data is only sent by the account whose device the server accepted', async () => {
+  const { db, deps, steps, batches } = await setup();
+  const server = fakeServer();
+  const device = { id: DEVICE, manufacturer: 'x', model: 'y' };
+  const paths: string[] = [];
+  const syncAs = (userId: string, registration: number | 'offline') =>
+    syncDevice(
+      db,
+      device,
+      userId,
+      async (path, body) => {
+        paths.push(path);
+        if (path === '/v1/sync/batches') return server.post(body);
+        assert.deepEqual(JSON.parse(body), device);
+        if (registration === 'offline') throw new TypeError('offline');
+        return { status: registration };
+      },
+      deps,
+    );
+  await steps(1, 10);
+
+  for (const [registration, reason] of [
+    ['offline', 'offline'],
+    [401, 'session'],
+    [409, 'other_account'],
+    [500, 'rejected'],
+  ] as const) {
+    await assert.rejects(syncAs('wrong', registration), { reason });
+    // Refused: nothing sent, still queued, and the account did not keep the data.
+    assert.equal(server.posts(), 0);
+    assert.equal((await batches())[0]?.status, 'pending');
+    assert.equal(await syncOwner(db), undefined);
+  }
+
+  assert.equal((await syncAs('owner', 200)).acked, 1);
+  assert.equal(await syncOwner(db), 'owner');
+  await steps(2, 20);
+  paths.length = 0;
+  // Even a server that would accept it: the other account is stopped before the network.
+  await assert.rejects(syncAs('wrong', 200), { reason: 'other_account' });
+  assert.deepEqual(paths, []);
+  assert.equal((await syncAs('owner', 200)).acked, 1);
+  assert.equal(server.rows.size, 2);
+});
+
+test('logging in again sends what an expired session left blocked', async () => {
+  const { db, deps, steps, batches } = await setup();
+  const server = fakeServer();
+  await steps(1, 10);
+  let expired = true;
+  const sync = () =>
+    syncDevice(
+      db,
+      { id: DEVICE, manufacturer: 'x', model: 'y' },
+      'owner',
+      async (path, body) => {
+        if (path === '/v1/devices') return { status: 200 };
+        return expired ? { status: 401 } : server.post(body);
+      },
+      deps,
+    );
+  assert.equal((await sync()).blocked, 1);
+  assert.equal((await batches())[0]?.error, 'http_401');
+  expired = false;
+  assert.equal((await sync()).acked, 1);
 });

@@ -85,9 +85,15 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
       // What was saved before the failure is still worth showing.
       await load(shown).then(setDay, () => undefined);
     }
-    // An expired session is forgotten while sending.
-    setSession(await storedSession());
-    setBusy(false);
+    try {
+      // An expired session is forgotten while sending.
+      setSession(await storedSession());
+    } catch {
+      setSession(undefined);
+      setError('No se pudo leer la sesión guardada. Volvé a entrar.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const send = async () => {
