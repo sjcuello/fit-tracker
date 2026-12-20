@@ -51,6 +51,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@fit-tracker/simulator':
+        specifier: workspace:*
+        version: link:../../packages/simulator
       '@fit-tracker/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -112,6 +115,22 @@ importers:
         version: 5.9.3
 
   packages/protocols:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
+  packages/simulator:
+    dependencies:
+      '@fit-tracker/protocols':
+        specifier: workspace:*
+        version: link:../protocols
+      '@fit-tracker/storage':
+        specifier: workspace:*
+        version: link:../storage
     devDependencies:
       '@types/node':
         specifier: ^24.19.5

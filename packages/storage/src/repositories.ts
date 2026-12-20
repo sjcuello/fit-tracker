@@ -11,6 +11,9 @@ import type {
 import type { SqlDatabase } from './database.ts';
 
 export const HUAWEI_SOURCE = 'huawei_history';
+/** Generated data: never stored under the source of the band. */
+export const SIMULATOR_SOURCE = 'simulator';
+export type Source = typeof HUAWEI_SOURCE | typeof SIMULATOR_SOURCE;
 export type CursorKind = 'steps' | 'sleep';
 
 const ms = (seconds: number) => seconds * 1000;
@@ -88,6 +91,7 @@ export async function saveStepSamples(
   samples: readonly StepSample[],
   readUntil: number,
   now = Date.now(),
+  source: Source = HUAWEI_SOURCE,
 ): Promise<number> {
   return db.transaction(async tx => {
     let written = 0;
@@ -110,7 +114,7 @@ export async function saveStepSamples(
            received_at = excluded.received_at, revision = revision + 1
          WHERE (steps, calories_raw, distance_raw, heart_rate, spo2, resting_heart_rate) IS NOT
                (excluded.steps, excluded.calories_raw, excluded.distance_raw, excluded.heart_rate, excluded.spo2, excluded.resting_heart_rate)`,
-        [deviceId, ms(s.timestamp), HUAWEI_SOURCE, ...values.map(orNull), now],
+        [deviceId, ms(s.timestamp), source, ...values.map(orNull), now],
       );
       written += changes;
     }
@@ -138,8 +142,9 @@ export async function saveSleepSession(
   deviceId: string,
   night: SleepSessionInput,
   now = Date.now(),
+  source: Source = HUAWEI_SOURCE,
 ): Promise<string> {
-  const id = `${deviceId}:${HUAWEI_SOURCE}:${night.recordStart}`;
+  const id = `${deviceId}:${source}:${night.recordStart}`;
   const s = night.summary;
   return db.transaction(async tx => {
     const { changes } = await tx.run(
@@ -155,7 +160,7 @@ export async function saveSleepSession(
       [
         id,
         deviceId,
-        HUAWEI_SOURCE,
+        source,
         ms(night.recordStart),
         ms(night.recordStart),
         ms(night.recordEnd),

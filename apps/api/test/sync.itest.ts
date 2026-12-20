@@ -22,6 +22,7 @@ import {
   upsertDevice,
   type SendBatch,
 } from '@fit-tracker/storage';
+import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import { openNodeDatabase } from '@fit-tracker/storage/node';
 
 import { withClient } from '../src/db/migrate.ts';
@@ -326,4 +327,61 @@ test('the real outbox reaches PostgreSQL once, through a lost response and a cor
     [{ n: 0 }, { n: 0 }],
   );
   local.close();
+});
+
+test('two simulated days reach the API complete, and again without duplicates', async () => {
+  const until = START / 1000;
+  const data = simulate({ seed: 7, until, days: 2 });
+  const deps = {
+    sha256: async (bytes: Uint8Array) =>
+      new Uint8Array(createHash('sha256').update(bytes).digest()),
+    randomBytes: (n: number) => new Uint8Array(randomBytes(n)),
+  };
+  // The second upload is another phone with an empty database: new batch ids, same data.
+  for (let upload = 0; upload < 2; upload++) {
+    const local = openNodeDatabase();
+    await migrateLocal(local);
+    await upsertDevice(local, { id: deviceId, address: 'simulator' });
+    await saveSimulation(local, deviceId, data, until);
+    await queueBatches(local, deviceId, deps);
+    const summary = await sendBatches(
+      local,
+      async payload => {
+        const { status, json } = await post(payload);
+        return { status, body: json };
+      },
+      deps,
+    );
+    assert.deepEqual(
+      [summary.blocked, summary.deadLetter, summary.retryLater],
+      [0, 0, 0],
+    );
+    local.close();
+  }
+  const heartRate = timeseriesSchema.parse(
+    (
+      await call(
+        `/v1/metrics/timeseries?deviceId=${deviceId}&metric=heartRate&source=simulator&from=${at(-1440)}&to=${at(0)}`,
+        alice,
+      )
+    ).json,
+  );
+  const from = until - 86_400;
+  assert.deepEqual(
+    heartRate.points,
+    data.samples
+      .filter(s => s.timestamp >= from)
+      .map(s => ({
+        startAt: new Date(s.timestamp * 1000).toISOString(),
+        value: s.heartRate,
+      })),
+  );
+  assert.ok(data.nights.length > 0);
+  assert.deepEqual(
+    await rows(
+      `SELECT (SELECT count(*)::int FROM minute_metrics WHERE device_id = $1) minutes,
+              (SELECT count(*)::int FROM sleep_sessions WHERE device_id = $1) nights`,
+    ),
+    [{ minutes: data.samples.length, nights: data.nights.length }],
+  );
 });

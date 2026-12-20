@@ -5,7 +5,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | Fase | Estado | Gate |
 |---|---|---|
 | 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
-| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; faltan simulador, web, la API en Compose y el transporte HTTP de la app) | — |
+| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador; faltan web, la API en Compose y el transporte HTTP de la app) | — |
 | 2 — Android real | pendiente | — |
 | 3 — iOS real | pendiente | — |
 | 4 — Métricas y UX diaria | pendiente | — |
@@ -100,4 +100,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Ingesta y lectura de métricas (change `api-sync-metrics`): migración `0002`, `POST /v1/sync/batches`, `GET /v1/sync/batches/:id` y `GET /v1/metrics/timeseries`. El lote se guarda entero o no se guarda; repetirlo devuelve el mismo ACK. Probado contra PostgreSQL real con el outbox real (pulsera sin registrar, respuesta perdida, corrección): 700 minutos y una noche, sin duplicados. El sueño se guarda pero todavía no tiene endpoint de lectura. Solo datos sintéticos; el teléfono no está conectado a la API. 142 tests unitarios y 22 de integración.
 
-Próximo (software): simulador, API en Compose y web. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
+- Simulador (change `simulator`): `packages/simulator` genera días inventados y reproducibles (pasos, FC, SpO2, FC en reposo, noches con etapas, carreras, huecos, firmware sin HRV) y `pnpm simulate alice` los manda por SQLite → outbox → API local, siempre con fuente `simulator`. Los valores y la frecuencia de muestreo son supuestos: no describen a la Band 10. Pendiente: replay de fixtures, reinicio de pasos y 100 Hz. 148 tests unitarios y 23 de integración.
+
+Próximo (software): API en Compose y web. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
