@@ -3,12 +3,28 @@ import type { SleepNight } from '@fit-tracker/contracts';
 import { Chart } from './Chart.tsx';
 import { HOUR, localDate, localTime, MINUTE } from './day.ts';
 import { MISSING, MissingKey, Tile } from './parts.tsx';
-import { duration, pieces, STAGES, total, type Piece } from './sleep.ts';
+import { shortDay } from './period.ts';
+import {
+  baseline,
+  BASELINE_DAYS,
+  BASELINE_MIN_NIGHTS,
+  duration,
+  pieces,
+  STAGES,
+  total,
+  type Baseline,
+  type Piece,
+} from './sleep.ts';
 
 const BAR = 20;
 
 /** Each session on its own: adding a nap to the night would hide both. */
-export function SleepView(props: { nights: SleepNight[]; timeZone: string }) {
+export function SleepView(props: {
+  nights: SleepNight[];
+  recentNights: SleepNight[];
+  date: string;
+  timeZone: string;
+}) {
   const { nights, timeZone } = props;
   return (
     <section className="card" id="sueno">
@@ -26,7 +42,77 @@ export function SleepView(props: { nights: SleepNight[]; timeZone: string }) {
       {nights.map(night => (
         <Night key={night.id} night={night} timeZone={timeZone} />
       ))}
+      <h3>Línea de base de {BASELINE_DAYS} días</h3>
+      <p className="caption">
+        Mediana de lo que informa la pulsera en las noches de los últimos{' '}
+        {BASELINE_DAYS} días hasta este, una por día (la sesión más larga). Las
+        noches sin el valor no cuentan. Hacen falta {BASELINE_MIN_NIGHTS}.
+      </p>
+      <dl className="tiles">
+        <BaselineTile
+          label="FC promedio durmiendo"
+          short="FC"
+          unit=" lpm"
+          of={baseline(
+            props.recentNights,
+            props.date,
+            timeZone,
+            n => n.avgHeartRateBpm,
+          )}
+        />
+        <BaselineTile
+          label="HRV promedio"
+          short="HRV"
+          unit=" ms"
+          of={baseline(
+            props.recentNights,
+            props.date,
+            timeZone,
+            n => n.avgHrvMs,
+          )}
+        />
+      </dl>
     </section>
+  );
+}
+
+const show = (value: number | undefined, unit = '') =>
+  value === undefined
+    ? undefined
+    : `${value.toLocaleString('es-AR', { maximumFractionDigits: 1 })}${unit}`;
+
+function BaselineTile(props: {
+  label: string;
+  short: string;
+  unit: string;
+  of: Baseline;
+}) {
+  const { count, median, last } = props.of;
+  const nights = `${count} ${count === 1 ? 'noche' : 'noches'} con ${props.short}`;
+  if (median === undefined)
+    return (
+      <Tile
+        label={`Base de ${props.label}`}
+        value="Insuficiente"
+        detail={`Línea de base insuficiente: ${count} de ${BASELINE_MIN_NIGHTS} noches con ${props.short}`}
+      />
+    );
+  const day = last && shortDay(last.date);
+  const difference = (value: number) => {
+    const by = show(Math.abs(value - median), props.unit);
+    if (value === median) return 'igual a la mediana';
+    return `${by} ${value > median ? 'más' : 'menos'} que la mediana`;
+  };
+  return (
+    <Tile
+      label={`Base de ${props.label}, mediana`}
+      value={show(median, props.unit)}
+      detail={`De ${nights}. ${
+        last?.value === undefined
+          ? `La última noche (${day}) no tiene ${props.short}.`
+          : `Última noche (${day}): ${show(last.value, props.unit)}, ${difference(last.value)}.`
+      }`}
+    />
   );
 }
 
@@ -36,10 +122,6 @@ function Night({ night, timeZone }: { night: SleepNight; timeZone: string }) {
   const time = (at: number) => localTime(at, timeZone);
   const dayBefore = localDate(start, timeZone) !== localDate(end, timeZone);
   const span = `${time(start)}${dayBefore ? ' del día anterior' : ''} a ${time(end)}`;
-  const show = (value: number | undefined, unit = '') =>
-    value === undefined
-      ? undefined
-      : `${value.toLocaleString('es-AR', { maximumFractionDigits: 1 })}${unit}`;
   const { minHrvBaselineMs: low, maxHrvBaselineMs: high } = night;
 
   const all = pieces(night);

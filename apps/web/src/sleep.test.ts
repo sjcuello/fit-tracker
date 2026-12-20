@@ -4,7 +4,14 @@ import { test } from 'node:test';
 import type { SleepNight } from '@fit-tracker/contracts';
 
 import { HOUR, MINUTE } from './day.ts';
-import { duration, mainNight, pieces, total, type Stage } from './sleep.ts';
+import {
+  baseline,
+  duration,
+  mainNight,
+  pieces,
+  total,
+  type Stage,
+} from './sleep.ts';
 
 const iso = (minute: number) => new Date(minute * MINUTE).toISOString();
 const night = (...segments: [number, number, Stage][]): SleepNight => ({
@@ -56,4 +63,49 @@ test('the night of the summary is the longest one, and there is none without nig
   const long = { ...night(), id: 'long', startAt: iso(-400), endAt: iso(60) };
   assert.equal(mainNight([nap, long])?.id, 'long');
   assert.equal(mainNight([]), undefined);
+});
+
+test('the baseline is the median of the main night of each day with the value, and needs 7 of them', () => {
+  const zone = 'UTC';
+  // Ends at noon of that day of December 2026, so its local date is that day.
+  const on = (day: number, extra: Partial<SleepNight> = {}): SleepNight => ({
+    ...night(),
+    id: `night-${day}`,
+    startAt: new Date(Date.UTC(2026, 11, day, 4)).toISOString(),
+    endAt: new Date(Date.UTC(2026, 11, day, 12)).toISOString(),
+    ...extra,
+  });
+  const hrv = (n: SleepNight) => n.avgHrvMs;
+  const sample = [
+    on(-12, { avgHrvMs: 999 }), // November 18, 29 days before: outside the window
+    ...[40, 50, 60, 45, 55, 70].map((v, i) => on(10 + i, { avgHrvMs: v })),
+    on(16), // without HRV: skipped, not a 0
+    on(17, { avgHrvMs: 65 }),
+    // A nap of the same day with HRV does not count as another night.
+    {
+      ...on(17, { avgHrvMs: 10 }),
+      id: 'nap',
+      startAt: new Date(Date.UTC(2026, 11, 17, 11)).toISOString(),
+    },
+  ];
+
+  assert.deepEqual(baseline(sample, '2026-12-17', zone, hrv), {
+    count: 7,
+    median: 55,
+    last: { date: '2026-12-17', value: 65 },
+  });
+  // Six nights with the value: not enough, and the latest night says it has none.
+  assert.deepEqual(baseline(sample, '2026-12-16', zone, hrv), {
+    count: 6,
+    median: undefined,
+    last: { date: '2026-12-16', value: undefined },
+  });
+  // An even count takes the middle two.
+  const even = [...sample, on(18, { avgHrvMs: 80 })];
+  assert.equal(baseline(even, '2026-12-18', zone, hrv).median, 57.5);
+  assert.deepEqual(baseline([], '2026-12-18', zone, hrv), {
+    count: 0,
+    median: undefined,
+    last: undefined,
+  });
 });

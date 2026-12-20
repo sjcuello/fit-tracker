@@ -28,6 +28,10 @@ export interface DayData {
   heartRate: Point[];
   /** The ones that end this day. */
   nights: SleepNight[];
+  /** The local date of the day. */
+  date: string;
+  /** The ones that end in the BASELINE_DAYS up to this day, this one included. */
+  recentNights: SleepNight[];
 }
 
 export function DayView({ data }: { data: DayData }) {
@@ -257,7 +261,12 @@ export function DayView({ data }: { data: DayData }) {
         </details>
       </section>
 
-      <SleepView nights={nights} timeZone={timeZone} />
+      <SleepView
+        nights={nights}
+        recentNights={data.recentNights}
+        date={data.date}
+        timeZone={timeZone}
+      />
     </>
   );
 }

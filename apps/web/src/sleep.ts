@@ -2,7 +2,7 @@
 
 import type { SleepNight } from '@fit-tracker/contracts';
 
-import { MINUTE } from './day.ts';
+import { addDays, localDate, MINUTE } from './day.ts';
 
 export type Stage = SleepNight['segments'][number]['stage'];
 
@@ -65,4 +65,58 @@ export function mainNight(
   const length = (n: SleepNight) =>
     Date.parse(n.endAt) - Date.parse(n.startAt);
   return nights.toSorted((a, b) => length(b) - length(a))[0];
+}
+
+/** Days of the baseline, the chosen one included, and the nights it needs before it means anything. */
+export const BASELINE_DAYS = 28;
+export const BASELINE_MIN_NIGHTS = 7;
+
+export interface Baseline {
+  /** Nights of the window that have the value; a night without it is skipped, never a 0. */
+  count: number;
+  /** Undefined below BASELINE_MIN_NIGHTS. */
+  median?: number;
+  /** The most recent night of the window, with its value when it has one. */
+  last?: { date: string; value?: number };
+}
+
+/**
+ * Median of one value of the nights that end in the BASELINE_DAYS up to `date`. One night per
+ * day, the main one, so a nap does not count as another night.
+ */
+export function baseline(
+  nights: readonly SleepNight[],
+  date: string,
+  timeZone: string,
+  value: (night: SleepNight) => number | undefined,
+): Baseline {
+  const first = addDays(date, 1 - BASELINE_DAYS);
+  const byDay = new Map<string, SleepNight[]>();
+  for (const night of nights) {
+    const day = localDate(Date.parse(night.endAt), timeZone);
+    if (day >= first && day <= date)
+      byDay.set(day, [...(byDay.get(day) ?? []), night]);
+  }
+  const days = [...byDay.keys()].toSorted();
+  const main = days.map(day => mainNight(byDay.get(day)!)!);
+  const values = main
+    .map(value)
+    .filter(v => v !== undefined)
+    .toSorted((a, b) => a - b);
+  const lastDay = days.at(-1);
+  const lastNight = main.at(-1);
+  const half = Math.floor(values.length / 2);
+  return {
+    count: values.length,
+    median:
+      values.length < BASELINE_MIN_NIGHTS
+        ? undefined
+        : values.length % 2
+          ? values[half]
+          : (values[half - 1]! + values[half]!) / 2,
+    last:
+      lastDay === undefined || !lastNight
+        ? undefined
+        : { date: lastDay, value: value(lastNight) },
+  };
 }

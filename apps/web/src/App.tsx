@@ -29,6 +29,7 @@ import {
   type Period,
 } from './period.ts';
 import { PeriodView, type PeriodData } from './PeriodView.tsx';
+import { BASELINE_DAYS } from './sleep.ts';
 import { applyTheme, localTheme } from './theme.ts';
 
 type Source = TimeseriesQuery['source'];
@@ -249,10 +250,19 @@ function Dashboard(props: {
         }
         const range = dayRange(date, me.timezone);
         const readAt = Date.now();
-        const [steps, heartRate, nights] = await Promise.all([
+        const baselineFrom = dayRange(
+          addDays(date, 1 - BASELINE_DAYS),
+          me.timezone,
+        ).from;
+        const [steps, heartRate, recentNights] = await Promise.all([
           timeseries(token, 'steps', query, range, abort.signal),
           timeseries(token, 'heartRate', query, range, abort.signal),
-          sleepNights(token, query, range, abort.signal),
+          sleepNights(
+            token,
+            query,
+            { from: baselineFrom, to: range.to },
+            abort.signal,
+          ),
         ]);
         if (abort.signal.aborted) return;
         setShown({
@@ -263,7 +273,11 @@ function Dashboard(props: {
             readAt,
             steps,
             heartRate,
-            nights,
+            nights: recentNights.filter(
+              n => Date.parse(n.endAt) >= range.from,
+            ),
+            date,
+            recentNights,
           },
         });
       } catch (failure) {
