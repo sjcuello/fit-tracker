@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@fit-tracker/contracts": "workspace:*",
     "@fit-tracker/protocols": "workspace:*",
     "@fit-tracker/simulator": "workspace:*",
     "expo": "~58.1.4",
@@ -19,6 +20,8 @@
   "scripts": {
     "start": "expo start --dev-client",
     "android": "expo run:android",
+    "bundle:android": "mkdir -p android/app/src/main/assets && expo export:embed --platform android --dev false --entry-file index.ts --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res",
+    "install:phone": "pnpm bundle:android && cd android && ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a && adb install -r app/build/outputs/apk/debug/app-debug.apk",
     "typecheck": "tsc --noEmit"
   },
   "private": true,

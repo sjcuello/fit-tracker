@@ -41,6 +41,19 @@ docker compose exec -T postgres pg_dump -U fit_tracker -Fc fit_tracker > respald
 
 Desde que haya datos reales, el respaldo contiene datos de salud: guardarlo fuera del repositorio.
 
+## App en el teléfono
+
+Con el teléfono conectado por USB y `JAVA_HOME` (JDK 17) y `ANDROID_HOME` definidos:
+
+```bash
+pnpm --filter @fit-tracker/mobile install:phone   # compila e instala encima; no borra los datos
+adb reverse tcp:3000 tcp:3000                     # el teléfono llega a la API de la Mac
+```
+
+La app instalada así abre sin la Mac. Para desarrollar con recarga al guardar: `adb reverse tcp:8081 tcp:8081` y `pnpm --filter @fit-tracker/mobile start`. **No desinstalarla**: se pierden la base cifrada y la vinculación con la pulsera.
+
+Desde la app solo se envían datos simulados.
+
 ## Ejemplo de pedido
 
 ```bash

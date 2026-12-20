@@ -1,5 +1,5 @@
-// Today and yesterday as the simulator invents them, read back from the local database. It never touches the
-// database of the band and sends nothing.
+// Today and yesterday as the simulator invents them, read back from the local database. It never
+// touches the database of the band.
 
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import { readHours, SIMULATOR_SOURCE, upsertDevice, type HourSummary } from '@fit-tracker/storage';
@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
+import { syncSimulated } from './syncSimulated';
 
 const SEED = 1;
 /** Yesterday too: the night that ends today starts there. */
@@ -21,7 +22,7 @@ interface Day {
   /** End of the day, or now: later hours have not happened, they are not missing. */
   until: number;
   hours: HourSummary[];
-  stored: { minutes: number; pending: number; last: number | null };
+  stored: { minutes: number; pending: number; last: number | null; interrupted: number };
   night?: { start_at: number; end_at: number; sleep_score: number | null };
 }
 
@@ -34,7 +35,9 @@ async function load(daysAgo: number): Promise<Day> {
   const until = Math.min(midnight(1), now.getTime());
   const [stored] = await db.all<Day['stored']>(
     `SELECT count(*) AS minutes, count(*) FILTER (WHERE synced_revision IS NOT revision) AS pending,
-       max(bucket_start) AS last FROM minute_metrics WHERE device_id = ?`,
+       max(bucket_start) AS last,
+       (SELECT count(*) FROM outbox_batches WHERE status = 'in_flight') AS interrupted
+     FROM minute_metrics WHERE device_id = ?`,
     [deviceId],
   );
   const [night] = await db.all<NonNullable<Day['night']>>(
@@ -63,18 +66,33 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
   const [day, setDay] = useState<Day>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
+  const [result, setResult] = useState<string>();
 
   const show = async (shown: number, before?: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
+    setResult(undefined);
     try {
       await before?.();
       setDay(await load(shown));
       setDaysAgo(shown);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
+      // What was saved before the failure is still worth showing.
+      await load(shown).then(setDay, () => undefined);
     }
     setBusy(false);
+  };
+
+  const send = async () => {
+    const r = await syncSimulated(ADDRESS);
+    const parts = [
+      [r.acked, 'lotes confirmados'],
+      [r.retryLater, 'para reintentar'],
+      [r.blocked, 'bloqueados'],
+      [r.deadLetter, 'rechazados'],
+    ].filter(([count]) => count);
+    setResult(parts.length ? parts.map((p) => p.join(' ')).join(', ') : 'No había nada para enviar');
   };
 
   useEffect(() => {
@@ -90,9 +108,10 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Datos simulados</Text>
-      <Text style={styles.warning}>⚠ Son inventados, no son mediciones de nadie. No se envían.</Text>
+      <Text style={styles.warning}>⚠ Son inventados, no son mediciones de nadie. Se envían solo si lo pedís, y solo a la API de tu Mac.</Text>
       <View style={styles.row}>
         <Button title="Volver" onPress={onClose} />
+        <Button title="Enviar" onPress={() => void show(daysAgo, send)} disabled={busy} />
         <Button title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />
       </View>
       <View style={styles.row}>
@@ -101,6 +120,7 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
         <Button title="Día siguiente" onPress={() => void show(daysAgo - 1)} disabled={busy || daysAgo === 0} />
       </View>
       {busy && <ActivityIndicator accessibilityLabel="Trabajando" color="#2370cd" />}
+      {result && <Text>Envío: {result}</Text>}
       {error && <Text style={styles.error}>Error: {error}</Text>}
       {day && <DayDetail day={day} />}
       <StatusBar style="auto" />
@@ -136,6 +156,9 @@ function DayDetail({ day }: { day: Day }) {
         Guardado en el teléfono: {stored.minutes} minutos, {stored.pending} sin enviar.
         {stored.last === null ? '' : ` Último dato: ${time(stored.last)}.`}
       </Text>
+      {stored.interrupted > 0 && (
+        <Text style={styles.note}>Un envío se interrumpió sin respuesta: se puede reintentar a los 5 minutos.</Text>
+      )}
       <Text style={styles.section}>Por hora</Text>
       {all.map((h) => (
         <View

@@ -401,3 +401,11 @@ export async function requeue(db: SqlDatabase, error: string): Promise<number> {
   );
   return changes;
 }
+
+/** Skips the wait of failed batches, when the person asks to sync now. */
+export async function retryNow(db: SqlDatabase): Promise<number> {
+  const { changes } = await db.run(
+    "UPDATE outbox_batches SET next_attempt_at = 0 WHERE status = 'retryable_error'",
+  );
+  return changes;
+}

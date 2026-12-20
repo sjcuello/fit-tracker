@@ -13,6 +13,7 @@ import { openNodeDatabase } from './node-sqlite.ts';
 import {
   queueBatches,
   requeue,
+  retryNow,
   sendBatches,
   type SendBatch,
 } from './outbox.ts';
@@ -126,6 +127,22 @@ test('a lost response is retried with the same batch and creates no duplicates',
 
   await queueBatches(db, DEVICE, deps); // nothing new: no empty batch
   assert.equal((await batches()).length, 1);
+});
+
+test('retryNow skips the backoff and leaves finished batches alone', async () => {
+  const { db, deps, steps, batches } = await setup();
+  const server = fakeServer();
+  await steps(1, 10);
+  await queueBatches(db, DEVICE, deps);
+  const offline: SendBatch = async () => {
+    throw new Error('offline');
+  };
+  assert.equal((await sendBatches(db, offline, deps)).retryLater, 1);
+  assert.equal((await sendBatches(db, server.post, deps)).acked, 0);
+  assert.equal(await retryNow(db), 1);
+  assert.equal((await sendBatches(db, server.post, deps)).acked, 1);
+  assert.equal(await retryNow(db), 0);
+  assert.equal((await batches())[0]!.status, 'acked');
 });
 
 test('a correction made while its batch is in flight stays pending and is sent next', async () => {

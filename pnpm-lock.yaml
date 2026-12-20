@@ -81,6 +81,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@fit-tracker/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@fit-tracker/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols
