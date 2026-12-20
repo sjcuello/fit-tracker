@@ -1,6 +1,6 @@
 ## Why
 
-Sueño y HRV son P1 (maestro §5.3). En la Band 10 el sueño legacy (`0x07/0x0C–0x0D`) no está declarado y el parser TruSleep de GB no calcula etapas; el resumen útil es el diccionario `SLEEP_DETAILS` (700013) que llega como archivo `sequence_data` (change `huawei-file-download`). Huawhoop sacó de ahí HRV real en la Band 10 (2 noches, 19 y 48 ms).
+Sueño y HRV son P1 (maestro §5.3). En la Band 10 el sueño legacy (`0x07/0x0C–0x0D`) es fragmentario según Huawhoop (soporte en nuestra pulsera sin probar) y el parser TruSleep de GB no calcula etapas; el resumen útil es el diccionario `SLEEP_DETAILS` (700013) que llega como archivo `sequence_data` (change `huawei-file-download`). Huawhoop sacó de ahí HRV real en la Band 10 (2 noches, 19 y 48 ms).
 
 ## What Changes
 
