@@ -11,6 +11,7 @@ import {
 } from '@fit-tracker/protocols/huawei';
 
 import type { SqlDatabase } from './database.ts';
+import { errorText } from './readable-error.ts';
 import {
   getCursor,
   saveSleepSession,
@@ -93,7 +94,7 @@ export async function readBand(
       timezone,
     });
   } catch (error) {
-    reading.sleepError = error instanceof Error ? error.message : String(error);
+    reading.sleepError = errorText(error);
   }
   for (const night of reading.nights)
     await saveSleepSession(db, deviceId, night);

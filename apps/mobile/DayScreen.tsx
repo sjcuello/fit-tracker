@@ -3,6 +3,7 @@
 
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import {
+  errorText,
   getCursor,
   heartRateCoverage,
   pendingSync,
@@ -183,7 +184,7 @@ export function DayScreen({
       setDay(await load(kind, shown));
       setDaysAgo(shown);
     } catch (failure) {
-      log(`Error: ${failure instanceof Error ? failure.message : String(failure)}`);
+      log(`Error: ${errorText(failure)}`);
       setError(readableError(failure));
       // What was saved before the failure is still worth showing.
       await load(kind, shown).then(setDay, () => undefined);
@@ -247,7 +248,7 @@ export function DayScreen({
       }
       await update(false);
     } catch (failure) {
-      log(`Lectura automática: ${failure instanceof Error ? failure.message : String(failure)}`);
+      log(`Lectura automática: ${errorText(failure)}`);
       setAutoError(readableError(failure));
     }
   };

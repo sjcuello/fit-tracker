@@ -11,6 +11,9 @@ const bpm = z.int().min(1).max(254);
 /** Days of the range with at least one value. */
 const days = z.int().positive();
 
+/** A finished day with heart rate in fewer hours than this was not worn long enough to stand for it: it is incomplete. */
+export const INCOMPLETE_DAY_HOURS = 12;
+
 /** Days are cut in the time zone of the user, never in the one of the client or the server. */
 export const dailyQuerySchema = z
   .strictObject({

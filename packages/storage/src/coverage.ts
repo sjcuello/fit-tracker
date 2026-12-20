@@ -1,11 +1,11 @@
 // How much of a day the band covered, counted in hours with heart rate. Pure, so it runs under node --test.
 // The band does not measure heart rate every minute, so minutes say little; an hour with none is a gap.
 
+import { INCOMPLETE_DAY_HOURS } from '@fit-tracker/contracts';
+
 import type { HourSummary } from './repositories.ts';
 
 const HOUR = 3_600_000;
-/** A finished day with fewer hours with heart rate than this is marked incomplete. */
-export const INCOMPLETE_BELOW = 12;
 
 export interface HeartRateCoverage {
   /** Hours of [from, until) with at least one heart rate minute. */
@@ -27,6 +27,6 @@ export function heartRateCoverage(
   return {
     withHeartRate,
     elapsed: Math.max(0, Math.ceil((until - from) / HOUR)),
-    incomplete: ended && withHeartRate > 0 && withHeartRate < INCOMPLETE_BELOW,
+    incomplete: ended && withHeartRate > 0 && withHeartRate < INCOMPLETE_DAY_HOURS,
   };
 }

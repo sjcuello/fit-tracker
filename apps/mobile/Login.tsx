@@ -1,3 +1,4 @@
+import { errorText } from '@fit-tracker/storage';
 import { useState } from 'react';
 import { StyleSheet, TextInput } from 'react-native';
 
@@ -21,7 +22,7 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
       log(`Sesión abierta: ${session.name}`);
       onDone(session);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorText(failure));
       setBusy(false);
     }
   };

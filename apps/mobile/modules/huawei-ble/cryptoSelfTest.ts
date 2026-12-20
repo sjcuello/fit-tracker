@@ -1,8 +1,9 @@
+import { fromHex } from '@fit-tracker/protocols/huawei';
+
 import { nativeCipher, nativeHashes, nativeRandomBytes } from './index';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16));
 const fill = (n: number, v: number) => new Uint8Array(n).fill(v);
 
 /**

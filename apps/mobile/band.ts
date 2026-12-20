@@ -8,7 +8,7 @@ import {
   readBatteryPercent,
   type Capabilities,
 } from '@fit-tracker/protocols/huawei';
-import { readBand, upsertDevice, type BandReading } from '@fit-tracker/storage';
+import { errorText, readBand, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
@@ -92,7 +92,7 @@ export async function readPairedBand(ask = true): Promise<BandReading> {
     const reading = await readAndStore(link, device.address, await openSession(link, device.address));
     // The data is already stored: a battery that does not answer keeps its last known value.
     await readBatteryPercent(link.exchange).then(saveBattery, (failure: unknown) =>
-      log(`Batería: no se pudo leer (${failure instanceof Error ? failure.message : String(failure)})`),
+      log(`Batería: no se pudo leer (${errorText(failure)})`),
     );
     return reading;
   });

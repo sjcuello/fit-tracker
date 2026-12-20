@@ -20,24 +20,16 @@ export {
   linkParamsRequest,
   parseAuthType,
   parseLinkParams,
-  pinCodeRequest,
   securityNegotiationRequest,
-  type AuthDeps,
   type AuthExchange,
-  type AuthOptions,
   type AuthRequest,
-  type AuthResult,
   type LinkParams,
 } from './auth.ts';
 export {
-  BATTERY_LEVEL_COMMAND_ID,
-  COMMANDS_PER_SERVICE,
-  KNOWN_SERVICES,
   PRODUCT_INFO_COMMAND_ID,
   batteryLevelRequest,
   batteryPercent,
   discoverCapabilities,
-  expandCapabilityRequest,
   hasExpandCapability,
   parseBatteryLevel,
   parseProductInfo,
@@ -53,14 +45,12 @@ export {
 } from './capabilities.ts';
 export { crc16Xmodem } from './crc16.ts';
 export {
-  aesMode,
   decryptIfEncrypted,
   decryptRaw,
   defaultRandomBytes,
   encryptPayload,
   nextIv,
   type AesCipher,
-  type AesMode,
   type CryptoSession,
   type HashFunctions,
   type RandomBytes,
@@ -68,8 +58,6 @@ export {
 export {
   FITNESS_SERVICE_ID,
   FITNESS_TOTALS_ID,
-  STEP_COUNT_ID,
-  STEP_DATA_ID,
   AUTOMATIC_HEART_RATE_ID,
   enableAutomaticHeartRate,
   fetchStepRecords,
@@ -79,23 +67,16 @@ export {
   parseStepData,
   stepCountRequest,
   stepDataRequest,
-  type StepRecord,
   type StepSample,
 } from './fitness.ts';
 export {
   HICHAIN_COMMAND_ID,
   HICHAIN_GROUP_ID,
+  fromHex,
   runHiChain,
-  type HiChainDeps,
-  type HiChainResult,
-  type HiChainRun,
 } from './hichain.ts';
 export {
-  FILE_DOWNLOAD_SERVICE_ID,
-  FILE_TYPE,
-  SLEEP_DETAILS_DICT_ID,
   downloadFile,
-  fileCompleteRequest,
   fileDownloadInitRequest,
   fileInfoRequest,
   parseFileBlock,
@@ -103,24 +84,17 @@ export {
   parseFileInfo,
   requestBlockRequest,
   sleepDetailsFileRequest,
-  type FileBlock,
-  type FileDownloadInit,
-  type FileInfo,
   type FileLink,
-  type FileRequest,
 } from './file-download.ts';
 export { HuaweiCodecError, type HuaweiCodecErrorCode } from './errors.ts';
 export {
   decodeMessage,
   encodeMessage,
   type DecodedMessage,
-  type EncodeOptions,
 } from './message.ts';
 export {
   HuaweiLink,
   type BleTransport,
-  type LinkDeps,
-  type MessageListener,
 } from './link.ts';
 export {
   FrameReassembler,
@@ -134,7 +108,6 @@ export {
   parseSleepStages,
   parseSleepSummary,
   sleepStagesStart,
-  type SequenceFile,
   type SequenceRecord,
   type SleepSegment,
   type SleepStage,
@@ -156,14 +129,6 @@ export { decodeVarInt, encodeVarInt } from './varint.ts';
 export { webCryptoCipher, webCryptoHashes } from './webcrypto.ts';
 export {
   acceptAgreementRequest,
-  connectStatusRequest,
-  extendedAccountRequest,
-  reverseCapabilitiesRequest,
-  settingRelatedRequest,
   setTimeRequest,
   setupDevice,
-  setupDeviceStatusRequest,
-  wearStatusRequest,
-  type PhoneClock,
-  type SetupStepResult,
 } from './device-setup.ts';

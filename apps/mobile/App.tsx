@@ -3,19 +3,19 @@ import {
   DEVICE_CONFIG_SERVICE_ID,
   FITNESS_SERVICE_ID,
   FITNESS_TOTALS_ID,
-  batteryLevelRequest,
   enableAutomaticHeartRate,
   fitnessTotalsRequest,
   hasExpandCapability,
   linkParamsRequest,
-  parseBatteryLevel,
   parseFitnessTotals,
   parseLinkParams,
+  readBatteryPercent,
   setupDevice,
   supportsCommand,
   type Capabilities,
   type HuaweiLink,
 } from '@fit-tracker/protocols/huawei';
+import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Button, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -26,12 +26,9 @@ import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
 const SCAN_MS = 10_000;
-const BATTERY_LEVEL_ID = 0x08;
-
 // Identifiers stay out of screenshots: only the last two address bytes, and no name suffix.
 const maskAddress = (address: string) => `**:**:**:**:${address.slice(-5)}`;
 const maskName = (name: string | null) => name?.replace(/-[^-\s]+$/, '-***') ?? '';
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * BLE diagnostics: LinkParams (unauthenticated read), bind and reconnect. After authenticating it
@@ -89,7 +86,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         return step(link);
       });
     } catch (error) {
-      append(`Error: ${message(error)}`);
+      append(`Error: ${errorText(error)}`);
     } finally {
       setBusy(false);
     }
@@ -139,10 +136,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           append(`  ${r.step}: ${r.outcome}${r.outcome === 'rejected' ? ` (${r.status})` : r.outcome === 'failed' ? ` (${r.error})` : ''}`);
         }
       }
-      const battery = parseBatteryLevel(
-        await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 5000 }),
-      );
-      append(`Batería: ${battery.level ?? battery.multiLevel?.[0] ?? '?'} %`);
+      append(`Batería: ${(await readBatteryPercent(link.exchange)) ?? '?'} %`);
       await readHealthData(link, caps, device.address);
     });
 
@@ -205,7 +199,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       <Button title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={scan} disabled={scanning || busy} />
       <Button title="Autoprueba cripto" onPress={() => cryptoSelfTest().then(
         (failures) => append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`),
-        (error) => append(`Autoprueba cripto: error ${message(error)}`),
+        (error) => append(`Autoprueba cripto: error ${errorText(error)}`),
       )} disabled={busy} />
       <Text style={[styles.section, { color: colors.text }]}>Dispositivos (tocá uno para elegirlo)</Text>
       {devices.map((d) => (

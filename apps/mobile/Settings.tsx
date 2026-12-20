@@ -1,6 +1,7 @@
 // Ajustes: account, theme, background task, simulated data and the diagnostic screen with the live log.
 
 import type { Theme } from '@fit-tracker/contracts';
+import { errorText } from '@fit-tracker/storage';
 import { useState } from 'react';
 
 import { logout, type Session } from './api';
@@ -38,7 +39,7 @@ export function Settings({
         log('Sesión cerrada');
         onSession(undefined);
       },
-      (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
+      (failure: unknown) => setError(errorText(failure)),
     ).finally(() => setBusy(false));
   };
 

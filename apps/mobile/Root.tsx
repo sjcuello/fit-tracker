@@ -2,6 +2,7 @@
 // and the session shared by every screen. Tabs are plain state: no navigation library.
 
 import type { Theme } from '@fit-tracker/contracts';
+import { errorText } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -25,8 +26,6 @@ const TABS: readonly { value: Tab; label: string }[] = [
 /** Where Android's back button goes from each screen; Hoy has none, so it leaves the app. */
 const BACK: Partial<Record<Screen, Screen>> = { history: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings' };
 
-const describe = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
-
 export default function Root() {
   const system = useColorScheme();
   const [theme, setThemeState] = useState<Theme>('system');
@@ -36,7 +35,7 @@ export default function Root() {
   const [opened, setOpened] = useState<number>();
 
   const pullTheme = (current?: Session) => {
-    if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${describe(failure)}`));
+    if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${errorText(failure)}`));
   };
 
   useEffect(() => {
@@ -66,7 +65,7 @@ export default function Root() {
 
   const setTheme = (chosen: Theme) => {
     setThemeState(chosen);
-    saveTheme(chosen, session).catch((failure: unknown) => log(`Tema: se envía después (${describe(failure)})`));
+    saveTheme(chosen, session).catch((failure: unknown) => log(`Tema: se envía después (${errorText(failure)})`));
   };
   const colors = colorsFor(theme, system);
 
