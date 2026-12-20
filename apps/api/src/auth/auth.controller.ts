@@ -19,11 +19,11 @@ import { accessToken, Public, SESSION_COOKIE } from './auth.guard.ts';
 import {
   requireKnownHost,
   requireSameOrigin,
-  viaPublicHost,
+  viaHttps,
 } from './local-login.ts';
 import { SessionsService } from './sessions.service.ts';
 
-/** `Secure` only by the public name: the loopback is served over http. */
+/** `Secure` only by a public name or origin: the loopback is served over http. */
 const cookie = (value: string, maxAge: number, secure: boolean) =>
   `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/v1; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 /** The longest a browser accepts: the session expires on the server, not here. */
@@ -47,10 +47,10 @@ export class AuthController {
     @Body(new ZodPipe(loginSchema)) { username, password, transport }: Login,
   ): Promise<LoginResult> {
     requireKnownHost(request, this.config);
-    if (transport === 'cookie') requireSameOrigin(request);
+    if (transport === 'cookie') requireSameOrigin(request, this.config);
     const token = await this.sessions.open(username, password);
     if (transport === 'token') return { accessToken: token };
-    const secure = viaPublicHost(request, this.config);
+    const secure = viaHttps(request, this.config);
     response.setHeader('set-cookie', cookie(token, COOKIE_MAX_AGE, secure));
     return {};
   }
@@ -64,7 +64,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: ApiResponse,
   ): Promise<void> {
     await this.sessions.close(accessToken(request)!);
-    const secure = viaPublicHost(request, this.config);
+    const secure = viaHttps(request, this.config);
     response.setHeader('set-cookie', cookie('', 0, secure));
   }
 }

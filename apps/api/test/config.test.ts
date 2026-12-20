@@ -36,3 +36,43 @@ test('has no implicit environment or auth mode, and does not print values', () =
       !error.message.includes('short-secret'),
   );
 });
+
+test('the password mode needs no development secret and may run in production', () => {
+  const config = loadConfig({
+    ...env,
+    NODE_ENV: 'production',
+    AUTH_MODE: 'password',
+    AUTH_DEV_SECRET: undefined,
+  });
+  assert.equal(config.AUTH_MODE, 'password');
+  assert.deepEqual(config.PUBLIC_ORIGIN, []);
+});
+
+test('the development mode needs its secret', () => {
+  assert.throws(
+    () => loadConfig({ ...env, AUTH_DEV_SECRET: undefined }),
+    /AUTH_DEV_SECRET: required by AUTH_MODE=dev/,
+  );
+});
+
+test('the public origins are a list of HTTPS origins', () => {
+  const config = loadConfig({
+    ...env,
+    PUBLIC_ORIGIN: 'https://fit.example.com, https://d1.cloudfront.net:8443',
+  });
+  assert.deepEqual(config.PUBLIC_ORIGIN, [
+    'https://fit.example.com',
+    'https://d1.cloudfront.net:8443',
+  ]);
+  for (const wrong of [
+    'http://fit.example.com',
+    'https://fit.example.com/',
+    'https://Fit.example.com',
+    'fit.invalid',
+  ])
+    assert.throws(
+      () => loadConfig({ ...env, PUBLIC_ORIGIN: wrong }),
+      (error: Error) =>
+        /PUBLIC_ORIGIN/.test(error.message) && !error.message.includes(wrong),
+    );
+});

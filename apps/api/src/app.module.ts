@@ -52,9 +52,12 @@ export class AppModule {
         MetricsController,
         SleepController,
         ExportController,
-        ...(localLoginEnabled(config)
-          ? [AuthController, DevLoginController]
-          : []),
+        // `password`: the logins of the synthetic users are not even mounted.
+        ...(config.AUTH_MODE === 'password'
+          ? [AuthController]
+          : localLoginEnabled(config)
+            ? [AuthController, DevLoginController]
+            : []),
       ],
       providers: [
         { provide: CONFIG, useValue: config },
@@ -66,8 +69,11 @@ export class AppModule {
         SessionsService,
         {
           provide: IdentityVerifier,
-          useFactory: (sessions: SessionsService) =>
-            new DevIdentityVerifier(config, sessions),
+          // `password`: only sessions; a signed development token is refused.
+          useFactory: (sessions: SessionsService): IdentityVerifier =>
+            config.AUTH_MODE === 'dev'
+              ? new DevIdentityVerifier(config, sessions)
+              : sessions,
           inject: [SessionsService],
         },
         { provide: APP_GUARD, useClass: AuthGuard },

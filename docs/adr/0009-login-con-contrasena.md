@@ -43,3 +43,9 @@ La base local queda ligada a la primera cuenta que la envía. Otra cuenta en el 
 ## Actualización 2026-12-20: Tailscale (ADR 0011)
 
 - El login con contraseña también responde por `PUBLIC_HOST`, el nombre del tailnet, que solo se alcanza por HTTPS. Por ese nombre la cookie lleva `Secure`.
+
+## Actualización 2026-12-20: modo de producción (change `api-production-auth`, ADR 0013)
+
+- `AUTH_MODE=password`: solo el login con contraseña y sus sesiones, escuche donde escuche la API. Las rutas de Alice y Bob no se montan, un token de desarrollo firmado da 401, y `token:dev` y `db:seed` se niegan. `AUTH_DEV_SECRET` solo se pide en `dev`; `dev` sigue sin arrancar con `NODE_ENV=production`.
+- `PUBLIC_ORIGIN` (lista de orígenes HTTPS separados por coma): detrás de un proxy que cambia el `Host`, como CloudFront, el `Origin` de la página se compara contra esa lista; no se confía en `X-Forwarded-*`. Desde ese origen la cookie lleva `Secure`. Sin la variable todo queda como antes (loopback y `PUBLIC_HOST`).
+- En `password`, un login sin `Origin` (el teléfono) pasa aunque el `Host` sea otro: el DNS rebinding necesita una página, y una página siempre manda `Origin` en un POST. Una página de otro origen sigue recibiendo 401.

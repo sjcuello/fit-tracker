@@ -8,4 +8,9 @@ if (subject !== 'alice' && subject !== 'bob') {
   console.error('Usage: token:dev <alice|bob>');
   process.exit(1);
 }
-console.log(await signDevToken(loadConfig(), subject));
+const config = loadConfig();
+if (config.AUTH_MODE !== 'dev') {
+  console.error('token:dev needs AUTH_MODE=dev');
+  process.exit(1);
+}
+console.log(await signDevToken(config, subject));

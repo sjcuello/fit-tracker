@@ -19,8 +19,11 @@ export abstract class IdentityVerifier {
 export const DEV_ISSUER = 'fit-tracker-dev';
 const AUDIENCE = 'fit-tracker-api';
 const MAX_AGE = '1h';
-const key = (config: Pick<Config, 'AUTH_DEV_SECRET'>) =>
-  new TextEncoder().encode(config.AUTH_DEV_SECRET);
+const key = ({ AUTH_DEV_SECRET: secret }: Pick<Config, 'AUTH_DEV_SECRET'>) => {
+  // Never an empty key: only AUTH_MODE=dev has the secret.
+  if (!secret) throw new Error('development tokens need AUTH_MODE=dev');
+  return new TextEncoder().encode(secret);
+};
 
 /** Local only: the configuration refuses this mode in production. */
 export class DevIdentityVerifier extends IdentityVerifier {

@@ -31,17 +31,37 @@ export function requireLocalRequest(request: ApiRequest): void {
 export const viaPublicHost = (request: ApiRequest, config: Config): boolean =>
   config.PUBLIC_HOST !== '' && hostOf(request) === config.PUBLIC_HOST;
 
-/** The login with password: from this machine or by the public name. */
+/**
+ * A page of a configured public origin. A proxy such as CloudFront changes the `Host`, but not
+ * the `Origin` the browser sets, so this trusts no `X-Forwarded-*` header.
+ */
+export const fromPublicOrigin = (request: ApiRequest, config: Config): boolean =>
+  config.PUBLIC_ORIGIN.includes(request.headers.origin ?? '');
+
+/** Both public names are HTTPS only: the cookie can be `Secure`. */
+export const viaHttps = (request: ApiRequest, config: Config): boolean =>
+  viaPublicHost(request, config) || fromPublicOrigin(request, config);
+
+/**
+ * The login with password: from this machine, by the public name or from the public origin. In
+ * `password` mode the API is meant to be reached by any name, so a client without `Origin` (the
+ * phone) passes too: DNS rebinding needs a page, and a page always sends `Origin` with a POST.
+ */
 export function requireKnownHost(request: ApiRequest, config: Config): void {
-  if (!LOOPBACK.test(hostOf(request)) && !viaPublicHost(request, config))
+  if (
+    !LOOPBACK.test(hostOf(request)) &&
+    !viaHttps(request, config) &&
+    !(config.AUTH_MODE === 'password' && request.headers.origin === undefined)
+  )
     throw new UnauthenticatedError();
 }
 
 /**
  * Cookies are shared by every port of a host, and SameSite does not look at the port either: only
- * the Origin tells our page from another local one.
+ * the Origin tells our page from another local one. Either the same as the `Host`, or listed.
  */
-export function requireSameOrigin(request: ApiRequest): void {
+export function requireSameOrigin(request: ApiRequest, config: Config): void {
+  if (fromPublicOrigin(request, config)) return;
   const { origin, host } = request.headers;
   if (
     !origin ||

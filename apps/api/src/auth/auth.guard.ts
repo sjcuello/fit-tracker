@@ -1,5 +1,6 @@
 import {
   createParamDecorator,
+  Inject,
   Injectable,
   SetMetadata,
   type CanActivate,
@@ -9,6 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { CONFIG, type Config } from '../config.ts';
 import { UnauthenticatedError } from '../libs/errors.ts';
 import type { ApiRequest } from '../libs/http.ts';
 import { User } from '../users/user.entity.ts';
@@ -46,6 +48,7 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly verifier: IdentityVerifier,
     @InjectRepository(User) private readonly users: Repository<User>,
+    @Inject(CONFIG) private readonly config: Config,
   ) {}
 
   public async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -62,7 +65,7 @@ export class AuthGuard implements CanActivate {
       request.headers.authorization === undefined &&
       !['GET', 'HEAD'].includes(request.method!)
     )
-      requireSameOrigin(request);
+      requireSameOrigin(request, this.config);
     const identity = await this.verifier.verify(token);
     const user = await this.users.findOneBy({
       authIssuer: identity.issuer,

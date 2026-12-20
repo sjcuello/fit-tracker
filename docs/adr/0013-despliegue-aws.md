@@ -37,6 +37,7 @@
 ## Consecuencias
 
 - Antes de tocar AWS hacen falta tres cambios locales: subida agrupada cada 1–2 h, modo de auth de producción, y chequeos de `Host`/`Origin` que funcionen detrás de CloudFront.
+  - Actualización 2026-12-20: modo de auth y chequeos hechos en el change `api-production-auth` (`AUTH_MODE=password` y `PUBLIC_ORIGIN`, ver ADR 0009). Falta el encabezado secreto de CloudFront.
 - Los datos de salud quedan en AWS: requiere autorización explícita.
 - Basic no tiene PITR: respaldo con `aws amplifygen3 db dump`, cifrado y guardado por Santiago, con restauración probada en Compose.
 - Si se pasa la cuota, la API cae hasta el mes siguiente; el outbox conserva los datos, y hace falta una alerta para enterarse.

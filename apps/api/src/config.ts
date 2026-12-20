@@ -1,21 +1,43 @@
 import { z } from 'zod';
 
+/** As a browser writes it in `Origin`: scheme, name and port only if not the default one. */
+const origin = z
+  .url({ protocol: /^https$/ })
+  .refine(
+    o => URL.canParse(o) && new URL(o).origin === o,
+    'must be an origin, such as https://fit.example.com',
+  );
+
 const configSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
-    AUTH_MODE: z.enum(['dev']),
-    AUTH_DEV_SECRET: z.string().min(32),
+    /** `dev`: also the synthetic users without password, local only. `password`: only accounts. */
+    AUTH_MODE: z.enum(['dev', 'password']),
+    AUTH_DEV_SECRET: z.string().min(32).optional(),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     HOST: z.string().min(1).default('127.0.0.1'),
     /** The API is in a container whose port is published only on 127.0.0.1. */
     PUBLISHED_ON_LOOPBACK: z.stringbool().default(false),
     /** Name that reaches this API over HTTPS, such as the tailnet one (ADR 0011). Empty: none. */
     PUBLIC_HOST: z.string().default(''),
+    /**
+     * Comma-separated HTTPS origins of the web behind a proxy that changes the `Host`, such as
+     * CloudFront (ADR 0013). Empty: none.
+     */
+    PUBLIC_ORIGIN: z
+      .string()
+      .default('')
+      .transform(list => list.split(',').map(o => o.trim()).filter(Boolean))
+      .pipe(z.array(origin)),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   })
   .refine(c => !(c.NODE_ENV === 'production' && c.AUTH_MODE === 'dev'), {
     message: 'development authentication is not allowed in production',
     path: ['AUTH_MODE'],
+  })
+  .refine(c => c.AUTH_MODE !== 'dev' || c.AUTH_DEV_SECRET !== undefined, {
+    message: 'required by AUTH_MODE=dev',
+    path: ['AUTH_DEV_SECRET'],
   });
 
 export type Config = z.infer<typeof configSchema>;

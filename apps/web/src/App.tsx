@@ -93,7 +93,12 @@ function Login(props: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const enter = async (open: () => Promise<Session>, refused: string) => {
+  /** `missing`: what a 404 means, when the route exists only in some modes. */
+  const enter = async (
+    open: () => Promise<Session>,
+    refused: string,
+    missing?: string,
+  ) => {
     setBusy(true);
     setError(undefined);
     try {
@@ -102,6 +107,8 @@ function Login(props: {
       setError(
         failure instanceof ApiFailure && failure.kind === 'unauthenticated'
           ? refused
+          : failure instanceof ApiFailure && failure.status === 404 && missing
+            ? missing
           : `${describe(failure)} ${isDown(failure) ? START_API : ''}`,
       );
       setBusy(false);
@@ -111,6 +118,7 @@ function Login(props: {
     void enter(
       () => devLogin(user),
       'El usuario no existe en la base. Para crearlo: pnpm db:seed:local.',
+      'La API no ofrece usuarios de desarrollo (AUTH_MODE=password). Entrá con usuario y contraseña.',
     );
   return (
     <main className="login">
