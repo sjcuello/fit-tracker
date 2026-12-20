@@ -70,4 +70,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Enlace petición/respuesta portable (change OpenSpec `huawei-ble-link`): `HuaweiLink` implementa `AuthExchange` sobre el puerto `BleTransport` (una petición en vuelo, reensamblado, timeout, cifrado tras la autenticación). Probado con un transporte falso; 95/95 tests.
 
-Próximo: adaptador nativo Android de `BleTransport` (GATT `FE86`/`FE01`/`FE02`). Necesita la app RN, así que antes va el ADR del stack móvil y la aprobación de dependencias.
+- App móvil creada (ADR 0004): `apps/mobile` con Expo SDK 58 (RN 0.88.2) desde el template `blank-typescript`, development build local, sin EAS. `android/` se genera con `expo prebuild` y no se versiona.
+
+Próximo: módulo Expo local en Kotlin que implementa `BleTransport` (GATT `FE86`/`FE01`/`FE02`, MTU, permisos) y pantalla mínima de diagnóstico para correr el handshake contra la Band 10.

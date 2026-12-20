@@ -5,7 +5,7 @@ Plataforma personal (no comercial) de salud y actividad para Santiago y Meli: ap
 **Especificación principal: `docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md`** (el "maestro"). Objetivos, arquitectura, roadmap por fases con gates y criterios de aceptación viven ahí; este archivo solo resume reglas operativas y no lo reemplaza. Si algo de acá contradice al maestro, gana el maestro (y se corrige este archivo).
 
 ## Estado
-Sin código de producto todavía. Monorepo, stack y scripts se crean en la Fase 1 (maestro §15): **no afirmar que un comando, paquete o carpeta existe sin verificarlo**. Estado de cada fase y su gate: `docs/PROGRESS.md` (se crea en la Fase 0).
+Código de producto en curso: `packages/protocols` (codec y protocolo Huawei) y `apps/mobile` (Expo SDK 58 con development build, ADR 0004). El resto del stack se crea en la Fase 1 (maestro §15): **no afirmar que un comando, paquete o carpeta existe sin verificarlo**. Estado de cada fase y su gate: `docs/PROGRESS.md` (se crea en la Fase 0).
 
 ## Dónde vive cada cosa
 | Qué | Dónde |
