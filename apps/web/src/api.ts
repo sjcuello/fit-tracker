@@ -40,17 +40,21 @@ async function call<T>(
     throw new ApiFailure('unreachable', 'La API no responde.');
   }
   if (response.ok) return schema.parse(body);
+  throw refusal(response, body);
+}
+
+function refusal(response: Response, body: unknown): ApiFailure {
   if (response.status === 401)
-    throw new ApiFailure('unauthenticated', 'La sesión no es válida.');
+    return new ApiFailure('unauthenticated', 'La sesión no es válida.');
   if (response.status === 429) {
     const minutes = Math.ceil(Number(response.headers.get('retry-after')) / 60);
-    throw new ApiFailure(
+    return new ApiFailure(
       'rejected',
       `Demasiados intentos. Probá de nuevo en ${minutes} min.`,
     );
   }
   const id = apiErrorSchema.safeParse(body).data?.requestId;
-  throw new ApiFailure(
+  return new ApiFailure(
     'rejected',
     `La API respondió ${response.status}${id ? ` (pedido ${id})` : ''}.`,
   );
@@ -183,3 +187,21 @@ export const dailySummary = (
     token,
     signal,
   );
+
+/** Every record of the account, as the file the API builds. Not parsed: it can be large. */
+export async function exportData(token: string | undefined): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch('/v1/export', {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+    if (response.ok) return await response.blob();
+  } catch {
+    // Also a download cut short: the server closes the connection rather than end a broken file.
+    throw new ApiFailure(
+      'unreachable',
+      'La API no responde o cortó la descarga.',
+    );
+  }
+  throw refusal(response, await response.json().catch(() => undefined));
+}

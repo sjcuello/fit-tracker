@@ -12,6 +12,8 @@ import { CONFIG, type Config } from './config.ts';
 import { DeviceEntity } from './devices/device.entity.ts';
 import { DevicesController } from './devices/devices.controller.ts';
 import { DevicesService } from './devices/devices.service.ts';
+import { ExportController } from './export/export.controller.ts';
+import { ExportService } from './export/export.service.ts';
 import { HealthController } from './health/health.controller.ts';
 import { ApiExceptionFilter } from './libs/exception.filter.ts';
 import { MetricsController } from './metrics/metrics.controller.ts';
@@ -49,6 +51,7 @@ export class AppModule {
         SyncController,
         MetricsController,
         SleepController,
+        ExportController,
         ...(localLoginEnabled(config)
           ? [AuthController, DevLoginController]
           : []),
@@ -59,6 +62,7 @@ export class AppModule {
         SyncService,
         MetricsService,
         SleepService,
+        ExportService,
         SessionsService,
         {
           provide: IdentityVerifier,

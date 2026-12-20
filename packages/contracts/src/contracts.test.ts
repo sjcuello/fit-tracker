@@ -5,6 +5,7 @@ import {
   canonicalJson,
   dailyQuerySchema,
   dailySummarySchema,
+  dataExportSchema,
   sleepNightsSchema,
   sleepQuerySchema,
   syncBatchSchema,
@@ -169,4 +170,46 @@ test('daily queries take local dates of at most a month, and an absent day is no
   assert.ok(valid({ steps: { total: 0, minutes: 1 } }));
   assert.ok(!valid({ steps: null }));
   assert.ok(!valid({ sleep: { sessions: 0, longestMinutes: 0 } }));
+});
+
+test('the export names every absent value with null and refuses what it does not define', () => {
+  const at = '2026-01-01T10:00:00.000Z';
+  const id = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
+  const exported = {
+    schemaVersion: 1,
+    exportedAt: at,
+    user: { id: id, displayName: 'Alice', timezone: 'UTC' },
+    devices: [],
+    minuteMetrics: [
+      {
+        deviceId: id,
+        source: 'simulator',
+        startAt: at,
+        revision: 1,
+        stepsDelta: 0,
+        caloriesRaw: null,
+        distanceRaw: null,
+        heartRateBpm: 72,
+        restingHeartRateBpm: null,
+        spo2Percent: null,
+        receivedAt: at,
+        ingestedAt: at,
+      },
+    ],
+    sleepSessions: [],
+  };
+  assert.equal(
+    dataExportSchema.parse(exported).minuteMetrics[0]!.stepsDelta,
+    0,
+  );
+  const valid = (extra: object) =>
+    dataExportSchema.safeParse({
+      ...exported,
+      minuteMetrics: [{ ...exported.minuteMetrics[0], ...extra }],
+    }).success;
+  assert.ok(!valid({ caloriesRaw: undefined }));
+  assert.ok(!valid({ userId: id }));
+  assert.ok(
+    !dataExportSchema.safeParse({ ...exported, schemaVersion: 2 }).success,
+  );
 });

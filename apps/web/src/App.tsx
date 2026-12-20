@@ -14,6 +14,7 @@ import {
 } from './api.ts';
 import { addDays, dayRange, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
+import { ExportButton } from './ExportButton.tsx';
 import {
   periodRange,
   periodTitle,
@@ -247,6 +248,10 @@ function Dashboard(props: {
       <header>
         <h1>Fit Tracker</h1>
         <span>{me.displayName}</span>
+        <ExportButton
+          token={token}
+          onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
+        />
         <button
           onClick={() => {
             setLeaveError(undefined);
