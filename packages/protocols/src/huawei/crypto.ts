@@ -84,14 +84,18 @@ export async function decryptIfEncrypted(
   cipher: AesCipher | undefined,
 ): Promise<{ tlv: Tlv; encrypted: boolean }> {
   if (getBool(tlv, TAG_ENCRYPTED) !== true) return { tlv, encrypted: false };
+  return { tlv: parseTlv(await decryptRaw(tlv, session, cipher)), encrypted: true };
+}
+
+/** Plaintext of an encrypted TLV (0x7C/0x7D/0x7E). File chunks carry raw bytes inside, not a TLV. */
+export async function decryptRaw(tlv: Tlv, session: CryptoSession | undefined, cipher: AesCipher | undefined): Promise<Uint8Array> {
   if (!session || !cipher) {
     throw new HuaweiCodecError('MISSING_KEY', 'Encrypted payload received without an established session key');
   }
   const iv = getBytes(tlv, TAG_IV);
   const ciphertext = getBytes(tlv, TAG_CIPHERTEXT);
   if (!iv || !ciphertext) throw new HuaweiCodecError('MALFORMED_TLV', 'Encrypted payload without IV or ciphertext');
-  const plaintext = await runCipher(() => cipher.decrypt(aesMode(session), ciphertext, session.secretKey, iv));
-  return { tlv: parseTlv(plaintext), encrypted: true };
+  return runCipher(() => cipher.decrypt(aesMode(session), ciphertext, session.secretKey, iv));
 }
 
 async function runCipher(op: () => Promise<Uint8Array>): Promise<Uint8Array> {

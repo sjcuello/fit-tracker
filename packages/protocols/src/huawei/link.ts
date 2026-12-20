@@ -23,9 +23,9 @@ export interface BleTransport {
 export interface LinkDeps {
   cipher: AesCipher;
   randomBytes?: RandomBytes;
-  /** Band-initiated messages and replies nobody waits for (e.g. a late reply after a timeout). */
-  onUnsolicited?: (message: DecodedMessage) => void;
 }
+
+export type MessageListener = (message: DecodedMessage) => void;
 
 interface Pending {
   serviceId: number;
@@ -48,6 +48,7 @@ export class HuaweiLink {
   #sliceSize: number | undefined;
   #pending: Pending | undefined;
   #queue: Promise<unknown> = Promise.resolve();
+  readonly #listeners = new Set<MessageListener>();
   // Decoding is async (decryption): keep notification order.
   #inbound: Promise<void> = Promise.resolve();
 
@@ -65,11 +66,23 @@ export class HuaweiLink {
     this.#sliceSize = sliceSize;
   }
 
-  public readonly exchange: AuthExchange = (request) => {
-    const run = this.#queue.then(() => this.#send(request));
-    this.#queue = run.catch(() => undefined);
-    return run;
-  };
+  public readonly exchange: AuthExchange = (request) => this.#enqueue(() => this.#send(request));
+
+  /** Writes a request without waiting for a reply (e.g. file block requests: data arrives as 0x2C/0x05). */
+  public send(request: Omit<AuthRequest, 'timeoutMs'>): Promise<void> {
+    return this.#enqueue(async () => {
+      for (const frame of await this.#encode(request)) await this.#transport.write(frame);
+    });
+  }
+
+  /**
+   * Band-initiated messages and replies nobody waits for (a late reply after a timeout, file
+   * chunks). Returns the unsubscribe function.
+   */
+  public onUnsolicited(listener: MessageListener): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
 
   public close(): void {
     this.#unsubscribe();
@@ -77,13 +90,24 @@ export class HuaweiLink {
     this.#pending = undefined;
   }
 
-  async #send({ serviceId, commandId, tlv, sliced, timeoutMs }: AuthRequest): Promise<Tlv> {
-    const session = this.#session;
-    const frames = await encodeMessage(serviceId, commandId, tlv, {
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(task);
+    this.#queue = run.catch(() => undefined);
+    return run;
+  }
+
+  #encode({ serviceId, commandId, tlv, sliced, encrypt }: Omit<AuthRequest, 'timeoutMs'>): Promise<Uint8Array[]> {
+    const session = encrypt === false ? undefined : this.#session;
+    return encodeMessage(serviceId, commandId, tlv, {
       sliced,
       sliceSize: this.#sliceSize,
       crypto: session && { session, cipher: this.#deps.cipher, randomBytes: this.#deps.randomBytes },
     });
+  }
+
+  async #send(request: AuthRequest): Promise<Tlv> {
+    const { serviceId, commandId, timeoutMs } = request;
+    const frames = await this.#encode(request);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const reply = new Promise<Tlv>((resolve, reject) => {
       this.#pending = { serviceId, commandId, resolve, reject };
@@ -120,7 +144,7 @@ export class HuaweiLink {
         this.#pending = undefined;
         pending.resolve(message.tlv);
       } else {
-        this.#deps.onUnsolicited?.(message);
+        for (const listener of this.#listeners) listener(message);
       }
     }
   }

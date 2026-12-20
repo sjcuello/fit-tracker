@@ -106,7 +106,7 @@ describe('decoding (Gadgetbridge TestHuaweiPacket)', () => {
   it('delivers file-transfer payloads raw instead of parsing them as TLV', async () => {
     const raw = hex('ff ff 00 13 37');
     const [frame] = serializeFrames({ serviceId: 0x2c, commandId: 0x05, payload: raw });
-    assert.deepEqual(await decodeMessage(decodeOne(frame!)), { serviceId: 0x2c, commandId: 0x05, kind: 'raw', payload: raw });
+    assert.deepEqual(await decodeMessage(decodeOne(frame!)), { serviceId: 0x2c, commandId: 0x05, kind: 'raw', payload: raw, encrypted: false });
   });
 });
 

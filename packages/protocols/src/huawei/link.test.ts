@@ -89,7 +89,8 @@ describe('HuaweiLink', () => {
     const unsolicited: DecodedMessage[] = [];
     let silent = true;
     const transport = new FakeTransport((r) => (silent ? [] : echo(r)));
-    const link = new HuaweiLink(transport, { cipher, onUnsolicited: (m) => unsolicited.push(m) });
+    const link = new HuaweiLink(transport, { cipher });
+    link.onUnsolicited((m) => unsolicited.push(m));
     await assert.rejects(link.exchange(request(0x02, 10)), { code: 'TIMEOUT' });
 
     for (const frame of await encodeMessage(0x01, 0x02, [])) transport.notify(frame);

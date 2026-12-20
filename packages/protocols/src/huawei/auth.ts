@@ -28,6 +28,8 @@ export interface AuthRequest {
   /** LinkParams goes unsliced; every other auth message is sliced. */
   sliced: boolean;
   timeoutMs: number;
+  /** After authentication requests go encrypted unless this is false (e.g. 0x2C/0x04 with noEncrypt). */
+  encrypt?: boolean;
 }
 export type AuthExchange = (request: AuthRequest) => Promise<Tlv>;
 

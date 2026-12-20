@@ -4,7 +4,9 @@
 // Ported to TypeScript from Gadgetbridge (https://codeberg.org/Freeyourgadget/Gadgetbridge),
 // revision b7bbf2c3b58bac46f7403ffbac421506d2b4428c, files devices/huawei/HuaweiPacket.java,
 // HuaweiTLV.java, HuaweiCrypto.java, packets/DeviceConfig.java, util/CheckSums.java, util/CryptoUtils.java
-// and service/devices/huawei/HuaweiSupportProvider.java, requests/GetHiChainRequest.java, requests/Request.java.
+// and service/devices/huawei/HuaweiSupportProvider.java, requests/GetHiChainRequest.java, requests/Request.java,
+// packets/FileDownloadService2C.java, service/devices/huawei/HuaweiFileDownloadManager.java,
+// HuaweiSequenceDataFileParser.java, HuaweiSequenceDataParserBase.java and HuaweiTrueSleepSequenceDataParser.java.
 // Original copyright: Gadgetbridge contributors (Damien Gaignon, Martin.JM and others),
 // licensed under the GNU Affero General Public License v3 or later. See ../../LICENSE.
 
@@ -51,6 +53,7 @@ export { crc16Xmodem } from './crc16.ts';
 export {
   aesMode,
   decryptIfEncrypted,
+  decryptRaw,
   defaultRandomBytes,
   encryptPayload,
   nextIv,
@@ -76,10 +79,40 @@ export {
   type StepSample,
 } from './fitness.ts';
 export { HICHAIN_COMMAND_ID, HICHAIN_GROUP_ID, runHiChain, type HiChainDeps, type HiChainResult, type HiChainRun } from './hichain.ts';
+export {
+  FILE_DOWNLOAD_SERVICE_ID,
+  FILE_TYPE,
+  SLEEP_DETAILS_DICT_ID,
+  downloadFile,
+  fileCompleteRequest,
+  fileDownloadInitRequest,
+  fileInfoRequest,
+  parseFileBlock,
+  parseFileDownloadInit,
+  parseFileInfo,
+  requestBlockRequest,
+  sleepDetailsFileRequest,
+  type FileBlock,
+  type FileDownloadInit,
+  type FileInfo,
+  type FileLink,
+  type FileRequest,
+} from './file-download.ts';
 export { HuaweiCodecError, type HuaweiCodecErrorCode } from './errors.ts';
 export { decodeMessage, encodeMessage, type DecodedMessage, type EncodeOptions } from './message.ts';
-export { HuaweiLink, type BleTransport, type LinkDeps } from './link.ts';
+export { HuaweiLink, type BleTransport, type LinkDeps, type MessageListener } from './link.ts';
 export { FrameReassembler, hasRawPayload, serializeFrames, type Message, type ReassemblyResult } from './packet.ts';
+export {
+  parseSequenceFile,
+  parseSleepStages,
+  parseSleepSummary,
+  sleepStagesStart,
+  type SequenceFile,
+  type SequenceRecord,
+  type SleepSegment,
+  type SleepStage,
+  type SleepSummary,
+} from './sleep-sequence.ts';
 export {
   getBool,
   getBytes,

@@ -10,6 +10,10 @@ import {
   FrameReassembler,
   HICHAIN_GROUP_ID,
   HuaweiCodecError,
+  HuaweiLink,
+  batteryLevelRequest,
+  encodeMessage,
+  parseBatteryLevel,
   authenticate,
   decodeMessage,
   decryptPinCode,
@@ -28,6 +32,8 @@ import {
   webCryptoCipher,
   webCryptoHashes,
   type AuthRequest,
+  type BleTransport,
+  type CryptoSession,
   type LinkParams,
   type Tlv,
 } from './index.ts';
@@ -338,6 +344,78 @@ describe('authenticate against a simulated band', () => {
   it('rejects non-HiChain devices explicitly', async () => {
     const band = new FakeBand({ deviceSupportType: 2, encryptMethod: 0, authVersion: 1 });
     await assert.rejects(authenticate(band.exchange, { deviceUuid: 'A1B2', phoneModel: 'P' }, deps()), { code: 'AUTH_UNSUPPORTED' });
+  });
+});
+
+/**
+ * The simulated band behind BLE frames, as the app runs it: HuaweiLink writes frames, the band
+ * reassembles them and answers with notifications of at most `notifySize` bytes. After the
+ * handshake it reads and writes encrypted, with the session key it derived itself.
+ */
+class FrameBand implements BleTransport {
+  readonly frameSizes: number[] = [];
+  readonly encryptedRequests: boolean[] = [];
+  #listener?: (chunk: Uint8Array) => void;
+  readonly #reassembler = new FrameReassembler();
+  readonly #band: FakeBand;
+  readonly #notifySize: number;
+
+  constructor(band: FakeBand, notifySize: number) {
+    this.#band = band;
+    this.#notifySize = notifySize;
+  }
+
+  onNotification(listener: (chunk: Uint8Array) => void) {
+    this.#listener = listener;
+    return () => (this.#listener = undefined);
+  }
+
+  async write(frame: Uint8Array) {
+    this.frameSizes.push(frame.length);
+    for (const result of this.#reassembler.push(frame)) {
+      assert.ok(result.ok);
+      const session = this.#session();
+      const request = await decodeMessage(result.message, session, cipher);
+      assert.equal(request.kind, 'tlv');
+      this.encryptedRequests.push(request.encrypted);
+      const reply: Tlv =
+        request.commandId === 0x08
+          ? [{ tag: 0x02, value: Uint8Array.of(77) }]
+          : await this.#band.exchange({ ...request, sliced: true, timeoutMs: 0 });
+      const frames = await encodeMessage(request.serviceId, request.commandId, reply, session && { crypto: { session, cipher } });
+      setTimeout(() => {
+        for (const f of frames) {
+          for (let i = 0; i < f.length; i += this.#notifySize) this.#listener?.(f.subarray(i, i + this.#notifySize));
+        }
+      }, 0);
+    }
+  }
+
+  #session(): CryptoSession | undefined {
+    const key = this.#band.lastReturnKey;
+    return key && { secretKey: key, encryptMethod: 1, deviceSupportType: 4, encryptionCounter: 0 };
+  }
+}
+
+describe('authenticate over HuaweiLink (BLE frames)', () => {
+  it('binds, reconnects and then talks encrypted, with every write within the slice size', async () => {
+    const band = new FakeBand(band10);
+    const transport = new FrameBand(band, 20);
+    const link = new HuaweiLink(transport, { cipher, randomBytes: seededRandom(300) });
+
+    const result = await authenticate(link.exchange, { deviceUuid: 'A1B2', phoneModel: 'Pixel' }, deps());
+    assert.deepEqual(result.session.secretKey, band.lastReturnKey);
+    assert.ok(transport.frameSizes.every((size) => size <= 0xf4), 'no write exceeds the slice size');
+    assert.ok(transport.frameSizes.length > band.requests.length, 'HiChain messages span several slices');
+    assert.ok(transport.encryptedRequests.every((encrypted) => !encrypted), 'the handshake goes in clear');
+
+    link.setSession(result.session, 0xf4);
+    const battery = parseBatteryLevel(
+      await link.exchange({ serviceId: 0x01, commandId: 0x08, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 1000 }),
+    );
+    assert.equal(battery.multiLevel?.[0], 77);
+    assert.equal(transport.encryptedRequests.at(-1), true, 'requests after the handshake are encrypted');
+    link.close();
   });
 });
 

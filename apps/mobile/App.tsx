@@ -3,8 +3,20 @@ import {
   HuaweiLink,
   authenticate,
   batteryLevelRequest,
+  FITNESS_SERVICE_ID,
+  FITNESS_TOTALS_ID,
   discoverCapabilities,
+  downloadFile,
+  fetchStepRecords,
+  fitnessTotalsRequest,
   generateDeviceUuid,
+  hasExpandCapability,
+  parseFitnessTotals,
+  parseSequenceFile,
+  parseSleepStages,
+  parseSleepSummary,
+  sleepDetailsFileRequest,
+  sleepStagesStart,
   linkParamsRequest,
   parseBatteryLevel,
   parseLinkParams,
@@ -52,7 +64,7 @@ async function deviceUuid(): Promise<string> {
 
 /**
  * BLE diagnostics: LinkParams (unauthenticated read), bind and reconnect. After authenticating it
- * only reads (capabilities, battery): no settings are written to the band. Binding is only for a
+ * only reads (capabilities, battery, steps/HR, sleep file): no settings are written to the band. Binding is only for a
  * band that was reset by hand: binding one still bound to another app reset it (PROGRESS, step 6),
  * so authenticate() aborts in that case.
  */
@@ -144,7 +156,38 @@ export default function App() {
         await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 5000 }),
       );
       append(`Batería: ${battery.level ?? battery.multiLevel?.[0] ?? '?'} %`);
+      await readHealthData(link, caps.expandCapabilities);
     });
+
+  /** Read-only: today's totals, the last 24 h of per-minute records and, if supported, the sleep summary file. */
+  async function readHealthData(link: HuaweiLink, expandCapabilities: Uint8Array | undefined) {
+    const now = Math.floor(Date.now() / 1000);
+    const totals = parseFitnessTotals(
+      await link.exchange({ serviceId: FITNESS_SERVICE_ID, commandId: FITNESS_TOTALS_ID, tlv: fitnessTotalsRequest(), sliced: true, timeoutMs: 5000 }),
+    );
+    append(`Hoy: ${totals.steps} pasos, ${totals.calories} cal, ${totals.distance} m (unidades sin confirmar)`);
+
+    const samples = (await fetchStepRecords(link.exchange, now - 86_400, now)).flatMap((r) => r.samples);
+    const heartRates = samples.flatMap((s) => (s.heartRate ? [s.heartRate] : []));
+    append(
+      `24 h: ${samples.length} minutos, ${samples.reduce((n, s) => n + (s.steps ?? 0), 0)} pasos, ` +
+        (heartRates.length ? `FC ${Math.min(...heartRates)}–${Math.max(...heartRates)} (${heartRates.length} muestras)` : 'sin FC'),
+    );
+
+    if (!hasExpandCapability(expandCapabilities, 143)) return append('Sueño por diccionario: la pulsera no declara la capacidad 143');
+    const file = parseSequenceFile(await downloadFile(link, sleepDetailsFileRequest(now - 2 * 86_400, now)));
+    append(`Sueño (48 h): ${file.records.length} registros`);
+    for (const record of file.records) {
+      const summary = parseSleepSummary(record);
+      const start = summary && sleepStagesStart(summary, hasExpandCapability(expandCapabilities, 199));
+      const stages = start !== undefined && record.details ? parseSleepStages(record.details, start) : [];
+      const minutes = (stage: string) => stages.filter((s) => s.stage === stage).reduce((n, s) => n + (s.end - s.start) / 60, 0);
+      append(
+        `  ${new Date(record.startTime * 1000).toLocaleString()}: score ${summary?.sleepScore ?? '?'}, HRV ${summary?.avgHrv ?? '?'} ms, ` +
+          `profundo ${minutes('deep')} / ligero ${minutes('light')} / REM ${minutes('rem')} / despierto ${minutes('awake')} min`,
+      );
+    }
+  }
 
   function confirmBind(device: ScanResult) {
     Alert.alert(

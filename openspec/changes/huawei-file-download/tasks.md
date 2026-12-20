@@ -1,0 +1,15 @@
+## 1. Enlace
+
+- [x] 1.1 `HuaweiLink.send()`, `onUnsolicited()` como suscripción y `encrypt: false` por petición
+- [x] 1.2 `decodeMessage` descifra payloads crudos dentro de un TLV cifrado
+
+## 2. Descarga
+
+- [x] 2.1 Paquetes `0x2C` (init, info, bloque, chunk, cierre) y `downloadFile()`
+- [x] 2.2 Tests con pulsera simulada: varios bloques y chunks cifrados en notificaciones de 20 bytes, `noEncrypt`, archivo vacío, estado de error, offset fuera de orden, timeout
+
+## 3. Cierre
+
+- [x] 3.1 `pnpm typecheck` y `pnpm test` en verde (102/102)
+- [x] 3.2 Actualizar `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md`
+- [ ] 3.3 **blocked/unverified** — descarga de `sequence_data/SLEEP_DETAILS` contra la Band 10: requiere el vínculo con nuestra app y al menos una noche de uso

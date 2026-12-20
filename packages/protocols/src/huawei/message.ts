@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ported from Gadgetbridge devices/huawei/HuaweiPacket.java (serialize, attemptDecrypt) @ b7bbf2c3b.
 
-import { decryptIfEncrypted, encryptPayload, nextIv, type AesCipher, type CryptoSession, type RandomBytes } from './crypto.ts';
+import { decryptIfEncrypted, decryptRaw, encryptPayload, nextIv, type AesCipher, type CryptoSession, type RandomBytes } from './crypto.ts';
 import { hasRawPayload, serializeFrames, type Message } from './packet.ts';
 import { parseTlv, serializeTlv, type Tlv } from './tlv.ts';
 
 export type DecodedMessage =
-  | { serviceId: number; commandId: number; kind: 'raw'; payload: Uint8Array }
+  | { serviceId: number; commandId: number; kind: 'raw'; payload: Uint8Array; encrypted: boolean }
   | { serviceId: number; commandId: number; kind: 'tlv'; tlv: Tlv; encrypted: boolean };
 
 export interface EncodeOptions {
@@ -36,7 +36,13 @@ export async function decodeMessage(
   cipher?: AesCipher,
 ): Promise<DecodedMessage> {
   const { serviceId, commandId, payload } = message;
-  if (hasRawPayload(message)) return { serviceId, commandId, kind: 'raw', payload };
+  if (hasRawPayload(message)) {
+    // A file chunk may arrive wrapped in an encrypted TLV (FileDownloadService2C.BlockResponse).
+    if (payload[0] === 0x7c && payload[1] === 0x01 && payload[2] === 0x01) {
+      return { serviceId, commandId, kind: 'raw', payload: await decryptRaw(parseTlv(payload), session, cipher), encrypted: true };
+    }
+    return { serviceId, commandId, kind: 'raw', payload, encrypted: false };
+  }
   const { tlv, encrypted } = await decryptIfEncrypted(parseTlv(payload), session, cipher);
   return { serviceId, commandId, kind: 'tlv', tlv, encrypted };
 }
