@@ -9,6 +9,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    // The tailnet name (ADR 0011); Vite refuses any other name, against DNS rebinding.
+    allowedHosts: process.env['PUBLIC_HOST'] ? [process.env['PUBLIC_HOST']] : [],
     // Same origin for the browser, so the API needs no CORS.
     proxy: {
       '/v1': {

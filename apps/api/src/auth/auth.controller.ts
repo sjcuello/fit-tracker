@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -12,21 +12,29 @@ import {
   type LoginResult,
 } from '@fit-tracker/contracts';
 
+import { CONFIG, type Config } from '../config.ts';
 import type { ApiRequest, ApiResponse } from '../libs/http.ts';
 import { openApi, ZodPipe } from '../libs/zod.ts';
 import { accessToken, Public, SESSION_COOKIE } from './auth.guard.ts';
-import { requireLoopbackHost, requireSameOrigin } from './local-login.ts';
+import {
+  requireKnownHost,
+  requireSameOrigin,
+  viaPublicHost,
+} from './local-login.ts';
 import { SessionsService } from './sessions.service.ts';
 
-// ponytail: no `Secure`, because it is served over http on the loopback; add it with HTTPS.
-const cookie = (value: string, maxAge: number) =>
-  `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/v1; Max-Age=${maxAge}`;
+/** `Secure` only by the public name: the loopback is served over http. */
+const cookie = (value: string, maxAge: number, secure: boolean) =>
+  `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/v1; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 /** The longest a browser accepts: the session expires on the server, not here. */
 const COOKIE_MAX_AGE = 400 * 24 * 3600;
 
 @Controller('v1/auth')
 export class AuthController {
-  public constructor(private readonly sessions: SessionsService) {}
+  public constructor(
+    private readonly sessions: SessionsService,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
 
   @Public()
   @Post('login')
@@ -38,11 +46,12 @@ export class AuthController {
     @Res({ passthrough: true }) response: ApiResponse,
     @Body(new ZodPipe(loginSchema)) { username, password, transport }: Login,
   ): Promise<LoginResult> {
-    requireLoopbackHost(request);
+    requireKnownHost(request, this.config);
     if (transport === 'cookie') requireSameOrigin(request);
     const token = await this.sessions.open(username, password);
     if (transport === 'token') return { accessToken: token };
-    response.setHeader('set-cookie', cookie(token, COOKIE_MAX_AGE));
+    const secure = viaPublicHost(request, this.config);
+    response.setHeader('set-cookie', cookie(token, COOKIE_MAX_AGE, secure));
     return {};
   }
 
@@ -55,6 +64,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: ApiResponse,
   ): Promise<void> {
     await this.sessions.close(accessToken(request)!);
-    response.setHeader('set-cookie', cookie('', 0));
+    const secure = viaPublicHost(request, this.config);
+    response.setHeader('set-cookie', cookie('', 0, secure));
   }
 }

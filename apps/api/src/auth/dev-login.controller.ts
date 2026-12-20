@@ -12,7 +12,7 @@ import type { ApiRequest } from '../libs/http.ts';
 import { openApi, ZodPipe } from '../libs/zod.ts';
 import { Public } from './auth.guard.ts';
 import { signDevToken } from './identity.ts';
-import { requireLoopbackHost } from './local-login.ts';
+import { requireLocalRequest } from './local-login.ts';
 
 /** Without a password, and only for the synthetic accounts. */
 @Controller('v1/auth/dev/login')
@@ -28,7 +28,7 @@ export class DevLoginController {
     @Req() request: ApiRequest,
     @Body(new ZodPipe(devLoginSchema)) { user }: DevLogin,
   ): Promise<DevSession> {
-    requireLoopbackHost(request);
+    requireLocalRequest(request);
     return { accessToken: await signDevToken(this.config, user) };
   }
 }

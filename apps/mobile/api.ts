@@ -4,8 +4,12 @@ import { apiErrorSchema, devSessionSchema, loginResultSchema, meSchema } from '@
 
 import { secureStore } from './modules/huawei-ble';
 
-/** The phone's own loopback: `adb reverse tcp:3000 tcp:3000` takes it to the Mac over USB. */
-const API_URL = 'http://127.0.0.1:3000';
+/**
+ * Fixed when bundling: the tailnet name of the Mac (ADR 0011), or else the phone's own loopback,
+ * which `adb reverse tcp:3000 tcp:3000` takes to the Mac over USB.
+ */
+const API_URL =
+  (process.env.EXPO_PUBLIC_API_URL as string | undefined) || 'http://127.0.0.1:3000';
 const TIMEOUT_MS = 30_000;
 const SESSION_KEY = 'api.session';
 

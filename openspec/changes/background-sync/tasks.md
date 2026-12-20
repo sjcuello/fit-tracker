@@ -12,5 +12,6 @@
 
 - [x] 2.1 `pnpm lint`, `pnpm typecheck`, `pnpm test`
 - [x] 2.2 Emulador (Android 16, sin pulsera): encender registra el trabajo en WorkManager; forzado con la app en primer plano se saltea; con la app en el fondo registra "Falta el permiso de Bluetooth" sin diálogo; con el permiso y la app cerrada a la fuerza corre sin interfaz y registra "Todavía no hay una pulsera vinculada"; apagar borra el trabajo y "Actualizar" sigue igual
+- [x] 2.5 Moto g84 con la pulsera (2026-12-20), app en el fondo, corrida forzada: leyó 2 minutos y envió 1 lote, sin duplicados en PostgreSQL. Otra corrida forzada no conectó (timeout de 10 s), lo registró sin perder nada y "Actualizar" leyó enseguida. La última corrida se ve al volver a la app, sin salir de la pantalla
 - [ ] 2.3 Moto g84: 24 h con la tarea encendida, corridas registradas, batería antes y después, sin duplicados en PostgreSQL
 - [ ] 2.4 Moto g84: que la tarea y "Actualizar" no abran dos conexiones a la vez (bloqueo `inUse` por runtime de JS)

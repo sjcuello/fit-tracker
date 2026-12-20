@@ -5,7 +5,7 @@ import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import { pendingSync, readHours, syncOwner, upsertDevice, type HourSummary, type PendingSync } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { logout, storedSession, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
@@ -217,6 +217,9 @@ function BackgroundControl() {
     );
   useEffect(() => {
     void refresh();
+    // A run happens while the app is away: show it on return.
+    const sub = AppState.addEventListener('change', s => s === 'active' && void refresh());
+    return () => sub.remove();
   }, []);
   if (error) return <Text style={styles.error}>Segundo plano: {error}</Text>;
   if (!state) return null;

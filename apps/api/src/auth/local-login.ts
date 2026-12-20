@@ -9,10 +9,32 @@ export const localLoginEnabled = (config: Config): boolean =>
   config.AUTH_MODE === 'dev' &&
   (LOOPBACK.test(config.HOST) || config.PUBLISHED_ON_LOOPBACK);
 
-/** A web page can point its own domain to 127.0.0.1 (DNS rebinding): its name gives it away. */
-export function requireLoopbackHost(request: ApiRequest): void {
-  const host = request.headers.host?.replace(/:\d+$/, '') ?? '';
-  if (!LOOPBACK.test(host)) throw new UnauthenticatedError();
+const hostOf = (request: ApiRequest) =>
+  request.headers.host?.replace(/:\d+$/, '') ?? '';
+
+/** Headers a proxy on this machine adds, such as `tailscale serve`: loopback, but not local. */
+const relayed = (request: ApiRequest) =>
+  Object.keys(request.headers).some(
+    h => h === 'forwarded' || h.startsWith('x-forwarded-') || h.startsWith('tailscale-'),
+  );
+
+/**
+ * The login without password: only from this machine. A web page can point its own domain to
+ * 127.0.0.1 (DNS rebinding): its name gives it away.
+ */
+export function requireLocalRequest(request: ApiRequest): void {
+  if (!LOOPBACK.test(hostOf(request)) || relayed(request))
+    throw new UnauthenticatedError();
+}
+
+/** Reached by its public name, which only HTTPS serves (ADR 0011). */
+export const viaPublicHost = (request: ApiRequest, config: Config): boolean =>
+  config.PUBLIC_HOST !== '' && hostOf(request) === config.PUBLIC_HOST;
+
+/** The login with password: from this machine or by the public name. */
+export function requireKnownHost(request: ApiRequest, config: Config): void {
+  if (!LOOPBACK.test(hostOf(request)) && !viaPublicHost(request, config))
+    throw new UnauthenticatedError();
 }
 
 /**

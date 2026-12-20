@@ -42,3 +42,8 @@ La API corre en la Mac, en `127.0.0.1:3000`; PostgreSQL en Docker, en `127.0.0.1
 - Una sola imagen de desarrollo, con usuario sin privilegios. No hay imagen de producción: la nube usa Lambda y archivos estáticos, y la API no arranca en producción con login de desarrollo.
 - `.dockerignore` es una lista de lo permitido: ni `.env` ni `.research` llegan a la imagen.
 - Las migraciones siguen siendo un comando explícito.
+
+## Actualización 2026-12-20: Tailscale (ADR 0011)
+
+- Los puertos siguen en `127.0.0.1`; `tailscale serve` los lleva al tailnet con HTTPS.
+- El login sin contraseña exige además que el pedido no traiga encabezados de proxy: detrás de `tailscale serve`, loopback no significa "solo esta Mac".

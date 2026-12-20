@@ -16,3 +16,7 @@
 - PostgreSQL no cifra por su cuenta: la protección en reposo es FileVault, activado en la Mac al decidir esto. Los respaldos contienen datos de salud.
 - No hay una forma de borrar lo enviado desde la app ni la web.
 - Envío automático, Wi-Fi y nube son decisiones aparte.
+
+## Actualización 2026-12-20: sin cable (ADR 0011)
+
+- El destino sigue siendo solo la API de la Mac, ahora también por el tailnet con HTTPS. Tailscale ve metadatos, no el contenido.

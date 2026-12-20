@@ -39,3 +39,7 @@ La base local queda ligada a la primera cuenta que la envía. Otra cuenta en el 
 - Quien tenga acceso a la Mac puede bloquear una cuenta 15 minutos con intentos fallidos. Aceptable en uso local; revisar antes de publicar.
 - No habilita el envío de datos reales: es una decisión aparte.
 - El proveedor de la nube entra por el mismo puerto (`IdentityVerifier`).
+
+## Actualización 2026-12-20: Tailscale (ADR 0011)
+
+- El login con contraseña también responde por `PUBLIC_HOST`, el nombre del tailnet, que solo se alcanza por HTTPS. Por ese nombre la cookie lleva `Secure`.
