@@ -5,7 +5,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | Fase | Estado | Gate |
 |---|---|---|
 | 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
-| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; todo en Compose; faltan E2E automatizado, lint, datos simulados en la app y su transporte HTTP) | — |
+| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; todo en Compose; faltan datos simulados en la app y su transporte HTTP) | — |
 | 2 — Android real | pendiente | — |
 | 3 — iOS real | pendiente | — |
 | 4 — Métricas y UX diaria | pendiente | — |
@@ -106,4 +106,8 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Compose (change `compose-stack`, ADR 0007 actualizado): `docker compose up -d --build` levanta PostgreSQL, API y web, con recarga al guardar y puertos solo en `127.0.0.1`. Probado desde cero en un proyecto aparte: migrar, cargar usuarios, simular dos veces sin duplicados (9199 minutos), datos intactos tras `down` y `up`, respaldo y restauración, puertos cerrados desde la IP de la red local. `README.md` con los comandos. 153 tests unitarios y 27 de integración.
 
-Próximo (software): E2E automatizado y lint, para cerrar el gate de la Fase 1 junto con los datos simulados en la app. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
+- Lint: `pnpm lint` (ESLint con `typescript-eslint` y tipos) en todo el monorepo, sin avisos.
+
+- E2E con datos simulados (2026-12-20, Compose limpio, web recorrida con el MCP de Playwright): SQLite en archivo → outbox → API → PostgreSQL → web, con cada paso del teléfono en un proceso nuevo. Sin red: 6 lotes en espera y la web dice "No hay datos". Respuesta perdida después del commit: el servidor tenía 3 lotes y el teléfono 2; al reabrir reenvió y quedaron 2636 minutos y 2 noches de 2638 registros, 0 duplicados. Totales de la web iguales a los generados en 2 días; una corrección de +1000 pasos se vio al actualizar; Bob recibe 404. El teléfono fue un proceso de Node, no la app. Es un recorrido manual, no queda una suite de navegador: decisión de Santiago, los flujos de uso se prueban con el MCP.
+
+Próximo (software): mostrar datos simulados en la app, para cerrar el gate de la Fase 1. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.

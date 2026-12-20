@@ -87,7 +87,10 @@ const code = ({ status, json }: { status: number; json: unknown }) => [
   apiErrorSchema.parse(json).code,
 ];
 const rows = (sql: string) =>
-  withClient(database, async c => (await c.query(sql, [deviceId])).rows);
+  withClient(
+    database,
+    async c => (await c.query<Record<string, unknown>>(sql, [deviceId])).rows,
+  );
 const steps = () =>
   rows(
     'SELECT steps_delta s, revision r FROM minute_metrics WHERE device_id = $1 ORDER BY bucket_start',

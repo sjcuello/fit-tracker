@@ -11,6 +11,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "test:integration": "pnpm --filter @fit-tracker/api test:integration",
+    "lint": "eslint . --max-warnings 0",
     "db:up": "docker compose up -d --wait postgres",
     "db:migrate:local": "pnpm --filter @fit-tracker/api db:migrate",
     "db:seed:local": "pnpm --filter @fit-tracker/api db:seed",
@@ -18,6 +19,9 @@
     "simulate": "node packages/simulator/src/cli.ts"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "1.12.0"
+    "@fission-ai/openspec": "1.12.0",
+    "eslint": "^10.17.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

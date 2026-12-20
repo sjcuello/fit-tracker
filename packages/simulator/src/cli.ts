@@ -43,8 +43,7 @@ if (
 }
 const hrv = !values['no-hrv'];
 
-let token: string | undefined;
-const post = async (path: string, body: string) => {
+const post = async (path: string, body: string, token?: string) => {
   const response = await fetch(API + path, {
     method: 'POST',
     headers: {
@@ -56,7 +55,7 @@ const post = async (path: string, body: string) => {
   });
   return {
     status: response.status,
-    body: (await response.json().catch(() => undefined)) as unknown,
+    body: await response.json().catch((): unknown => undefined),
   };
 };
 
@@ -78,11 +77,12 @@ const session = await post(
   '/v1/auth/dev/login',
   JSON.stringify({ user }),
 ).catch(() => fail(`No API at ${API}: docker compose up -d`));
-token = devSessionSchema.safeParse(session.body).data?.accessToken;
+const token = devSessionSchema.safeParse(session.body).data?.accessToken;
 if (!token) fail(`The API answered ${session.status} to the login`);
 const registered = await post(
   '/v1/devices',
   JSON.stringify({ id: deviceId, manufacturer: 'Synthetic', model }),
+  token,
 );
 if (registered.status === 401)
   fail(`${user} is not in the database: pnpm db:seed:local`);
@@ -105,7 +105,7 @@ const deps = {
 await queueBatches(db, deviceId, deps);
 const summary = await sendBatches(
   db,
-  payload => post('/v1/sync/batches', payload),
+  payload => post('/v1/sync/batches', payload, token),
   deps,
 );
 const pending = await db.all<{ status: string; error: string | null }>(

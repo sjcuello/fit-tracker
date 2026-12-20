@@ -52,6 +52,7 @@ curl -s http://127.0.0.1:3000/v1/devices -H "authorization: Bearer $TOKEN"
 ## Verificación
 
 ```bash
+pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:integration          # necesita PostgreSQL levantado; usa bases propias

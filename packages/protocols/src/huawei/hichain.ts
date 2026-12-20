@@ -169,7 +169,7 @@ function parseResponse(tlv: Tlv): HiChainResponse {
     throw new HuaweiCodecError('AUTH_FAILED', 'HiChain response JSON is malformed', { cause });
   }
   if (payload.errorCode !== undefined && payload.errorCode !== 0) {
-    throw new HuaweiCodecError('AUTH_FAILED', `HiChain errorCode ${String(payload.errorCode)}`);
+    throw new HuaweiCodecError('AUTH_FAILED', `HiChain errorCode ${JSON.stringify(payload.errorCode)}`);
   }
   if ('isoSalt' in payload) return { step: 1, payload };
   if ('returnCodeMac' in payload) return { step: 2, payload };

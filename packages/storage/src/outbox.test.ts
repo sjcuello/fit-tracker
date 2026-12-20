@@ -96,6 +96,9 @@ const always =
   (status: number): SendBatch =>
   async () => ({ status });
 
+const recordCount = (payload: string) =>
+  (JSON.parse(payload) as { records: unknown[] }).records.length;
+
 test('a lost response is retried with the same batch and creates no duplicates', async () => {
   const { db, deps, time, steps, batches } = await setup();
   const server = fakeServer();
@@ -195,9 +198,7 @@ test('splits by record count, and a 413 splits further without losing records', 
   await queueBatches(db, DEVICE, deps);
   assert.equal((await batches()).length, 3);
   const small: SendBatch = async payload =>
-    JSON.parse(payload).records.length > 300
-      ? { status: 413 }
-      : server.post(payload);
+    recordCount(payload) > 300 ? { status: 413 } : server.post(payload);
   await sendBatches(db, small, deps);
   assert.equal(server.rows.size, 1001);
   assert.ok((await batches()).every(b => b.status === 'acked'));
@@ -232,7 +233,7 @@ test('splits by size too', async () => {
   assert.ok(rows.length > 1);
   assert.ok(rows.every(r => Buffer.byteLength(r.payload) <= 512 * 1024));
   assert.equal(
-    rows.reduce((n, r) => n + JSON.parse(r.payload).records.length, 0),
+    rows.reduce((n, r) => n + recordCount(r.payload), 0),
     6,
   );
 });
