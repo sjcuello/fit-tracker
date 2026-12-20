@@ -12,7 +12,9 @@ import {
   BatchNotFoundError,
   DeviceConflictError,
   DeviceNotFoundError,
+  InvalidCredentialsError,
   RevisionConflictError,
+  TooManyAttemptsError,
   UnauthenticatedError,
   ValidationError,
 } from './errors.ts';
@@ -21,11 +23,13 @@ import type { ApiRequest, ApiResponse } from './http.ts';
 const STATUS = new Map<unknown, number>([
   [ValidationError, 400],
   [UnauthenticatedError, 401],
+  [InvalidCredentialsError, 401],
   [DeviceNotFoundError, 404],
   [BatchNotFoundError, 404],
   [DeviceConflictError, 409],
   [BatchConflictError, 409],
   [RevisionConflictError, 409],
+  [TooManyAttemptsError, 429],
 ]);
 
 /** Status of Nest's HttpException and of the body parser errors. 503 is readiness, not a failure. */
@@ -53,6 +57,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     const known = error instanceof BaseError && STATUS.get(error.constructor);
     if (known) {
+      if (error instanceof TooManyAttemptsError)
+        http
+          .getResponse<ApiResponse>()
+          .setHeader('retry-after', error.retryAfterSeconds);
       reply(known, {
         code: error.code,
         message: error.message,

@@ -22,6 +22,15 @@ pnpm simulate alice --days 7             # datos inventados
 
 Todo queda accesible solo desde esta máquina.
 
+## Cuentas
+
+```bash
+pnpm user:create santiago "Santiago"   # pide la contraseña (12 caracteres o más) sin mostrarla
+pnpm user:password santiago            # la cambia y cierra todas sus sesiones
+```
+
+La misma cuenta sirve en la web y en el teléfono. No hay registro abierto ni recuperación por correo. Alice y Bob son usuarios inventados y entran sin contraseña.
+
 ## Todos los días
 
 ```bash
@@ -52,7 +61,7 @@ adb reverse tcp:3000 tcp:3000                     # el teléfono llega a la API 
 
 La app instalada así abre sin la Mac. Para desarrollar con recarga al guardar: `adb reverse tcp:8081 tcp:8081` y `pnpm --filter @fit-tracker/mobile start`. **No desinstalarla**: se pierden la base cifrada y la vinculación con la pulsera.
 
-Desde la app solo se envían datos simulados.
+Desde la app solo se envían datos simulados, con una sesión iniciada. Quedan ligados a la primera cuenta que los envía.
 
 ## Ejemplo de pedido
 
@@ -78,5 +87,6 @@ pnpm test:integration          # necesita PostgreSQL levantado; usa bases propia
 | `env file ... not found`    | Falta `apps/api/.env`                                      |
 | La API no queda `healthy`   | `docker compose logs api`: suele ser una variable inválida |
 | Error 500 en una base nueva | Falta `pnpm db:migrate:local`                              |
-| El usuario no existe        | Falta `pnpm db:seed:local`                                 |
+| Alice o Bob no existen      | Falta `pnpm db:seed:local`                                 |
+| Demasiados intentos         | Esperar 15 minutos o usar `pnpm user:password`             |
 | `port is already allocated` | Otra API, web o PostgreSQL usa el 3000, 5173 o 5432        |

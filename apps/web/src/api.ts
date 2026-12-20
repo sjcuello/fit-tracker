@@ -2,6 +2,7 @@ import {
   apiErrorSchema,
   deviceSchema,
   devSessionSchema,
+  loginResultSchema,
   meSchema,
   timeseriesSchema,
   type DevUser,
@@ -29,7 +30,7 @@ async function call<T>(
   let body: unknown;
   try {
     response = await fetch(path, init);
-    body = await response.json();
+    body = response.status === 204 ? undefined : await response.json();
   } catch (error) {
     if (init.signal?.aborted) throw error;
     // No connection, or the answer of the proxy when the API is down.
@@ -38,6 +39,13 @@ async function call<T>(
   if (response.ok) return schema.parse(body);
   if (response.status === 401)
     throw new ApiFailure('unauthenticated', 'La sesión no es válida.');
+  if (response.status === 429) {
+    const minutes = Math.ceil(Number(response.headers.get('retry-after')) / 60);
+    throw new ApiFailure(
+      'rejected',
+      `Demasiados intentos. Probá de nuevo en ${minutes} min.`,
+    );
+  }
   const id = apiErrorSchema.safeParse(body).data?.requestId;
   throw new ApiFailure(
     'rejected',
@@ -48,32 +56,66 @@ async function call<T>(
 const get = <T>(
   schema: { parse(value: unknown): T },
   path: string,
-  token: string,
+  token?: string,
   signal?: AbortSignal,
 ) =>
-  call(schema, path, { headers: { authorization: `Bearer ${token}` }, signal });
+  call(schema, path, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    signal,
+  });
 
-export async function login(user: DevUser) {
-  const { accessToken: token } = await call(
-    devSessionSchema,
-    '/v1/auth/dev/login',
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ user }),
-    },
-  );
+const post = <T>(
+  schema: { parse(value: unknown): T },
+  path: string,
+  body: object,
+) =>
+  call(schema, path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+/** Without a token, the one of the session cookie: this code never sees it. */
+export async function openSession(token?: string) {
   const [me, devices] = await Promise.all([
     get(meSchema, '/v1/me', token),
     get(deviceSchema.array(), '/v1/devices', token),
   ]);
   return { token, me, devices };
 }
-export type Session = Awaited<ReturnType<typeof login>>;
+export type Session = Awaited<ReturnType<typeof openSession>>;
+
+export async function login(username: string, password: string) {
+  await post(loginResultSchema, '/v1/auth/login', {
+    username,
+    password,
+    transport: 'cookie',
+  });
+  return openSession();
+}
+
+/** The token of a synthetic user lives only in memory: reloading the page forgets it. */
+export async function devLogin(user: DevUser) {
+  const { accessToken } = await post(devSessionSchema, '/v1/auth/dev/login', {
+    user,
+  });
+  return openSession(accessToken);
+}
+
+/** Resolves only when the server has closed it, or no longer had it. */
+export async function logout({ token }: Session): Promise<void> {
+  if (token) return;
+  try {
+    await post({ parse: () => undefined }, '/v1/auth/logout', {});
+  } catch (error) {
+    if (!(error instanceof ApiFailure && error.kind === 'unauthenticated'))
+      throw error;
+  }
+}
 
 /** All the pages of one metric in [from, to). */
 export async function timeseries(
-  token: string,
+  token: string | undefined,
   metric: Metric,
   query: Pick<TimeseriesQuery, 'deviceId' | 'source'>,
   range: { from: number; to: number },

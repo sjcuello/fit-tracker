@@ -1,6 +1,8 @@
 import { jwtVerify, SignJWT } from 'jose';
 
 import type { Config } from '../config.ts';
+import { UnauthenticatedError } from '../libs/errors.ts';
+import { SESSION_PREFIX, type SessionsService } from './sessions.service.ts';
 
 /** Who the token says it is. The local user is looked up from it. */
 export interface Identity {
@@ -10,7 +12,7 @@ export interface Identity {
 
 /** Port: the cloud provider will be another implementation (master §12). */
 export abstract class IdentityVerifier {
-  /** Resolves only for a token with a valid signature, issuer, audience and expiry. */
+  /** Throws UnauthenticatedError for a token that is not valid; any other error is a failure. */
   public abstract verify(token: string): Promise<Identity>;
 }
 
@@ -22,17 +24,24 @@ const key = (config: Pick<Config, 'AUTH_DEV_SECRET'>) =>
 
 /** Local only: the configuration refuses this mode in production. */
 export class DevIdentityVerifier extends IdentityVerifier {
-  public constructor(private readonly config: Config) {
+  public constructor(
+    private readonly config: Config,
+    private readonly sessions: SessionsService,
+  ) {
     super();
   }
 
   public async verify(token: string): Promise<Identity> {
+    if (token.startsWith(SESSION_PREFIX)) return this.sessions.verify(token);
+    // The issuer is fixed here, so a signed token can never name an account with a password.
     const { payload } = await jwtVerify(token, key(this.config), {
       algorithms: ['HS256'],
       issuer: DEV_ISSUER,
       audience: AUDIENCE,
       requiredClaims: ['sub', 'exp', 'iat'],
       maxTokenAge: MAX_AGE,
+    }).catch(() => {
+      throw new UnauthenticatedError();
     });
     return { issuer: DEV_ISSUER, subject: payload.sub! };
   }

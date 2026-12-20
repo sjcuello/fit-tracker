@@ -1,0 +1,92 @@
+// The API and the session of this phone. The token lives in the Keystore-backed store: never log it.
+
+import { apiErrorSchema, devSessionSchema, loginResultSchema, meSchema } from '@fit-tracker/contracts';
+
+import { secureStore } from './modules/huawei-ble';
+
+/** The phone's own loopback: `adb reverse tcp:3000 tcp:3000` takes it to the Mac over USB. */
+const API_URL = 'http://127.0.0.1:3000';
+const TIMEOUT_MS = 30_000;
+const SESSION_KEY = 'api.session';
+
+export interface Session {
+  token: string;
+  userId: string;
+  name: string;
+}
+
+async function request(path: string, init: { body?: string; token?: string }) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(API_URL + path, {
+      method: init.body === undefined ? 'GET' : 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+      },
+      body: init.body,
+      signal: abort.signal,
+      // The token is explicit: no cookie of this API may travel with it.
+      credentials: 'omit',
+    });
+    const retryAfter = Number(response.headers.get('retry-after'));
+    return {
+      status: response.status,
+      body: (await response.json().catch(() => undefined)) as unknown,
+      ...(retryAfter > 0 ? { retryAfterMs: retryAfter * 1000 } : {}),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const explain = ({ status, body }: { status: number; body?: unknown }) =>
+  `La API respondió ${status}${apiErrorSchema.safeParse(body).data ? ` (${apiErrorSchema.parse(body).code})` : ''}`;
+
+/** A session the server refuses is forgotten, so the screen asks to log in again. */
+export const authorizedPost = (session: Session) => async (path: string, body: string) => {
+  const response = await request(path, { body, token: session.token });
+  if (response.status === 401) await secureStore.delete(SESSION_KEY);
+  return response;
+};
+
+export async function storedSession(): Promise<Session | undefined> {
+  const stored = await secureStore.get(SESSION_KEY);
+  return stored && (JSON.parse(new TextDecoder().decode(stored)) as Session);
+}
+
+async function open(path: string, credentials: object): Promise<Session> {
+  const offline = () => {
+    throw new Error('Sin conexión con la API');
+  };
+  const answer = await request(path, { body: JSON.stringify(credentials) }).catch(offline);
+  if (answer.status === 401) throw new Error('Usuario o contraseña incorrectos');
+  if (answer.status === 400) throw new Error('Revisá el usuario: de 3 a 32 letras sin acento, números, punto o guion');
+  if (answer.status === 429)
+    throw new Error(`Demasiados intentos. Probá de nuevo en ${Math.ceil((answer.retryAfterMs ?? 0) / 60_000)} min`);
+  const result = loginResultSchema.or(devSessionSchema).safeParse(answer.body);
+  const token = result.data?.accessToken;
+  if (answer.status !== 200 || !token) throw new Error(explain(answer));
+  const me = await request('/v1/me', { token }).catch(offline);
+  if (me.status !== 200) throw new Error(explain(me));
+  const { id, displayName } = meSchema.parse(me.body);
+  const session = { token, userId: id, name: displayName };
+  await secureStore.set(SESSION_KEY, new TextEncoder().encode(JSON.stringify(session)));
+  return session;
+}
+
+export const login = (username: string, password: string) =>
+  open('/v1/auth/login', { username, password, transport: 'token' });
+
+/** The synthetic account: no password, and it expires after an hour. */
+export const loginAsAlice = () => open('/v1/auth/dev/login', { user: 'alice' });
+
+/** Forgets the session only after the server closed it, or no longer had it. */
+export async function logout(session: Session): Promise<void> {
+  const { status } = await request('/v1/auth/logout', { body: '{}', token: session.token }).catch(() => {
+    throw new Error('Sin conexión con la API: la sesión sigue abierta');
+  });
+  if (status !== 204 && status !== 401) throw new Error(`La API respondió ${status}: la sesión sigue abierta`);
+  await secureStore.delete(SESSION_KEY);
+}

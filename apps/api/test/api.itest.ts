@@ -70,6 +70,9 @@ test('the development login does not exist when the API is open to the network',
       user: 'alice',
     });
     assert.equal(status, 404);
+    const login = { username: 'x', password: 'y', transport: 'token' };
+    const real = await open.call('/v1/auth/login', undefined, login);
+    assert.equal(real.status, 404);
   } finally {
     await open.app.close();
   }
@@ -199,6 +202,8 @@ test('OpenAPI documents the routes with the shared contract', async () => {
     '/health/live',
     '/health/ready',
     '/v1/auth/dev/login',
+    '/v1/auth/login',
+    '/v1/auth/logout',
     '/v1/devices',
     '/v1/me',
     '/v1/metrics/timeseries',

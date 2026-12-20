@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { Device, DevUser, TimeseriesQuery } from '@fit-tracker/contracts';
 
-import { ApiFailure, login, timeseries, type Session } from './api.ts';
+import {
+  ApiFailure,
+  devLogin,
+  login,
+  logout,
+  openSession,
+  timeseries,
+  type Session,
+} from './api.ts';
 import { addDays, dayRange, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
 
@@ -16,10 +24,24 @@ const START_API = 'Para levantarla: docker compose up -d.';
 const isDown = (error: unknown) =>
   error instanceof ApiFailure && error.kind === 'unreachable';
 
-/** The token lives only here, in memory: reloading the page asks for the user again. */
 export function App() {
   const [session, setSession] = useState<Session>();
   const [notice, setNotice] = useState<string>();
+  const [restoring, setRestoring] = useState(true);
+  useEffect(() => {
+    openSession()
+      .then(setSession, (error: unknown) => {
+        if (isDown(error)) setNotice(`${describe(error)} ${START_API}`);
+      })
+      .finally(() => setRestoring(false));
+  }, []);
+
+  if (restoring)
+    return (
+      <main className="login">
+        <p role="status">Cargando…</p>
+      </main>
+    );
   if (session)
     return (
       <Dashboard
@@ -38,41 +60,82 @@ function Login(props: {
   onLogin: (session: Session) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const enter = async (user: DevUser) => {
+  const [error, setError] = useState<string>();
+  const enter = async (open: () => Promise<Session>, refused: string) => {
     setBusy(true);
     setError(undefined);
     try {
-      props.onLogin(await login(user));
+      props.onLogin(await open());
     } catch (failure) {
-      setError(failure);
+      setError(
+        failure instanceof ApiFailure && failure.kind === 'unauthenticated'
+          ? refused
+          : `${describe(failure)} ${isDown(failure) ? START_API : ''}`,
+      );
       setBusy(false);
     }
   };
+  const enterAs = (user: DevUser) =>
+    void enter(
+      () => devLogin(user),
+      'El usuario no existe en la base. Para crearlo: pnpm db:seed:local.',
+    );
   return (
     <main className="login">
       <h1>Fit Tracker</h1>
-      <p>
-        Entorno de desarrollo. Elegí un usuario sintético; no hace falta
-        contraseña.
-      </p>
       {props.notice && !error && <p role="status">{props.notice}</p>}
+      <form
+        onSubmit={event => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          void enter(
+            () =>
+              login(
+                fields.get('username') as string,
+                fields.get('password') as string,
+              ),
+            'Usuario o contraseña incorrectos.',
+          );
+        }}>
+        <label>
+          Usuario
+          <input
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            pattern=" *[A-Za-z0-9][A-Za-z0-9._\-]{2,31} *"
+            title="De 3 a 32 letras sin acento, números, punto, guion o guion bajo"
+          />
+        </label>
+        <label>
+          Contraseña
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            maxLength={128}
+          />
+        </label>
+        <button disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+      </form>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <h2>Datos simulados</h2>
+      <p>Usuarios inventados de desarrollo, sin contraseña.</p>
       <div className="row">
-        <button disabled={busy} onClick={() => void enter('alice')}>
+        <button disabled={busy} onClick={() => enterAs('alice')}>
           Entrar como Alice
         </button>
-        <button disabled={busy} onClick={() => void enter('bob')}>
+        <button disabled={busy} onClick={() => enterAs('bob')}>
           Entrar como Bob
         </button>
       </div>
-      {error !== undefined && (
-        <p role="alert" className="error">
-          {error instanceof ApiFailure && error.kind === 'unauthenticated'
-            ? 'El usuario no existe en la base. Para crearlo: pnpm db:seed:local.'
-            : describe(error)}{' '}
-          {isDown(error) && START_API}
-        </p>
-      )}
     </main>
   );
 }
@@ -97,6 +160,7 @@ function Dashboard(props: {
   const [data, setData] = useState<DayData>();
   const [error, setError] = useState<unknown>();
   const [loading, setLoading] = useState(false);
+  const [leaveError, setLeaveError] = useState<unknown>();
 
   useEffect(() => {
     if (!deviceId) return;
@@ -117,7 +181,7 @@ function Dashboard(props: {
       } catch (failure) {
         if (abort.signal.aborted) return;
         if (failure instanceof ApiFailure && failure.kind === 'unauthenticated')
-          return onLogout('La sesión venció. Volvé a elegir usuario.');
+          return onLogout('La sesión venció. Volvé a entrar.');
         // Data of another day under the new date would be a lie.
         setData(undefined);
         setError(failure);
@@ -134,13 +198,25 @@ function Dashboard(props: {
       <header>
         <h1>Fit Tracker</h1>
         <span>{me.displayName}</span>
-        <button onClick={() => onLogout()}>Cambiar usuario</button>
+        <button
+          onClick={() => {
+            setLeaveError(undefined);
+            logout(props.session).then(() => onLogout(), setLeaveError);
+          }}>
+          Cerrar sesión
+        </button>
       </header>
+      {leaveError !== undefined && (
+        <p role="alert" className="error">
+          La sesión sigue abierta. {describe(leaveError)}
+        </p>
+      )}
 
       {!deviceId ? (
         <p className="empty">
-          Este usuario no tiene pulseras. Para cargar datos simulados: pnpm
-          simulate alice, o bob.
+          {token
+            ? 'Este usuario no tiene pulseras. Para cargar datos simulados: pnpm simulate alice, o bob.'
+            : 'Tu cuenta todavía no tiene pulseras ni datos.'}
         </p>
       ) : (
         <>
@@ -200,8 +276,8 @@ function Dashboard(props: {
 
           {source === 'simulator' && (
             <p className="simulated">
-              <span aria-hidden="true">⚠</span> Datos simulados: son inventados,
-              no son mediciones de nadie.
+              <span aria-hidden="true">⚠</span> Datos simulados: son
+              inventados, no son mediciones de nadie.
             </p>
           )}
           <p role="status" className="status">

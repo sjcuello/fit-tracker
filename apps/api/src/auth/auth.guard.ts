@@ -12,11 +12,24 @@ import { Repository } from 'typeorm';
 import { UnauthenticatedError } from '../libs/errors.ts';
 import type { ApiRequest } from '../libs/http.ts';
 import { User } from '../users/user.entity.ts';
-import { IdentityVerifier, type Identity } from './identity.ts';
+import { IdentityVerifier } from './identity.ts';
+import { requireSameOrigin } from './local-login.ts';
 
 const PUBLIC = 'public';
 /** Opts a route out of authentication; everything else requires it. */
 export const Public = () => SetMetadata(PUBLIC, true);
+
+export const SESSION_COOKIE = 'fit_session';
+const cookieToken = (request: ApiRequest) =>
+  new RegExp(`(?:^|; *)${SESSION_COOKIE}=([^; ]+)`).exec(
+    request.headers.cookie ?? '',
+  )?.[1];
+
+/** An explicit token wins over the cookie the browser adds on its own. */
+export const accessToken = (request: ApiRequest): string | undefined =>
+  request.headers.authorization === undefined
+    ? cookieToken(request)
+    : /^Bearer (\S+)$/i.exec(request.headers.authorization)?.[1];
 
 /** The actor, always from the verified token. */
 export const CurrentUser = createParamDecorator(
@@ -43,16 +56,14 @@ export class AuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<ApiRequest>();
-    const token = /^Bearer (\S+)$/i.exec(
-      request.headers.authorization ?? '',
-    )?.[1];
+    const token = accessToken(request);
     if (!token) throw new UnauthenticatedError();
-    let identity: Identity;
-    try {
-      identity = await this.verifier.verify(token);
-    } catch {
-      throw new UnauthenticatedError();
-    }
+    if (
+      request.headers.authorization === undefined &&
+      !['GET', 'HEAD'].includes(request.method!)
+    )
+      requireSameOrigin(request);
+    const identity = await this.verifier.verify(token);
     const user = await this.users.findOneBy({
       authIssuer: identity.issuer,
       authSubject: identity.subject,

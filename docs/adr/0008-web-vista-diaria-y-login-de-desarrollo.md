@@ -1,6 +1,6 @@
 # ADR 0008 — Web: vista diaria y login de desarrollo
 
-- **Estado**: aceptado (2026-12-20, plan aprobado por Santiago).
+- **Estado**: aceptado (2026-12-20, plan aprobado por Santiago). El ADR 0009 agrega el login con contraseña; el de desarrollo queda solo para los usuarios sintéticos.
 - **Contexto**: la Fase 1 (maestro §15) pide un gráfico temporal de datos propios, con login dev y huecos. El maestro fija React + Vite (§3.2) y deja elegir la librería de gráficos.
 
 ## Decisión

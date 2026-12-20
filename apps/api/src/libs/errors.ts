@@ -10,6 +10,21 @@ export class UnauthenticatedError extends BaseError {
   }
 }
 
+/** The same answer for an unknown name and for a wrong password. */
+export class InvalidCredentialsError extends BaseError {
+  public readonly code = 'INVALID_CREDENTIALS';
+  public constructor() {
+    super('Wrong username or password');
+  }
+}
+
+export class TooManyAttemptsError extends BaseError {
+  public readonly code = 'TOO_MANY_ATTEMPTS';
+  public constructor(public readonly retryAfterSeconds: number) {
+    super('Too many attempts, try again later');
+  }
+}
+
 export class ValidationError extends BaseError {
   public readonly code = 'VALIDATION_FAILED';
   public constructor(

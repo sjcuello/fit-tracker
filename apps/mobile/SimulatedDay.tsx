@@ -7,7 +7,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { logout, storedSession, type Session } from './api';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
+import { Login } from './Login';
 import { syncSimulated } from './syncSimulated';
 
 const SEED = 1;
@@ -67,6 +69,8 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<string>();
+  const [session, setSession] = useState<Session>();
+  const [entering, setEntering] = useState(false);
 
   const show = async (shown: number, before?: () => Promise<void>) => {
     setBusy(true);
@@ -81,11 +85,14 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
       // What was saved before the failure is still worth showing.
       await load(shown).then(setDay, () => undefined);
     }
+    // An expired session is forgotten while sending.
+    setSession(await storedSession());
     setBusy(false);
   };
 
   const send = async () => {
-    const r = await syncSimulated(ADDRESS);
+    if (!session) return;
+    const r = await syncSimulated(ADDRESS, session);
     const parts = [
       [r.acked, 'lotes confirmados'],
       [r.retryLater, 'para reintentar'],
@@ -97,13 +104,26 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     void show(0);
+  }, []);
+  useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      if (entering) setEntering(false);
+      else onClose();
       return true;
     });
     return () => back.remove();
-    // Once: onClose only changes the screen.
-  }, []);
+  }, [entering, onClose]);
+
+  if (entering)
+    return (
+      <Login
+        onDone={(opened) => {
+          if (opened) setSession(opened);
+          setError(undefined);
+          setEntering(false);
+        }}
+      />
+    );
 
   return (
     <View style={styles.container}>
@@ -111,8 +131,16 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
       <Text style={styles.warning}>⚠ Son inventados, no son mediciones de nadie. Se envían solo si lo pedís, y solo a la API de tu Mac.</Text>
       <View style={styles.row}>
         <Button title="Volver" onPress={onClose} />
-        <Button title="Enviar" onPress={() => void show(daysAgo, send)} disabled={busy} />
+        <Button title="Enviar" onPress={() => void show(daysAgo, send)} disabled={busy || !session} />
         <Button title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />
+      </View>
+      <View style={styles.row}>
+        <Text style={styles.date}>{session ? `Cuenta: ${session.name}` : 'Para enviar, entrá con una cuenta.'}</Text>
+        {session ? (
+          <Button title="Cerrar sesión" onPress={() => void show(daysAgo, () => logout(session))} disabled={busy} />
+        ) : (
+          <Button title="Entrar" onPress={() => setEntering(true)} disabled={busy} />
+        )}
       </View>
       <View style={styles.row}>
         <Button title="Día anterior" onPress={() => void show(daysAgo + 1)} disabled={busy || daysAgo >= DAYS - 1} />

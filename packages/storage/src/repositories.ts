@@ -28,6 +28,30 @@ export interface LocalDevice {
   capabilities?: unknown;
 }
 
+const OWNER_KEY = 'sync.owner';
+
+/** The account this database was first sent to: its data never goes to another one. */
+export async function syncOwner(db: SqlDatabase): Promise<string | undefined> {
+  const [row] = await db.all<{ value: string }>(
+    'SELECT value FROM local_settings WHERE key = ?',
+    [OWNER_KEY],
+  );
+  return row?.value;
+}
+
+/** Only once the server accepted the device for that account. An owner is never replaced. */
+export async function claimSyncOwner(
+  db: SqlDatabase,
+  userId: string,
+): Promise<void> {
+  await db.run(
+    'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT DO NOTHING',
+    [OWNER_KEY, userId],
+  );
+  if ((await syncOwner(db)) !== userId)
+    throw new Error('This database belongs to another account');
+}
+
 export async function upsertDevice(
   db: SqlDatabase,
   device: LocalDevice,

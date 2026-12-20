@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import { MIGRATIONS, migrate } from './database.ts';
 import { openNodeDatabase } from './node-sqlite.ts';
 import {
+  claimSyncOwner,
   getCursor,
   saveSleepSession,
   saveStepSamples,
+  syncOwner,
   upsertDevice,
 } from './repositories.ts';
 
@@ -31,6 +33,15 @@ test('migrate sets user_version, is idempotent and refuses a newer schema', asyn
   assert.equal(user_version, MIGRATIONS.length);
   await db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`);
   await assert.rejects(migrate(db), /newer than this app/);
+});
+
+test('the data stays with the first account it was sent to', async () => {
+  const db = await freshDb();
+  assert.equal(await syncOwner(db), undefined);
+  await claimSyncOwner(db, 'user-1');
+  await claimSyncOwner(db, 'user-1');
+  await assert.rejects(claimSyncOwner(db, 'user-2'), /another account/);
+  assert.equal(await syncOwner(db), 'user-1');
 });
 
 test('STRICT tables and foreign keys are enforced', async () => {

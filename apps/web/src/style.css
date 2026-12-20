@@ -49,6 +49,13 @@ main {
   max-width: 480px;
   padding-top: 15vh;
 }
+.login form {
+  display: grid;
+  gap: 12px;
+}
+.login h2 {
+  margin-top: 40px;
+}
 h1 {
   font-size: 1.25rem;
   margin: 0;

@@ -16,6 +16,8 @@
     "db:migrate:local": "pnpm --filter @fit-tracker/api db:migrate",
     "db:seed:local": "pnpm --filter @fit-tracker/api db:seed",
     "token:dev": "pnpm --silent --filter @fit-tracker/api token:dev",
+    "user:create": "pnpm --silent --filter @fit-tracker/api build && node --env-file=apps/api/.env apps/api/dist/apps/api/src/auth/accounts-cli.js create",
+    "user:password": "pnpm --silent --filter @fit-tracker/api build && node --env-file=apps/api/.env apps/api/dist/apps/api/src/auth/accounts-cli.js password",
     "simulate": "node packages/simulator/src/cli.ts"
   },
   "devDependencies": {

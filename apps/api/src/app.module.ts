@@ -2,12 +2,12 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AuthController } from './auth/auth.controller.ts';
 import { AuthGuard } from './auth/auth.guard.ts';
-import {
-  DevLoginController,
-  devLoginEnabled,
-} from './auth/dev-login.controller.ts';
+import { DevLoginController } from './auth/dev-login.controller.ts';
 import { DevIdentityVerifier, IdentityVerifier } from './auth/identity.ts';
+import { localLoginEnabled } from './auth/local-login.ts';
+import { SessionsService } from './auth/sessions.service.ts';
 import { CONFIG, type Config } from './config.ts';
 import { DeviceEntity } from './devices/device.entity.ts';
 import { DevicesController } from './devices/devices.controller.ts';
@@ -46,16 +46,21 @@ export class AppModule {
         DevicesController,
         SyncController,
         MetricsController,
-        ...(devLoginEnabled(config) ? [DevLoginController] : []),
+        ...(localLoginEnabled(config)
+          ? [AuthController, DevLoginController]
+          : []),
       ],
       providers: [
         { provide: CONFIG, useValue: config },
         DevicesService,
         SyncService,
         MetricsService,
+        SessionsService,
         {
           provide: IdentityVerifier,
-          useValue: new DevIdentityVerifier(config),
+          useFactory: (sessions: SessionsService) =>
+            new DevIdentityVerifier(config, sessions),
+          inject: [SessionsService],
         },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
