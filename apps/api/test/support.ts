@@ -25,7 +25,7 @@ export async function freshDatabase(name: string): Promise<string> {
 export const AUTH_DEV_SECRET = 'integration-tests-only-'.padEnd(32, 'x');
 
 /** The real application on its own migrated database, with a token for each synthetic user. */
-export async function startApi(name: string) {
+export async function startApi(name: string, env: NodeJS.ProcessEnv = {}) {
   const database = await freshDatabase(name);
   await migrate(database, MIGRATIONS);
   await seed(database, SEEDS);
@@ -35,6 +35,7 @@ export async function startApi(name: string) {
       AUTH_MODE: 'dev',
       AUTH_DEV_SECRET,
       DATABASE_URL: database,
+      ...env,
     }),
   );
   await app.listen(0, '127.0.0.1');

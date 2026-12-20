@@ -3,8 +3,12 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthGuard } from './auth/auth.guard.ts';
+import {
+  DevLoginController,
+  devLoginEnabled,
+} from './auth/dev-login.controller.ts';
 import { DevIdentityVerifier, IdentityVerifier } from './auth/identity.ts';
-import type { Config } from './config.ts';
+import { CONFIG, type Config } from './config.ts';
 import { DeviceEntity } from './devices/device.entity.ts';
 import { DevicesController } from './devices/devices.controller.ts';
 import { DevicesService } from './devices/devices.service.ts';
@@ -42,8 +46,10 @@ export class AppModule {
         DevicesController,
         SyncController,
         MetricsController,
+        ...(devLoginEnabled(config) ? [DevLoginController] : []),
       ],
       providers: [
+        { provide: CONFIG, useValue: config },
         DevicesService,
         SyncService,
         MetricsService,

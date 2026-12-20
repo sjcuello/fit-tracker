@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { after, test } from 'node:test';
 
-import { apiErrorSchema, deviceSchema, meSchema } from '@fit-tracker/contracts';
+import {
+  apiErrorSchema,
+  deviceSchema,
+  devSessionSchema,
+  meSchema,
+} from '@fit-tracker/contracts';
 import { SignJWT } from 'jose';
 import { DataSource } from 'typeorm';
 
@@ -19,6 +25,54 @@ after(() => app.close());
 test('health needs no token', async () => {
   assert.equal((await call('/health/live')).status, 200);
   assert.equal((await call('/health/ready')).status, 200);
+});
+
+test('the development login opens a session of the chosen user only', async () => {
+  const login = (body: unknown) => call('/v1/auth/dev/login', undefined, body);
+  const { status, json } = await login({ user: 'bob' });
+  assert.equal(status, 200);
+  const { accessToken } = devSessionSchema.parse(json);
+  const me = await call('/v1/me', accessToken);
+  assert.equal(meSchema.parse(me.json).displayName, 'Bob (dev)');
+  assert.equal((await login({ user: 'eve' })).status, 400);
+});
+
+test('the development login refuses a page of another domain', async () => {
+  const { port } = new URL(await app.getUrl());
+  const status = await new Promise((resolve, reject) => {
+    const body = JSON.stringify({ user: 'alice' });
+    const headers = {
+      host: 'attacker.example',
+      'content-type': 'application/json',
+      'content-length': body.length,
+    };
+    request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: '/v1/auth/dev/login',
+        method: 'POST',
+        headers,
+      },
+      r => resolve(r.resume().statusCode),
+    )
+      .on('error', reject)
+      .end(body);
+  });
+  assert.equal(status, 401);
+});
+
+test('the development login does not exist when the API is open to the network', async () => {
+  // Only the configuration says 0.0.0.0: the test still listens on loopback.
+  const open = await startApi('open', { HOST: '0.0.0.0' });
+  try {
+    const { status } = await open.call('/v1/auth/dev/login', open.alice, {
+      user: 'alice',
+    });
+    assert.equal(status, 404);
+  } finally {
+    await open.app.close();
+  }
 });
 
 test('rejects every token that is not valid', async () => {
@@ -129,6 +183,7 @@ test('OpenAPI documents the routes with the shared contract', async () => {
   assert.deepEqual(Object.keys(paths).sort(), [
     '/health/live',
     '/health/ready',
+    '/v1/auth/dev/login',
     '/v1/devices',
     '/v1/me',
     '/v1/metrics/timeseries',

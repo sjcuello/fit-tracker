@@ -1,0 +1,253 @@
+import { Chart } from './Chart.tsx';
+import {
+  gaps,
+  HOUR,
+  hourly,
+  localTime,
+  MINUTE,
+  runs,
+  summarize,
+  ticks,
+  type Point,
+} from './day.ts';
+
+const number = (value: number) => Math.round(value).toLocaleString('es-AR');
+const MISSING = 'Sin datos';
+
+export interface DayData {
+  from: number;
+  to: number;
+  timeZone: string;
+  /** When it was read: later hours have not happened, they are not missing. */
+  readAt: number;
+  steps: Point[];
+  heartRate: Point[];
+}
+
+function Tile(props: { label: string; value?: string; detail?: string }) {
+  return (
+    <div className="tile">
+      <dt>{props.label}</dt>
+      <dd>
+        {props.value ?? '—'}
+        <small>{props.value === undefined ? MISSING : props.detail}</small>
+      </dd>
+    </div>
+  );
+}
+
+const MissingKey = () => (
+  <span className="key">
+    <i className="swatch" /> {MISSING}
+  </span>
+);
+
+export function DayView({ data }: { data: DayData }) {
+  const { from, to, timeZone, steps, heartRate } = data;
+  const until = Math.max(from, Math.min(to, data.readAt));
+  const time = (at: number) => localTime(at, timeZone);
+  const hourLabel = (at: number) => `${time(at)} a ${time(at + HOUR)}`;
+
+  const totalSteps = summarize(steps);
+  const heart = summarize(heartRate);
+  const stepHours = hourly(steps, from, to).filter(h => h.start < until);
+  const heartHours = hourly(heartRate, from, to).filter(h => h.start < until);
+  const last = Math.max(steps.at(-1)?.at ?? 0, heartRate.at(-1)?.at ?? 0);
+  const elapsed = Math.floor((until - from) / MINUTE);
+  const covered = (minutes: number) =>
+    `${number(minutes)} de ${number(elapsed)} min medidos`;
+  const xTicks = hourly([], from, to).map(h => ({
+    at: h.start,
+    label: time(h.start),
+  }));
+
+  if (!totalSteps && !heart)
+    return (
+      <p className="empty">
+        No hay datos de esta pulsera y fuente para este día. No significa 0
+        pasos: no se midió, o todavía no se sincronizó.
+      </p>
+    );
+
+  const heartTicks = heart ? ticks(heart.min, heart.max) : [0, 1];
+  const stepTicks = ticks(
+    0,
+    Math.max(0, ...stepHours.map(h => h.summary?.sum ?? 0)),
+  );
+
+  return (
+    <>
+      <dl className="tiles">
+        <Tile
+          label="Pasos"
+          value={totalSteps && number(totalSteps.sum)}
+          detail={totalSteps && covered(totalSteps.minutes)}
+        />
+        <Tile
+          label="FC promedio"
+          value={heart && `${number(heart.average)} lpm`}
+          detail={heart && covered(heart.minutes)}
+        />
+        <Tile
+          label="FC mínima y máxima"
+          value={heart && `${heart.min} – ${heart.max} lpm`}
+        />
+        <Tile label="Último dato del día" value={time(last)} />
+      </dl>
+
+      <section className="card">
+        <h2>Frecuencia cardíaca</h2>
+        <p className="caption">
+          Latidos por minuto. La línea se corta después de 5 minutos sin datos.{' '}
+          <MissingKey />
+        </p>
+        {heart ? (
+          <Chart
+            label="Frecuencia cardíaca por minuto"
+            from={from}
+            to={to}
+            yTicks={heartTicks}
+            xTicks={xTicks}
+            missing={gaps(heartRate, from, until)}
+            stops={heartRate.map(p => p.at)}
+            read={i => ({
+              value: `${heartRate[i]!.value} lpm`,
+              detail: time(heartRate[i]!.at),
+            })}>
+            {({ x, y, base }, active) => {
+              const point =
+                active === undefined ? undefined : heartRate[active];
+              return (
+                <>
+                  {runs(heartRate).map(run => (
+                    <path
+                      key={run[0]!.at}
+                      className="line"
+                      // A single minute has no length: the round cap makes it a dot.
+                      d={`M${run.map(p => `${x(p.at).toFixed(1)} ${y(p.value).toFixed(1)}`).join('L')}${run.length === 1 ? 'h0.01' : ''}`}
+                    />
+                  ))}
+                  {point && (
+                    <>
+                      <line
+                        className="crosshair"
+                        x1={x(point.at)}
+                        x2={x(point.at)}
+                        y1={12}
+                        y2={base}
+                      />
+                      <circle
+                        className="marker"
+                        cx={x(point.at)}
+                        cy={y(point.value)}
+                        r={5}
+                      />
+                    </>
+                  )}
+                </>
+              );
+            }}
+          </Chart>
+        ) : (
+          <p className="empty">No hay frecuencia cardíaca medida este día.</p>
+        )}
+        <details>
+          <summary>Ver como tabla, por hora</summary>
+          <div className="scroll">
+            <table>
+              <caption>Frecuencia cardíaca por hora, en lpm</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Hora</th>
+                  <th scope="col">Mínima</th>
+                  <th scope="col">Promedio</th>
+                  <th scope="col">Máxima</th>
+                  <th scope="col">Minutos medidos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {heartHours.map(({ start, summary }) => (
+                  <tr key={start}>
+                    <th scope="row">{hourLabel(start)}</th>
+                    <td>{summary?.min ?? MISSING}</td>
+                    <td>{summary ? number(summary.average) : MISSING}</td>
+                    <td>{summary?.max ?? MISSING}</td>
+                    <td>{summary?.minutes ?? 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section className="card">
+        <h2>Pasos por hora</h2>
+        <p className="caption">
+          Una hora medida con 0 pasos no tiene barra ni sombra. <MissingKey />
+        </p>
+        {totalSteps ? (
+          <Chart
+            label="Pasos por hora"
+            from={from}
+            to={to}
+            yTicks={stepTicks}
+            xTicks={xTicks}
+            missing={gaps(steps, from, until)}
+            stops={stepHours.map(h => h.start + HOUR / 2)}
+            read={i => {
+              const { start, summary } = stepHours[i]!;
+              return {
+                value: summary ? `${number(summary.sum)} pasos` : MISSING,
+                detail: `${hourLabel(start)}${summary ? `, ${summary.minutes} min medidos` : ''}`,
+              };
+            }}>
+            {({ x, y, base }, active) =>
+              stepHours.map(({ start, summary }, i) => {
+                if (!summary?.sum) return null;
+                const slot = x(start + HOUR) - x(start);
+                const width = Math.min(24, slot - 2);
+                const left = x(start) + (slot - width) / 2;
+                const top = y(summary.sum);
+                const r = Math.min(4, base - top, width / 2);
+                return (
+                  <path
+                    key={start}
+                    className={active === i ? 'bar active' : 'bar'}
+                    d={`M${left} ${base}V${top + r}q0 ${-r} ${r} ${-r}h${width - 2 * r}q${r} 0 ${r} ${r}V${base}z`}
+                  />
+                );
+              })
+            }
+          </Chart>
+        ) : (
+          <p className="empty">No hay pasos medidos este día.</p>
+        )}
+        <details>
+          <summary>Ver como tabla</summary>
+          <div className="scroll">
+            <table>
+              <caption>Pasos por hora</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Hora</th>
+                  <th scope="col">Pasos</th>
+                  <th scope="col">Minutos medidos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stepHours.map(({ start, summary }) => (
+                  <tr key={start}>
+                    <th scope="row">{hourLabel(start)}</th>
+                    <td>{summary ? number(summary.sum) : MISSING}</td>
+                    <td>{summary?.minutes ?? 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </>
+  );
+}
