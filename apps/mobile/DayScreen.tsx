@@ -14,6 +14,7 @@ import {
   sleepStages,
   syncOwner,
   upsertDevice,
+  UPLOAD_EVERY_MS,
   type HourSummary,
   type HeartRateSpan,
   type PendingSync,
@@ -29,7 +30,7 @@ import type { BackgroundRun } from '@fit-tracker/storage';
 import { readPairedBand, storedBattery, type BatteryReading } from './band';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
-import { DAY_KINDS, describeSync, plural, storedDevice, syncDay, type DayKind } from './syncDay';
+import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
 import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
 
@@ -122,10 +123,7 @@ async function generate(): Promise<void> {
   await saveSimulation(db, deviceId, simulate({ seed: SEED, until, days: DAYS }), until);
 }
 
-export const time = (at: number) => {
-  const date = new Date(at);
-  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
-};
+export { time };
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /** Only before the first time: from then on this phone sends them to that account alone. */
@@ -200,8 +198,13 @@ export function DayScreen({
     }
   };
 
-  /** `ask` false never shows a dialog: the first send waits for «Actualizar». */
-  const send = async (session: Session, ask = true): Promise<string> => {
+  /** `ask` false never shows a dialog: the first send waits for «Actualizar». `batch` waits for the next upload. */
+  const send = async (session: Session, ask = true, batch = false): Promise<string> => {
+    const next = batch ? await nextUpload(kind) : undefined;
+    if (next) {
+      log(batched(next));
+      return batched(next);
+    }
     if (kind === 'band' && !session.synthetic) {
       const db = await openLocalDatabase(DAY_KINDS.band.database);
       if (!(await syncOwner(db))) {
@@ -214,8 +217,8 @@ export function DayScreen({
     return sent;
   };
 
-  /** `ask` false is the automatic reading: no permission dialog, no confirmation. */
-  const update = async (ask = true) => {
+  /** `ask` false is the automatic reading: no permission dialog, no confirmation. `batch` groups the send. */
+  const update = async (ask = true, batch = !ask) => {
     setAutoError(undefined);
     log(ask ? 'Actualizar: leyendo la pulsera…' : 'Lectura automática: leyendo la pulsera…');
     const reading = await readPairedBand(ask);
@@ -227,7 +230,7 @@ export function DayScreen({
     log(reading.sleepError ? `${read} [${reading.sleepError}]` : read);
     // Shown before sending: without a connection the reading is safe in the phone anyway.
     setResult(read);
-    if (session) setResult(`${read}\n${await send(session, ask)}`);
+    if (session) setResult(`${read}\n${await send(session, ask, batch)}`);
   };
 
   /**
@@ -344,11 +347,11 @@ function Arrow({ label, glyph, onPress, disabled }: { label: string; glyph: stri
 /** The periodic task: off by default, with what its last run did. */
 export function BackgroundControl() {
   const { colors } = useTheme();
-  const [state, setState] = useState<{ on: boolean; available: boolean; last?: BackgroundRun }>();
+  const [state, setState] = useState<{ on: boolean; available: boolean; last?: BackgroundRun; next?: number }>();
   const [error, setError] = useState<string>();
   const refresh = () =>
-    Promise.all([isOn(), isAvailable(), lastRun()]).then(
-      ([on, available, last]) => setState({ on, available, last }),
+    Promise.all([isOn(), isAvailable(), lastRun(), nextUpload('band')]).then(
+      ([on, available, last, next]) => setState({ on, available, last, next }),
       (failure: unknown) => setError(String(failure)),
     );
   useEffect(() => {
@@ -366,7 +369,7 @@ export function BackgroundControl() {
         {!state.available
           ? 'Android no lo permite para esta app'
           : state.on
-            ? `Lee y envía cada ${INTERVAL_MINUTES} min o más, con red`
+            ? `Lee cada ${INTERVAL_MINUTES} min o más; sube cada ${UPLOAD_EVERY_MS / 3_600_000} h, con red${state.next ? `; próximo envío ${time(state.next)}` : ''}`
             : 'Apagado: solo se lee al tocar «Actualizar»'}
       </Label>
       {state.last && (

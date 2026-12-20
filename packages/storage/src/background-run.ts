@@ -51,3 +51,11 @@ export const AUTO_READ_AFTER_MS = 15 * 60_000;
 /** Whether opening the app should read the band: never read yet, or the last reading ended long enough ago. */
 export const readingDue = (lastReadAt: number | undefined, now = Date.now()): boolean =>
   lastReadAt === undefined || now - lastReadAt >= AUTO_READ_AFTER_MS;
+
+// ponytail: fixed at 1 h so the cloud database sleeps between uploads (ADR 0013); a setting if Santiago wants another value.
+/** How long an automatic send waits after the last successful one. Reading the band does not wait. */
+export const UPLOAD_EVERY_MS = 60 * 60_000;
+
+/** Whether an automatic send may go now: never sent, the interval passed, or the clock went backwards. */
+export const uploadDue = (lastSentAt: number | undefined, now = Date.now()): boolean =>
+  lastSentAt === undefined || now < lastSentAt || now - lastSentAt >= UPLOAD_EVERY_MS;

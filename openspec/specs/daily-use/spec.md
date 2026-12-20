@@ -7,11 +7,15 @@ TBD - created by archiving change daily-use. Update Purpose after archive.
 
 ### Requirement: Lectura al abrir la app
 
-Al abrir la app o volver a ella con una cuenta real y una pulsera vinculada, la app MUST leer la pulsera y enviar como "Actualizar" si la última lectura terminada tiene más de 15 minutos. MUST NOT pedir permisos ni mostrar alertas: si falla, el error legible queda en la píldora de estado y en el registro en vivo.
+Al abrir la app o volver a ella con una cuenta real y una pulsera vinculada, la app MUST leer la pulsera si la última lectura terminada tiene más de 15 minutos, y enviar solo si toca según la subida agrupada (`batched-upload`). MUST NOT pedir permisos ni mostrar alertas: si falla, el error legible queda en la píldora de estado y en el registro en vivo.
 
 #### Scenario: Última lectura vieja
 - **WHEN** la app vuelve al frente y la última lectura tiene más de 15 minutos
-- **THEN** lee la pulsera y envía sin que la persona toque nada
+- **THEN** lee la pulsera sin que la persona toque nada, y envía si el último envío fue hace 1 hora o más
+
+#### Scenario: Envío reciente
+- **WHEN** la app vuelve al frente, la última lectura tiene más de 15 minutos y el último envío fue hace menos de 1 hora
+- **THEN** lee la pulsera, no envía y el registro en vivo dice cuándo es el próximo envío
 
 #### Scenario: Lectura reciente
 - **WHEN** la app vuelve al frente y la última lectura tiene menos de 15 minutos

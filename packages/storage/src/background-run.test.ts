@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { backgroundRun, readingDue, type BackgroundSteps } from './background-run.ts';
+import { backgroundRun, readingDue, UPLOAD_EVERY_MS, uploadDue, type BackgroundSteps } from './background-run.ts';
 
 const AT = 1_766_000_000_000;
 
@@ -82,4 +82,11 @@ test('opening the app reads only when the last reading is 15 minutes old or more
   assert.equal(readingDue(undefined, AT), true);
   assert.equal(readingDue(AT - 14 * 60_000, AT), false);
   assert.equal(readingDue(AT - 15 * 60_000, AT), true);
+});
+
+test('an automatic send goes when never sent, after the interval, or when the clock went backwards', () => {
+  assert.equal(uploadDue(undefined, AT), true);
+  assert.equal(uploadDue(AT - UPLOAD_EVERY_MS + 1, AT), false);
+  assert.equal(uploadDue(AT - UPLOAD_EVERY_MS, AT), true);
+  assert.equal(uploadDue(AT + 60_000, AT), true);
 });

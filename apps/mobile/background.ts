@@ -1,6 +1,6 @@
-// Periodic reading and sending with the app closed (change background-sync). Android runs it with
-// WorkManager only with network and enough battery: a run that does not happen is caught up by the
-// next one, or by "Actualizar". Off until the person turns it on.
+// Periodic reading and sending with the app closed (change background-sync); the send waits for the next upload
+// (change batched-upload). Android runs it with WorkManager only with network and enough battery: a run that does
+// not happen is caught up by the next one, or by "Actualizar". Off until the person turns it on.
 
 import { backgroundRun, syncOwner, type BackgroundRun } from '@fit-tracker/storage';
 import * as BackgroundTask from 'expo-background-task';
@@ -10,7 +10,7 @@ import { storedSession } from './api';
 import { hasPermissions, readPairedBand } from './band';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
-import { DAY_KINDS, describeSync, syncDay } from './syncDay';
+import { batched, DAY_KINDS, describeSync, nextUpload, syncDay } from './syncDay';
 
 const TASK = 'band-background-sync';
 const LAST_RUN_KEY = 'background.lastRun';
@@ -34,7 +34,10 @@ TaskManager.defineTask(TASK, async () => {
     hasPermission: hasPermissions,
     read: () => readPairedBand(false),
     cannotSend,
-    send: async () => describeSync(await syncDay('band', (await storedSession())!)),
+    send: async () => {
+      const next = await nextUpload('band');
+      return next ? batched(next) : describeSync(await syncDay('band', (await storedSession())!));
+    },
   });
   log(`Segundo plano: ${run.detail}`);
   await saveLastRun(run).catch(() => undefined);
