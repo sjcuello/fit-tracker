@@ -206,6 +206,7 @@ test('OpenAPI documents the routes with the shared contract', async () => {
     '/v1/auth/logout',
     '/v1/devices',
     '/v1/me',
+    '/v1/metrics/daily',
     '/v1/metrics/timeseries',
     '/v1/sleep/sessions',
     '/v1/sync/batches',
@@ -215,6 +216,10 @@ test('OpenAPI documents the routes with the shared contract', async () => {
   assert.ok(
     post.includes('"manufacturer"') &&
       post.includes('"additionalProperties":false'),
+  );
+  const daily = JSON.stringify(paths['/v1/metrics/daily']!.get);
+  assert.ok(
+    daily.includes('"format":"date"') && daily.includes('"averageBpm"'),
   );
 });
 

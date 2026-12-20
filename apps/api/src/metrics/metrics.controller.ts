@@ -1,8 +1,12 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
 import {
+  dailyQuerySchema,
+  dailySummarySchema,
   timeseriesQuerySchema,
   timeseriesSchema,
+  type DailyQuery,
+  type DailySummary,
   type Timeseries,
   type TimeseriesQuery,
 } from '@fit-tracker/contracts';
@@ -25,5 +29,15 @@ export class MetricsController {
     @Query(new ZodPipe(timeseriesQuerySchema)) query: TimeseriesQuery,
   ): Promise<Timeseries> {
     return this.metrics.timeseries(user.id, query);
+  }
+
+  @Get('daily')
+  @ApiZodQuery(dailyQuerySchema)
+  @ApiOkResponse({ schema: openApi(dailySummarySchema) })
+  public daily(
+    @CurrentUser() user: User,
+    @Query(new ZodPipe(dailyQuerySchema)) query: DailyQuery,
+  ): Promise<DailySummary> {
+    return this.metrics.daily(user.id, user.timezone, query);
   }
 }

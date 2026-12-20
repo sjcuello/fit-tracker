@@ -1,5 +1,6 @@
 import {
   apiErrorSchema,
+  dailySummarySchema,
   deviceSchema,
   devSessionSchema,
   loginResultSchema,
@@ -168,3 +169,17 @@ export async function sleepNights(
   } while (cursor);
   return nights;
 }
+
+/** One entry per local day of [from, to), cut by the API in the zone of the user. */
+export const dailySummary = (
+  token: string | undefined,
+  query: Pick<TimeseriesQuery, 'deviceId' | 'source'>,
+  range: { from: string; to: string },
+  signal: AbortSignal,
+) =>
+  get(
+    dailySummarySchema,
+    `/v1/metrics/daily?${new URLSearchParams({ ...query, ...range })}`,
+    token,
+    signal,
+  );

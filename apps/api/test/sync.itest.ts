@@ -5,6 +5,7 @@ import { after, beforeEach, test } from 'node:test';
 
 import {
   apiErrorSchema,
+  dailySummarySchema,
   MAX_BATCH_BYTES,
   sleepNightsSchema,
   syncBatchAckSchema,
@@ -524,4 +525,122 @@ test('sleep keeps users and sources apart, and rejects an invalid query', async 
   ];
   for (const wrong of invalid)
     assert.deepEqual(code(await sleep(wrong)), [400, 'VALIDATION_FAILED']);
+});
+
+// Alice lives in America/Argentina/Cordoba (UTC-3): START is 07:00 of 2026-01-01 there, and minute
+// 1020 is the local midnight that opens 2026-01-02.
+const MIDNIGHT = 1020;
+const daily = (params: Record<string, string> = {}, token = alice) => {
+  const query = new URLSearchParams({
+    deviceId,
+    source: 'simulator',
+    from: '2026-01-01',
+    to: '2026-01-04',
+    ...params,
+  });
+  return call(`/v1/metrics/daily?${query.toString()}`, token);
+};
+const summary = async (params: Record<string, string> = {}) => {
+  const { status, json } = await daily(params);
+  assert.equal(status, 200);
+  return dailySummarySchema.parse(json);
+};
+
+test('daily cuts days at the local midnight, weighs every minute and leaves empty days empty', async () => {
+  const late = { receivedAt: at(2000) };
+  await post(
+    batch([
+      minute(0, { stepsDelta: 0, heartRateBpm: 60 }),
+      minute(MIDNIGHT - 1, { stepsDelta: 100 }),
+      minute(MIDNIGHT, { stepsDelta: 5, heartRateBpm: 100, ...late }),
+      ...[1, 2].map(n =>
+        minute(MIDNIGHT + n, {
+          stepsDelta: undefined,
+          heartRateBpm: 100,
+          ...late,
+        }),
+      ),
+      // Ends on the 1st, unscored.
+      night(),
+      // Starts on the 1st and ends on the 2nd: it belongs to the 2nd.
+      night({
+        startAt: at(MIDNIGHT - 120),
+        endAt: at(MIDNIGHT + 360),
+        sleepScore: 80,
+        segments: [],
+        ...late,
+      }),
+      // A nap of the 2nd: counted, never added to the night.
+      night({
+        startAt: at(MIDNIGHT + 600),
+        endAt: at(MIDNIGHT + 630),
+        segments: [],
+        sleepScore: 99,
+        ...late,
+      }),
+    ]),
+  );
+  const { days, total, timezone } = await summary();
+  assert.equal(timezone, 'America/Argentina/Cordoba');
+  assert.deepEqual(days, [
+    {
+      date: '2026-01-01',
+      steps: { total: 100, minutes: 2 },
+      heartRate: { averageBpm: 60, minBpm: 60, maxBpm: 60, minutes: 1 },
+      sleep: { sessions: 1, longestMinutes: 500 },
+    },
+    {
+      date: '2026-01-02',
+      steps: { total: 5, minutes: 1 },
+      heartRate: { averageBpm: 100, minBpm: 100, maxBpm: 100, minutes: 3 },
+      sleep: { sessions: 2, longestMinutes: 480, sleepScore: 80 },
+    },
+    { date: '2026-01-03' },
+  ]);
+  // 90 from the four minutes, not 80 from the two days.
+  assert.deepEqual(total, {
+    steps: { total: 105, minutes: 3, days: 2 },
+    heartRate: {
+      averageBpm: 90,
+      minBpm: 60,
+      maxBpm: 100,
+      minutes: 4,
+      days: 2,
+    },
+    sleep: {
+      days: 2,
+      averageLongestMinutes: 490,
+      sleepScore: { average: 80, days: 1 },
+    },
+  });
+  // A range that starts at the local midnight leaves the 1st out, also its late minute.
+  const second = await summary({ from: '2026-01-02', to: '2026-01-03' });
+  assert.deepEqual(second.days.map(d => d.date), ['2026-01-02']);
+  assert.deepEqual(second.total.steps, { total: 5, minutes: 1, days: 1 });
+});
+
+test('daily of a range without data says so, and keeps users and sources apart', async () => {
+  const empty = await summary({ from: '2026-01-05', to: '2026-02-05' });
+  assert.equal(empty.days.length, 31);
+  assert.ok(empty.days.every(d => Object.keys(d).length === 1));
+  assert.deepEqual(empty.total, {});
+
+  await post(batch([minute(1), night()]));
+  assert.equal((await summary()).total.steps?.total, 1);
+  assert.deepEqual(code(await daily({}, bob)), [404, 'DEVICE_NOT_FOUND']);
+  assert.deepEqual(code(await daily({ deviceId: randomUUID() })), [
+    404,
+    'DEVICE_NOT_FOUND',
+  ]);
+  assert.equal((await daily({}, '')).status, 401);
+  assert.deepEqual((await summary({ source: 'huawei_history' })).total, {});
+  const invalid: Record<string, string>[] = [
+    { from: '2026-01-04' },
+    { to: '2026-02-02' },
+    { from: '2026-01-01T00:00:00Z' },
+    { source: 'all' },
+    { userId: randomUUID() },
+  ];
+  for (const wrong of invalid)
+    assert.deepEqual(code(await daily(wrong)), [400, 'VALIDATION_FAILED']);
 });

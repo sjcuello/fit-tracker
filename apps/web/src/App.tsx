@@ -3,6 +3,7 @@ import type { Device, DevUser, TimeseriesQuery } from '@fit-tracker/contracts';
 
 import {
   ApiFailure,
+  dailySummary,
   devLogin,
   login,
   logout,
@@ -13,8 +14,21 @@ import {
 } from './api.ts';
 import { addDays, dayRange, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
+import {
+  periodRange,
+  periodTitle,
+  shiftPeriod,
+  type Period,
+} from './period.ts';
+import { PeriodView, type PeriodData } from './PeriodView.tsx';
 
 type Source = TimeseriesQuery['source'];
+type View = 'day' | Period;
+type Shown =
+  | { view: 'day'; data: DayData }
+  | { view: Period; data: PeriodData };
+
+const LABELS: Record<View, string> = { day: 'Día', week: 'Semana', month: 'Mes' };
 
 const describe = (error: unknown) =>
   error instanceof ApiFailure
@@ -157,10 +171,11 @@ function Dashboard(props: {
   )[0];
   const today = localDate(Date.now(), me.timezone);
   const [date, setDate] = useState(today);
+  const [view, setView] = useState<View>('day');
   const [deviceId, setDeviceId] = useState(latest?.id);
   const [source, setSource] = useState(sourceOf(latest));
   const [reload, setReload] = useState(0);
-  const [data, setData] = useState<DayData>();
+  const [shown, setShown] = useState<Shown>();
   const [error, setError] = useState<unknown>();
   const [loading, setLoading] = useState(false);
   const [leaveError, setLeaveError] = useState<unknown>();
@@ -172,29 +187,44 @@ function Dashboard(props: {
       setLoading(true);
       setError(undefined);
       try {
+        const query = { deviceId, source };
+        if (view !== 'day') {
+          const summary = await dailySummary(
+            token,
+            query,
+            periodRange(view, date),
+            abort.signal,
+          );
+          if (abort.signal.aborted) return;
+          setShown({ view, data: { summary, today } });
+          setLoading(false);
+          return;
+        }
         const range = dayRange(date, me.timezone);
         const readAt = Date.now();
-        const query = { deviceId, source };
         const [steps, heartRate, nights] = await Promise.all([
           timeseries(token, 'steps', query, range, abort.signal),
           timeseries(token, 'heartRate', query, range, abort.signal),
           sleepNights(token, query, range, abort.signal),
         ]);
         if (abort.signal.aborted) return;
-        setData({
-          ...range,
-          timeZone: me.timezone,
-          readAt,
-          steps,
-          heartRate,
-          nights,
+        setShown({
+          view,
+          data: {
+            ...range,
+            timeZone: me.timezone,
+            readAt,
+            steps,
+            heartRate,
+            nights,
+          },
         });
       } catch (failure) {
         if (abort.signal.aborted) return;
         if (failure instanceof ApiFailure && failure.kind === 'unauthenticated')
           return onLogout('La sesión venció. Volvé a entrar.');
         // Data of another day under the new date would be a lie.
-        setData(undefined);
+        setShown(undefined);
         setError(failure);
       }
       setLoading(false);
@@ -202,7 +232,15 @@ function Dashboard(props: {
     void load();
     return () => abort.abort();
     // onLogout only sets state of App.
-  }, [token, me.timezone, deviceId, source, date, reload]);
+  }, [token, me.timezone, deviceId, source, date, view, today, reload]);
+
+  const move = (steps: number) => {
+    const next =
+      view === 'day' ? addDays(date, steps) : shiftPeriod(view, date, steps);
+    setDate(next < today ? next : today);
+  };
+  const atEnd =
+    view === 'day' ? date >= today : periodRange(view, date).to > today;
 
   return (
     <main>
@@ -232,10 +270,22 @@ function Dashboard(props: {
       ) : (
         <>
           <div className="row filters">
+            <label>
+              Ver
+              <select
+                value={view}
+                onChange={e => setView(e.target.value as View)}>
+                {Object.entries(LABELS).map(([value, name]) => (
+                  <option key={value} value={value}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="row day">
               <button
-                aria-label="Día anterior"
-                onClick={() => setDate(addDays(date, -1))}>
+                aria-label={`${LABELS[view]} anterior`}
+                onClick={() => move(-1)}>
                 ‹
               </button>
               <label>
@@ -251,9 +301,9 @@ function Dashboard(props: {
                 />
               </label>
               <button
-                aria-label="Día siguiente"
-                disabled={date >= today}
-                onClick={() => setDate(addDays(date, 1))}>
+                aria-label={`${LABELS[view]} siguiente`}
+                disabled={atEnd}
+                onClick={() => move(1)}>
                 ›
               </button>
             </div>
@@ -299,9 +349,27 @@ function Dashboard(props: {
               {describe(error)} {isDown(error) && START_API}
             </p>
           )}
-          {data && (
+          {shown && (
             <div className={loading ? 'stale' : undefined} aria-busy={loading}>
-              <DayView data={data} />
+              {shown.view === 'day' ? (
+                <DayView data={shown.data} />
+              ) : (
+                <>
+                  <h2>
+                    {periodTitle(
+                      shown.view,
+                      shown.data.summary.days[0]!.date,
+                    )}
+                  </h2>
+                  <PeriodView
+                    data={shown.data}
+                    onOpenDay={day => {
+                      setView('day');
+                      setDate(day);
+                    }}
+                  />
+                </>
+              )}
             </div>
           )}
         </>

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import {
   canonicalJson,
+  dailyQuerySchema,
+  dailySummarySchema,
   sleepNightsSchema,
   sleepQuerySchema,
   syncBatchSchema,
@@ -136,4 +138,35 @@ test('sleep queries are bounded, and a night is the one ingested without a 0 for
   assert.ok(valid({ segments: [], sleepScore: 0 }));
   assert.ok(!valid({ sleepScore: null }));
   assert.ok(!valid({ userId: deviceId }));
+});
+
+test('daily queries take local dates of at most a month, and an absent day is not a 0', () => {
+  const deviceId = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
+  const query = {
+    deviceId,
+    source: 'simulator',
+    from: '2026-01-01',
+    to: '2026-02-01',
+  };
+  const ok = (extra: object) =>
+    dailyQuerySchema.safeParse({ ...query, ...extra }).success;
+  assert.ok(ok({}));
+  assert.ok(!ok({ to: '2026-02-02' }));
+  assert.ok(!ok({ to: query.from }));
+  assert.ok(!ok({ from: '2026-01-01T00:00:00Z' }));
+  assert.ok(!ok({ userId: deviceId }));
+
+  const answer = (day: object) => ({
+    deviceId,
+    source: 'simulator',
+    timezone: 'America/Argentina/Cordoba',
+    days: [{ date: '2026-01-01', ...day }],
+    total: {},
+  });
+  const valid = (day: object) =>
+    dailySummarySchema.safeParse(answer(day)).success;
+  assert.ok(valid({}));
+  assert.ok(valid({ steps: { total: 0, minutes: 1 } }));
+  assert.ok(!valid({ steps: null }));
+  assert.ok(!valid({ sleep: { sessions: 0, longestMinutes: 0 } }));
 });
