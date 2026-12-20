@@ -4,9 +4,11 @@ import {
   devSessionSchema,
   loginResultSchema,
   meSchema,
+  sleepNightsSchema,
   timeseriesSchema,
   type DevUser,
   type Metric,
+  type SleepNight,
   type TimeseriesQuery,
 } from '@fit-tracker/contracts';
 
@@ -137,4 +139,32 @@ export async function timeseries(
     from = page.nextFrom;
   }
   return points;
+}
+
+/** All the nights that end in [from, to). */
+export async function sleepNights(
+  token: string | undefined,
+  query: Pick<TimeseriesQuery, 'deviceId' | 'source'>,
+  range: { from: number; to: number },
+  signal: AbortSignal,
+): Promise<SleepNight[]> {
+  const nights: SleepNight[] = [];
+  const params = new URLSearchParams({
+    ...query,
+    from: new Date(range.from).toISOString(),
+    to: new Date(range.to).toISOString(),
+  });
+  let cursor: string | undefined;
+  do {
+    if (cursor) params.set('cursor', cursor);
+    const page: ReturnType<typeof sleepNightsSchema.parse> = await get(
+      sleepNightsSchema,
+      `/v1/sleep/sessions?${params}`,
+      token,
+      signal,
+    );
+    nights.push(...page.sessions);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return nights;
 }

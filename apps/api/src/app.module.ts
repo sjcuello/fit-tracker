@@ -16,6 +16,8 @@ import { HealthController } from './health/health.controller.ts';
 import { ApiExceptionFilter } from './libs/exception.filter.ts';
 import { MetricsController } from './metrics/metrics.controller.ts';
 import { MetricsService } from './metrics/metrics.service.ts';
+import { SleepController } from './sleep/sleep.controller.ts';
+import { SleepService } from './sleep/sleep.service.ts';
 import { SyncController } from './sync/sync.controller.ts';
 import { SyncService } from './sync/sync.service.ts';
 import { MeController } from './users/me.controller.ts';
@@ -46,6 +48,7 @@ export class AppModule {
         DevicesController,
         SyncController,
         MetricsController,
+        SleepController,
         ...(localLoginEnabled(config)
           ? [AuthController, DevLoginController]
           : []),
@@ -55,6 +58,7 @@ export class AppModule {
         DevicesService,
         SyncService,
         MetricsService,
+        SleepService,
         SessionsService,
         {
           provide: IdentityVerifier,

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import {
   canonicalJson,
+  sleepNightsSchema,
+  sleepQuerySchema,
   syncBatchSchema,
   timeseriesQuerySchema,
   type SyncBatch,
@@ -102,4 +104,36 @@ test('timeseries queries have a bounded range and page', () => {
   assert.ok(!ok({ to: query.from }));
   assert.ok(!ok({ limit: '1441' }));
   assert.ok(!ok({ metric: 'user_id' }));
+});
+
+test('sleep queries are bounded, and a night is the one ingested without a 0 for what is absent', () => {
+  const deviceId = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
+  const query = {
+    deviceId,
+    source: 'simulator',
+    from: '2026-01-01T00:00:00Z',
+    to: '2026-02-01T00:00:00Z',
+  };
+  const ok = (extra: object) =>
+    sleepQuerySchema.safeParse({ ...query, ...extra }).success;
+  assert.ok(ok({ limit: '31', cursor: deviceId }));
+  assert.ok(!ok({ to: '2026-02-01T00:00:01Z' }));
+  assert.ok(!ok({ to: query.from }));
+  assert.ok(!ok({ limit: '32' }));
+  assert.ok(!ok({ cursor: 'x' }));
+  assert.ok(!ok({ userId: deviceId }));
+
+  const { type: _, source, receivedAt: __, ...measured } = night;
+  const answer = (extra: object) => ({
+    deviceId,
+    source,
+    sessions: [{ id: deviceId, ...measured, ...extra }],
+  });
+  const parsed = sleepNightsSchema.parse(answer({}));
+  assert.ok(!('sleepScore' in parsed.sessions[0]!));
+  const valid = (extra: object) =>
+    sleepNightsSchema.safeParse(answer(extra)).success;
+  assert.ok(valid({ segments: [], sleepScore: 0 }));
+  assert.ok(!valid({ sleepScore: null }));
+  assert.ok(!valid({ userId: deviceId }));
 });

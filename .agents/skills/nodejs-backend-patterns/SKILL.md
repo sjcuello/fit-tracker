@@ -7,7 +7,7 @@ description: Build production-ready backend features for this project's NestJS +
 
 Guidance for `apps/api`: **NestJS + TypeScript + TypeORM + PostgreSQL 17**, REST `/v1`, deployable both as a local HTTP server (Docker Compose) and later behind a Lambda adapter. Source of truth: `docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md` §7 (data model), §8 (sync), §9 (backend), §12 (security). This skill turns those sections into code patterns; it does not override them.
 
-> **Status (2026-12-19):** `apps/api` exists with config, errors, auth, devices, batch ingestion and minute timeseries (ADR 0007); reading sleep is not there yet. Bodies are validated with the `packages/contracts` zod schemas through `ZodPipe`, not with `class-validator`. The "single place" table below is where each concern MUST live once created. Before writing one, check whether it already exists; if it does, extend it.
+> **Status (2026-12-19):** `apps/api` exists with config, errors, auth, devices, batch ingestion, minute timeseries and sleep sessions (ADR 0007). Bodies are validated with the `packages/contracts` zod schemas through `ZodPipe`, not with `class-validator`. The "single place" table below is where each concern MUST live once created. Before writing one, check whether it already exists; if it does, extend it.
 
 ## When to Use This Skill
 

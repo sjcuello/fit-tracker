@@ -6,7 +6,7 @@ import type {
 } from '@fit-tracker/contracts';
 import { DataSource } from 'typeorm';
 
-import { DeviceNotFoundError } from '../libs/errors.ts';
+import { DevicesService } from '../devices/devices.service.ts';
 
 /** The only columns a query can reach. */
 const COLUMNS: Record<Metric, { column: string; unit: Timeseries['unit'] }> = {
@@ -18,18 +18,17 @@ const COLUMNS: Record<Metric, { column: string; unit: Timeseries['unit'] }> = {
 
 @Injectable()
 export class MetricsService {
-  public constructor(private readonly database: DataSource) {}
+  public constructor(
+    private readonly database: DataSource,
+    private readonly devices: DevicesService,
+  ) {}
 
   public async timeseries(
     userId: string,
     query: TimeseriesQuery,
   ): Promise<Timeseries> {
     const { deviceId, metric, source, from, to, limit } = query;
-    const owned: unknown[] = await this.database.query(
-      'SELECT 1 FROM devices WHERE id = $1 AND user_id = $2',
-      [deviceId, userId],
-    );
-    if (owned.length === 0) throw new DeviceNotFoundError();
+    await this.devices.assertOwned(userId, deviceId);
 
     const { column, unit } = COLUMNS[metric];
     // One row more than the page: it says whether there is another and where it starts.

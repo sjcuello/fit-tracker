@@ -7,6 +7,7 @@ import {
   login,
   logout,
   openSession,
+  sleepNights,
   timeseries,
   type Session,
 } from './api.ts';
@@ -174,12 +175,20 @@ function Dashboard(props: {
         const range = dayRange(date, me.timezone);
         const readAt = Date.now();
         const query = { deviceId, source };
-        const [steps, heartRate] = await Promise.all([
+        const [steps, heartRate, nights] = await Promise.all([
           timeseries(token, 'steps', query, range, abort.signal),
           timeseries(token, 'heartRate', query, range, abort.signal),
+          sleepNights(token, query, range, abort.signal),
         ]);
         if (abort.signal.aborted) return;
-        setData({ ...range, timeZone: me.timezone, readAt, steps, heartRate });
+        setData({
+          ...range,
+          timeZone: me.timezone,
+          readAt,
+          steps,
+          heartRate,
+          nights,
+        });
       } catch (failure) {
         if (abort.signal.aborted) return;
         if (failure instanceof ApiFailure && failure.kind === 'unauthenticated')

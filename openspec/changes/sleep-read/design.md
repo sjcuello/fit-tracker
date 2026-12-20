@@ -1,0 +1,7 @@
+- **Las etapas van dentro de cada noche.** El maestro separa la lista de `GET /v1/sleep/sessions/:id`; una noche son unas decenas de tramos y la web siempre los necesita. El detalle por id se agrega si algo lo pide.
+- **El rango se compara con el fin de la noche**, así un día trae las noches de las que la persona se despertó ese día. La API no calcula días: los límites los pone el cliente en la zona del usuario.
+- **Cursor por noche, no `nextFrom`.** Dos sesiones pueden terminar en el mismo instante; con una fecha se repetirían o se perderían. Máximo 31 noches por página y 31 días por pedido.
+- **Una sola consulta** para resumen y etapas: una corrección simultánea no puede mezclar revisiones.
+- **Sin índice nuevo.** La clave única `(device_id, source, start_at)` ya acota a las noches de una pulsera, unas 365 por año.
+- **Gráfico por filas**, con el mismo `Chart` de la vista diaria. La etapa la dice la fila, no el color; una sola tinta para todas y gris para la etapa desconocida.
+- **Cada sesión por separado.** No se suman siesta y noche, ni se calcula un total dormido: con etapas desconocidas o tramos sin datos sería una suposición.

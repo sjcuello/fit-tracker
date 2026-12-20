@@ -10,6 +10,7 @@
   --missing: #efefef;
   --steps: #257de0;
   --heart: #ec4647;
+  --sleep: #6a4ce2;
   --error: #b42324;
   font:
     16px/1.5 system-ui,
@@ -31,6 +32,7 @@
     --missing: #2a2a2a;
     --steps: #338ced;
     --heart: #eb6263;
+    --sleep: #9887ef;
     --error: #ff9c9c;
   }
 }
@@ -60,7 +62,8 @@ h1 {
   font-size: 1.25rem;
   margin: 0;
 }
-h2 {
+h2,
+h3 {
   font-size: 1rem;
   margin: 0;
 }
@@ -215,8 +218,21 @@ svg text {
 .bar {
   fill: var(--steps);
 }
+.stage {
+  fill: var(--sleep);
+}
+.stage.unknown {
+  fill: var(--control);
+}
+.stage.active,
 .bar.active {
   stroke: var(--text);
+}
+.night {
+  margin-top: 20px;
+}
+.night h3 {
+  margin-bottom: 8px;
 }
 .tooltip {
   position: absolute;

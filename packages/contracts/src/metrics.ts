@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { instant, sourceSchema } from './sync-batch.ts';
 
-export const MAX_TIMESERIES_DAYS = 31;
+export const MAX_RANGE_DAYS = 31;
 /** One day of minutes. */
 export const MAX_TIMESERIES_POINTS = 1440;
 
@@ -15,6 +15,16 @@ export const metricSchema = z.enum([
   'restingHeartRate',
   'spo2',
 ]);
+
+/** No query returns a lifetime of data. */
+export const isBoundedRange = (q: { from: string; to: string }): boolean => {
+  const range = Date.parse(q.to) - Date.parse(q.from);
+  return range > 0 && range <= MAX_RANGE_DAYS * 86_400_000;
+};
+export const RANGE_ISSUE = {
+  path: ['to'],
+  message: `must be after "from", at most ${MAX_RANGE_DAYS} days`,
+};
 
 export const timeseriesQuerySchema = z
   .strictObject({
@@ -33,16 +43,7 @@ export const timeseriesQuerySchema = z
       .max(MAX_TIMESERIES_POINTS)
       .default(MAX_TIMESERIES_POINTS),
   })
-  .refine(
-    q => {
-      const range = Date.parse(q.to) - Date.parse(q.from);
-      return range > 0 && range <= MAX_TIMESERIES_DAYS * 86_400_000;
-    },
-    {
-      path: ['to'],
-      message: `must be after "from", at most ${MAX_TIMESERIES_DAYS} days`,
-    },
-  );
+  .refine(isBoundedRange, RANGE_ISSUE);
 
 /** One point per measured minute: a minute without a point was not measured, it is not a 0. */
 export const timeseriesSchema = z.strictObject({

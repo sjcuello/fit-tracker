@@ -6,6 +6,7 @@ import { after, beforeEach, test } from 'node:test';
 import {
   apiErrorSchema,
   MAX_BATCH_BYTES,
+  sleepNightsSchema,
   syncBatchAckSchema,
   timeseriesSchema,
   type MinuteMetricsRecord,
@@ -407,4 +408,120 @@ test('two simulated days reach the API complete, and again without duplicates', 
     ),
     [{ minutes: data.samples.length, nights: data.nights.length }],
   );
+});
+
+const sleep = (params: Record<string, string> = {}, token = alice) => {
+  const query = new URLSearchParams({
+    deviceId,
+    source: 'simulator',
+    from: at(-1000),
+    to: at(0),
+    ...params,
+  });
+  return call(`/v1/sleep/sessions?${query.toString()}`, token);
+};
+const nights = async (params: Record<string, string> = {}) => {
+  const { status, json } = await sleep(params);
+  assert.equal(status, 200);
+  return sleepNightsSchema.parse(json);
+};
+
+test('sleep returns the night with its stages, and leaves out what was not measured', async () => {
+  assert.deepEqual((await nights()).sessions, []);
+  await post(batch([night({ sleepScore: 0 })]));
+  const { sessions, nextCursor } = await nights();
+  assert.equal(nextCursor, undefined);
+  const { id, ...content } = sessions[0]!;
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(
+    [sessions.length, content],
+    [
+      1,
+      {
+        startAt: at(-600),
+        endAt: at(-100),
+        timezone: 'America/Argentina/Cordoba',
+        revision: 1,
+        sleepScore: 0,
+        avgHrvMs: 48.5,
+        segments: [
+          { startAt: at(-600), endAt: at(-300), stage: 'light', code: 1 },
+          { startAt: at(-300), endAt: at(-100), stage: 'deep', code: 3 },
+        ],
+      },
+    ],
+  );
+});
+
+test('sleep belongs to the range the night ends in, not the one it starts in', async () => {
+  await post(batch([night()]));
+  const count = async (from: number, to: number) =>
+    (await nights({ from: at(from), to: at(to) })).sessions.length;
+  assert.equal(await count(-100, 0), 1); // from is inclusive
+  assert.equal(await count(-700, -100), 0); // to is exclusive
+  assert.equal(await count(-700, -99), 1);
+  assert.equal(await count(-99, 0), 0);
+});
+
+test('sleep shows only the last revision, also when the stages are gone', async () => {
+  await post(batch([night()]));
+  const before = (await nights()).sessions[0]!;
+  await post(
+    batch([night({ revision: 2, endAt: at(-90), segments: [], avgHrvMs: 50 })]),
+  );
+  const { sessions } = await nights();
+  assert.deepEqual(sessions, [
+    { ...before, revision: 2, endAt: at(-90), avgHrvMs: 50, segments: [] },
+  ]);
+});
+
+test('sleep pages neither repeat nor skip nights that end at the same instant', async () => {
+  await post(
+    batch([
+      night(),
+      night({ startAt: at(-500) }),
+      night({ startAt: at(-400) }),
+      night({ startAt: at(-50), endAt: at(-20), segments: [] }),
+    ]),
+  );
+  const all = (await nights()).sessions;
+  assert.equal(all.length, 4);
+  assert.equal(all[3]!.startAt, at(-50));
+  const paged = [];
+  let cursor: string | undefined;
+  do {
+    const page = await nights({ limit: '1', ...(cursor ? { cursor } : {}) });
+    assert.equal(page.sessions.length, 1);
+    paged.push(...page.sessions);
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(paged, all);
+});
+
+test('sleep keeps users and sources apart, and rejects an invalid query', async () => {
+  await post(batch([night()]));
+  const { sessions } = await nights();
+  assert.deepEqual(code(await sleep({}, bob)), [404, 'DEVICE_NOT_FOUND']);
+  assert.deepEqual(code(await sleep({ deviceId: randomUUID() })), [
+    404,
+    'DEVICE_NOT_FOUND',
+  ]);
+  assert.equal((await sleep({}, '')).status, 401);
+  assert.deepEqual((await nights({ source: 'huawei_history' })).sessions, []);
+  // The night of another user as a cursor does not open anything.
+  const other = randomUUID();
+  await register(other, bob);
+  assert.deepEqual(
+    (await sleep({ deviceId: other, cursor: sessions[0]!.id }, bob)).json,
+    { deviceId: other, source: 'simulator', sessions: [] },
+  );
+  const invalid: Record<string, string>[] = [
+    { from: at(0) },
+    { to: at(60 * 24 * 32) },
+    { limit: '32' },
+    { cursor: 'x' },
+    { source: 'all' },
+  ];
+  for (const wrong of invalid)
+    assert.deepEqual(code(await sleep(wrong)), [400, 'VALIDATION_FAILED']);
 });

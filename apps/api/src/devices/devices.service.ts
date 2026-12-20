@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Device, DeviceRegistration } from '@fit-tracker/contracts';
 import { Repository } from 'typeorm';
 
-import { DeviceConflictError } from '../libs/errors.ts';
+import { DeviceConflictError, DeviceNotFoundError } from '../libs/errors.ts';
 import { DeviceEntity } from './device.entity.ts';
 
 const toDevice = (d: DeviceEntity): Device => ({
@@ -49,6 +49,12 @@ export class DevicesService {
     return toDevice(
       await this.devices.findOneByOrFail({ id: device.id, userId }),
     );
+  }
+
+  /** Every read of a device's data goes through here. */
+  public async assertOwned(userId: string, deviceId: string): Promise<void> {
+    if (!(await this.devices.existsBy({ id: deviceId, userId })))
+      throw new DeviceNotFoundError();
   }
 
   public async list(userId: string): Promise<Device[]> {

@@ -7,7 +7,6 @@ import {
 } from 'react';
 
 const HEIGHT = 240;
-const LEFT = 48;
 const RIGHT = 12;
 const TOP = 12;
 const BOTTOM = 28;
@@ -19,28 +18,33 @@ export interface Scale {
 }
 
 /**
- * Axes, missing-data bands and the reading cursor, shared by both charts. The cursor moves with the
+ * Axes, missing-data bands and the reading cursor, shared by the charts. The cursor moves with the
  * pointer or the arrow keys between `stops`, and announces `read(i)` like a slider.
  */
 export function Chart(props: {
   label: string;
   from: number;
   to: number;
+  /** Room for the labels of the vertical axis. */
+  left?: number;
   yTicks: number[];
+  yLabel?: (tick: number) => string;
   xTicks: { at: number; label: string }[];
   missing: { from: number; to: number }[];
   /** Instants where the cursor can stop. */
   stops: number[];
+  /** The stop for an instant under the pointer. By default, the nearest. */
+  pick?: (at: number) => number;
   read: (index: number) => { value: string; detail: string };
   children: (scale: Scale, active: number | undefined) => ReactNode;
 }) {
-  const { from, to, yTicks, xTicks, stops } = props;
+  const { from, to, left = 48, yTicks, xTicks, stops } = props;
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [cursor, setCursor] = useState<number>();
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
-      setWidth(Math.max(280, entry!.contentRect.width)),
+      setWidth(Math.max(240, entry!.contentRect.width)),
     );
     observer.observe(frame.current!);
     return () => observer.disconnect();
@@ -49,9 +53,9 @@ export function Chart(props: {
   const low = yTicks[0]!;
   const high = yTicks.at(-1)!;
   const base = HEIGHT - BOTTOM;
-  const plot = width - LEFT - RIGHT;
+  const plot = width - left - RIGHT;
   const scale: Scale = {
-    x: at => LEFT + ((at - from) / (to - from)) * plot,
+    x: at => left + ((at - from) / (to - from)) * plot,
     y: value => base - ((value - low) / (high - low)) * (base - TOP),
     base,
   };
@@ -61,8 +65,9 @@ export function Chart(props: {
   const reading = active === undefined ? undefined : props.read(active);
 
   const move = (clientX: number) => {
-    const { left } = frame.current!.getBoundingClientRect();
-    const at = from + ((clientX - left - LEFT) / plot) * (to - from);
+    const frameLeft = frame.current!.getBoundingClientRect().left;
+    const at = from + ((clientX - frameLeft - left) / plot) * (to - from);
+    if (props.pick) return setCursor(props.pick(at));
     let nearest = 0;
     for (const [i, stop] of stops.entries())
       if (Math.abs(stop - at) < Math.abs(stops[nearest]! - at)) nearest = i;
@@ -83,6 +88,9 @@ export function Chart(props: {
     event.preventDefault();
     setCursor(next);
   };
+  // A whole day has more labels than fit; a night does not.
+  const narrow = width < 520;
+  const every = xTicks.length > 12 ? (narrow ? 6 : 3) : narrow ? 3 : 1;
   const tooltipX = active === undefined ? 0 : scale.x(stops[active]!);
 
   return (
@@ -119,18 +127,21 @@ export function Chart(props: {
           <g key={tick}>
             <line
               className={tick === low ? 'axis' : 'grid'}
-              x1={LEFT}
+              x1={left}
               x2={width - RIGHT}
               y1={scale.y(tick)}
               y2={scale.y(tick)}
             />
-            <text x={LEFT - 8} y={scale.y(tick) + 4} textAnchor="end">
-              {tick.toLocaleString('es-AR')}
+            <text x={left - 8} y={scale.y(tick) + 4} textAnchor="end">
+              {props.yLabel?.(tick) ?? tick.toLocaleString('es-AR')}
             </text>
           </g>
         ))}
         {xTicks
-          .filter((_, i) => i % (width < 520 ? 6 : 3) === 0)
+          // A label centered near the right edge would be cut.
+          .filter(
+            (tick, i) => i % every === 0 && scale.x(tick.at) <= width - 18,
+          )
           .map(tick => (
             <text
               key={tick.at}

@@ -1,3 +1,5 @@
+import type { SleepNight } from '@fit-tracker/contracts';
+
 import { Chart } from './Chart.tsx';
 import {
   gaps,
@@ -10,9 +12,10 @@ import {
   ticks,
   type Point,
 } from './day.ts';
+import { MISSING, MissingKey, Tile } from './parts.tsx';
+import { SleepView } from './SleepView.tsx';
 
 const number = (value: number) => Math.round(value).toLocaleString('es-AR');
-const MISSING = 'Sin datos';
 
 export interface DayData {
   from: number;
@@ -22,28 +25,12 @@ export interface DayData {
   readAt: number;
   steps: Point[];
   heartRate: Point[];
+  /** The ones that end this day. */
+  nights: SleepNight[];
 }
-
-function Tile(props: { label: string; value?: string; detail?: string }) {
-  return (
-    <div className="tile">
-      <dt>{props.label}</dt>
-      <dd>
-        {props.value ?? '—'}
-        <small>{props.value === undefined ? MISSING : props.detail}</small>
-      </dd>
-    </div>
-  );
-}
-
-const MissingKey = () => (
-  <span className="key">
-    <i className="swatch" /> {MISSING}
-  </span>
-);
 
 export function DayView({ data }: { data: DayData }) {
-  const { from, to, timeZone, steps, heartRate } = data;
+  const { from, to, timeZone, steps, heartRate, nights } = data;
   const until = Math.max(from, Math.min(to, data.readAt));
   const time = (at: number) => localTime(at, timeZone);
   const hourLabel = (at: number) => `${time(at)} a ${time(at + HOUR)}`;
@@ -52,7 +39,11 @@ export function DayView({ data }: { data: DayData }) {
   const heart = summarize(heartRate);
   const stepHours = hourly(steps, from, to).filter(h => h.start < until);
   const heartHours = hourly(heartRate, from, to).filter(h => h.start < until);
-  const last = Math.max(steps.at(-1)?.at ?? 0, heartRate.at(-1)?.at ?? 0);
+  const last = Math.max(
+    steps.at(-1)?.at ?? 0,
+    heartRate.at(-1)?.at ?? 0,
+    ...nights.map(n => Date.parse(n.endAt)),
+  );
   const elapsed = Math.floor((until - from) / MINUTE);
   const covered = (minutes: number) =>
     `${number(minutes)} de ${number(elapsed)} min medidos`;
@@ -61,7 +52,7 @@ export function DayView({ data }: { data: DayData }) {
     label: time(h.start),
   }));
 
-  if (!totalSteps && !heart)
+  if (!totalSteps && !heart && nights.length === 0)
     return (
       <p className="empty">
         No hay datos de esta pulsera y fuente para este día. No significa 0
@@ -248,6 +239,8 @@ export function DayView({ data }: { data: DayData }) {
           </div>
         </details>
       </section>
+
+      <SleepView nights={nights} timeZone={timeZone} />
     </>
   );
 }
