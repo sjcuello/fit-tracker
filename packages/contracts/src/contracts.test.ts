@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { canonicalJson, syncBatchSchema, type SyncBatch } from './index.ts';
+import {
+  canonicalJson,
+  syncBatchSchema,
+  timeseriesQuerySchema,
+  type SyncBatch,
+} from './index.ts';
 
 // Synthetic values.
 const minute = {
@@ -49,13 +54,23 @@ test('accepts a valid batch and keeps 0 distinct from absent', () => {
 
 test('rejects what must never be stored', () => {
   assert.ok(!valid(batch()));
-  assert.ok(!valid(batch(...Array(501).fill(minute))));
+  const minutes = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...minute,
+      startAt: new Date(i * 60_000).toISOString(),
+    }));
+  assert.ok(valid(batch(...minutes(500))));
+  assert.ok(!valid(batch(...minutes(501))));
+  assert.ok(!valid(batch(minute, { ...minute, revision: 2 }))); // same identity twice
   assert.ok(!valid({ ...batch(minute), userId: 'someone' }));
   assert.ok(!valid({ ...batch(minute), schemaVersion: 2 }));
   assert.ok(!valid(batch({ ...minute, heartRateBpm: 0 })));
   assert.ok(!valid(batch({ ...minute, spo2Percent: null })));
   assert.ok(!valid(batch({ ...minute, startAt: '2026-01-01T10:00:00' })));
   assert.ok(!valid(batch({ ...minute, revision: 0 })));
+  assert.ok(!valid(batch({ ...minute, stepsDelta: 2 ** 31 })));
+  assert.ok(!valid(batch({ ...minute, startAt: '0000-01-01T00:00:00Z' })));
+  assert.ok(!valid(batch({ ...night, timezone: 'UTC\u0000' })));
   assert.ok(!valid(batch({ ...night, endAt: '2026-01-01T01:00:00Z' })));
 });
 
@@ -70,4 +85,21 @@ test('canonicalJson ignores key order and undefined, and rejects NaN', () => {
   );
   assert.throws(() => canonicalJson({ a: NaN }), TypeError);
   assert.throws(() => canonicalJson([undefined]), TypeError);
+});
+
+test('timeseries queries have a bounded range and page', () => {
+  const query = {
+    deviceId: '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a',
+    metric: 'steps',
+    source: 'simulator',
+    from: '2026-01-01T00:00:00Z',
+    to: '2026-02-01T00:00:00Z',
+  };
+  const ok = (extra: object) =>
+    timeseriesQuerySchema.safeParse({ ...query, ...extra }).success;
+  assert.ok(ok({ limit: '10' }));
+  assert.ok(!ok({ to: '2026-02-01T00:00:01Z' }));
+  assert.ok(!ok({ to: query.from }));
+  assert.ok(!ok({ limit: '1441' }));
+  assert.ok(!ok({ metric: 'user_id' }));
 });

@@ -39,6 +39,7 @@ El resumen completo del sueño (`summary_json`, 39 campos) queda solo en el tel�
 | sin respuesta, 429, 5xx, otro código, o un 200 que no es nuestro ACK | `retryable_error` con el mismo lote; espera exponencial con jitter (30 s a 2 h) o `Retry-After`; corta el ciclo |
 | 401 | `blocked` y corta el ciclo; se reanuda con `requeue` después del login |
 | 403, 409 | `blocked` |
+| 404 con código `DEVICE_NOT_FOUND` | `blocked` (`device_not_registered`); se reanuda con `requeue` después de registrar la pulsera. Otro 404 se reintenta |
 | 413 | se reemplaza por dos mitades con ids nuevos (el servidor no guardó nada); con un solo registro, `dead_letter` |
 | 400, 422 | `dead_letter` |
 

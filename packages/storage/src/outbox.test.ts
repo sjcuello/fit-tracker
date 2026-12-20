@@ -238,6 +238,14 @@ test('splits by size too', async () => {
 });
 
 test('classifies the answers of the server', async () => {
+  const notRegistered: SendBatch = async () => ({
+    status: 404,
+    body: {
+      code: 'DEVICE_NOT_FOUND',
+      message: '',
+      requestId: '4b6abf75-84be-46d3-ac33-62be0f44d99a',
+    },
+  });
   const cases = [
     [always(400), 'dead_letter', 'http_400'],
     [always(422), 'dead_letter', 'http_422'],
@@ -245,6 +253,8 @@ test('classifies the answers of the server', async () => {
     [always(401), 'blocked', 'http_401'],
     [always(403), 'blocked', 'http_403'],
     [always(409), 'blocked', 'http_409'],
+    [notRegistered, 'blocked', 'device_not_registered'],
+    [always(404), 'retryable_error', 'http_404'],
     [always(503), 'retryable_error', 'http_503'],
     [always(200), 'retryable_error', 'invalid_ack'],
   ] as const;

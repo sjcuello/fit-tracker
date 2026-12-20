@@ -32,6 +32,7 @@
     "@nestjs/testing": "^12.7.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "@fit-tracker/storage": "workspace:*"
   }
 }

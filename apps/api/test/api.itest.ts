@@ -1,64 +1,20 @@
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { after, test } from 'node:test';
 
 import { apiErrorSchema, deviceSchema, meSchema } from '@fit-tracker/contracts';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SignJWT } from 'jose';
 import { DataSource } from 'typeorm';
 
 import { signDevToken } from '../src/auth/identity.ts';
-import { createApp, openApiDocument } from '../src/bootstrap.ts';
-import { loadConfig } from '../src/config.ts';
-import { migrate, seed, withClient } from '../src/db/migrate.ts';
-import { freshDatabase, MIGRATIONS, SEEDS } from './support.ts';
+import { openApiDocument } from '../src/bootstrap.ts';
+import { withClient } from '../src/db/migrate.ts';
+import { AUTH_DEV_SECRET, startApi } from './support.ts';
 
 const DEVICE = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
-const AUTH_DEV_SECRET = 'integration-tests-only-'.padEnd(32, 'x');
 const band = { id: DEVICE, manufacturer: 'Synthetic', model: 'Band' };
 
-let app: NestExpressApplication;
-let database: string;
-let base: string;
-let alice: string;
-let bob: string;
-
-before(async () => {
-  database = await freshDatabase('api');
-  await migrate(database, MIGRATIONS);
-  await seed(database, SEEDS);
-  app = await createApp(
-    loadConfig({
-      NODE_ENV: 'test',
-      AUTH_MODE: 'dev',
-      AUTH_DEV_SECRET,
-      DATABASE_URL: database,
-    }),
-  );
-  await app.listen(0, '127.0.0.1');
-  base = await app.getUrl();
-  alice = await signDevToken({ AUTH_DEV_SECRET }, 'alice');
-  bob = await signDevToken({ AUTH_DEV_SECRET }, 'bob');
-});
-after(() => app?.close());
-
-async function call(path: string, token?: string, body?: unknown) {
-  const response = await fetch(base + path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      'content-type': 'application/json',
-    },
-    ...(body === undefined
-      ? {}
-      : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
-  });
-  const json: unknown = await response.json();
-  if (!response.ok) {
-    const error = apiErrorSchema.parse(json);
-    assert.equal(error.requestId, response.headers.get('x-request-id'));
-  }
-  return { status: response.status, json };
-}
+const { app, database, call, alice, bob } = await startApi('api');
+after(() => app.close());
 
 test('health needs no token', async () => {
   assert.equal((await call('/health/live')).status, 200);
@@ -175,6 +131,9 @@ test('OpenAPI documents the routes with the shared contract', async () => {
     '/health/ready',
     '/v1/devices',
     '/v1/me',
+    '/v1/metrics/timeseries',
+    '/v1/sync/batches',
+    '/v1/sync/batches/{id}',
   ]);
   const post = JSON.stringify(paths['/v1/devices']!.post);
   assert.ok(

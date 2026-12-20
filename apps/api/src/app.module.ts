@@ -10,6 +10,10 @@ import { DevicesController } from './devices/devices.controller.ts';
 import { DevicesService } from './devices/devices.service.ts';
 import { HealthController } from './health/health.controller.ts';
 import { ApiExceptionFilter } from './libs/exception.filter.ts';
+import { MetricsController } from './metrics/metrics.controller.ts';
+import { MetricsService } from './metrics/metrics.service.ts';
+import { SyncController } from './sync/sync.controller.ts';
+import { SyncService } from './sync/sync.service.ts';
 import { MeController } from './users/me.controller.ts';
 import { User } from './users/user.entity.ts';
 
@@ -32,9 +36,17 @@ export class AppModule {
         }),
         TypeOrmModule.forFeature(entities),
       ],
-      controllers: [HealthController, MeController, DevicesController],
+      controllers: [
+        HealthController,
+        MeController,
+        DevicesController,
+        SyncController,
+        MetricsController,
+      ],
       providers: [
         DevicesService,
+        SyncService,
+        MetricsService,
         {
           provide: IdentityVerifier,
           useValue: new DevIdentityVerifier(config),

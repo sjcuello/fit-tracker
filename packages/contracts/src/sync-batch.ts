@@ -9,10 +9,13 @@ export const MAX_BATCH_RECORDS = 500;
 /** UTF-8 bytes of the uncompressed JSON. */
 export const MAX_BATCH_BYTES = 512 * 1024;
 
-const instant = z.iso.datetime({ offset: true });
-const revision = z.int().positive();
-const source = z.enum(['huawei_history', 'simulator']);
-const count = z.int().nonnegative();
+// Everything valid here fits in the database: a value it rejected would be a 500, retried forever.
+export const instant = z.iso
+  .datetime({ offset: true })
+  .refine(s => Date.parse(s) >= 0, { message: 'must be a date since 1970' });
+const revision = z.int32().positive();
+export const sourceSchema = z.enum(['huawei_history', 'simulator']);
+const count = z.int32().nonnegative();
 const bpm = z.int().min(1).max(254);
 
 /**
@@ -21,7 +24,7 @@ const bpm = z.int().min(1).max(254);
  */
 export const minuteMetricsSchema = z.strictObject({
   type: z.literal('minute_metrics'),
-  source,
+  source: sourceSchema,
   startAt: instant,
   revision,
   /** When the phone received it. */
@@ -40,11 +43,14 @@ const metric = z.number().nonnegative().optional();
 export const sleepSessionSchema = z
   .strictObject({
     type: z.literal('sleep_session'),
-    source,
+    source: sourceSchema,
     startAt: instant,
     endAt: instant,
     /** IANA zone of the phone when the night was read. */
-    timezone: z.string().min(1).max(64),
+    timezone: z
+      .string()
+      .max(64)
+      .regex(/^[A-Za-z0-9_+/-]+$/),
     revision,
     receivedAt: instant,
     sleepScore: metric,
@@ -62,7 +68,7 @@ export const sleepSessionSchema = z
             endAt: instant,
             stage: z.enum(['light', 'rem', 'deep', 'awake', 'nap', 'unknown']),
             /** Original band code. */
-            code: z.int(),
+            code: z.int32(),
           })
           .refine(s => Date.parse(s.endAt) > Date.parse(s.startAt), {
             message: 'endAt must be after startAt',
@@ -85,7 +91,17 @@ export const syncBatchSchema = z.strictObject({
   batchId: z.guid(),
   deviceId: z.guid(),
   generatedAt: instant,
-  records: z.array(syncRecordSchema).min(1).max(MAX_BATCH_RECORDS),
+  records: z
+    .array(syncRecordSchema)
+    .min(1)
+    .max(MAX_BATCH_RECORDS)
+    .refine(
+      records =>
+        new Set(
+          records.map(r => `${r.type} ${r.source} ${Date.parse(r.startAt)}`),
+        ).size === records.length,
+      { message: 'the same record appears twice' },
+    ),
 });
 
 /** Sent only after the server commits the whole batch; a replay returns the original one. */

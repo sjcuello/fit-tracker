@@ -8,7 +8,11 @@ import type { ApiError } from '@fit-tracker/contracts';
 
 import {
   BaseError,
+  BatchConflictError,
+  BatchNotFoundError,
   DeviceConflictError,
+  DeviceNotFoundError,
+  RevisionConflictError,
   UnauthenticatedError,
   ValidationError,
 } from './errors.ts';
@@ -17,7 +21,11 @@ import type { ApiRequest, ApiResponse } from './http.ts';
 const STATUS = new Map<unknown, number>([
   [ValidationError, 400],
   [UnauthenticatedError, 401],
+  [DeviceNotFoundError, 404],
+  [BatchNotFoundError, 404],
   [DeviceConflictError, 409],
+  [BatchConflictError, 409],
+  [RevisionConflictError, 409],
 ]);
 
 /** Status of Nest's HttpException and of the body parser errors. 503 is readiness, not a failure. */

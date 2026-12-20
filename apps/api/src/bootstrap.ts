@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { MAX_BATCH_BYTES } from '@fit-tracker/contracts';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -22,6 +23,8 @@ export async function createApp(
     response.setHeader('x-request-id', request.requestId);
     next();
   });
+  // After the request id, so a body it refuses also gets an answer with one.
+  app.useBodyParser('json', { limit: MAX_BATCH_BYTES });
   if (config.NODE_ENV !== 'production')
     SwaggerModule.setup('docs', app, () => openApiDocument(app));
   app.enableShutdownHooks();

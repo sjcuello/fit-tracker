@@ -2,6 +2,7 @@
 // bytes until the server confirms the whole batch. Nothing is ever dropped silently.
 
 import {
+  apiErrorSchema,
   canonicalJson,
   MAX_BATCH_BYTES,
   MAX_BATCH_RECORDS,
@@ -356,6 +357,13 @@ export async function sendBatches(
     } else if (status === 400 || status === 413 || status === 422) {
       await settle(db, batch, 'dead_letter', `http_${status}`);
       summary.deadLetter++;
+    } else if (
+      status === 404 &&
+      apiErrorSchema.safeParse(result?.body).data?.code === 'DEVICE_NOT_FOUND'
+    ) {
+      // Any other 404 is a wrong address or a half-done deploy: retried below.
+      await settle(db, batch, 'blocked', 'device_not_registered');
+      summary.blocked++;
     } else if (status === 401 || status === 403 || status === 409) {
       await settle(db, batch, 'blocked', `http_${status}`);
       summary.blocked++;

@@ -1,0 +1,329 @@
+// Synthetic data only.
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { after, beforeEach, test } from 'node:test';
+
+import {
+  apiErrorSchema,
+  MAX_BATCH_BYTES,
+  syncBatchAckSchema,
+  timeseriesSchema,
+  type MinuteMetricsRecord,
+  type SleepSessionRecord,
+  type SyncRecord,
+} from '@fit-tracker/contracts';
+import {
+  migrate as migrateLocal,
+  queueBatches,
+  requeue,
+  saveSleepSession,
+  saveStepSamples,
+  sendBatches,
+  upsertDevice,
+  type SendBatch,
+} from '@fit-tracker/storage';
+import { openNodeDatabase } from '@fit-tracker/storage/node';
+
+import { withClient } from '../src/db/migrate.ts';
+import { startApi } from './support.ts';
+
+const { app, database, call, alice, bob } = await startApi('sync');
+after(() => app.close());
+
+const START = Date.parse('2026-01-01T10:00:00Z');
+const at = (minute: number) => new Date(START + minute * 60_000).toISOString();
+const minute = (
+  n: number,
+  fields: Partial<MinuteMetricsRecord> = {},
+): SyncRecord => ({
+  type: 'minute_metrics',
+  source: 'simulator',
+  startAt: at(n),
+  revision: 1,
+  receivedAt: at(60),
+  stepsDelta: n,
+  ...fields,
+});
+const night = (fields: Partial<SleepSessionRecord> = {}): SyncRecord => ({
+  type: 'sleep_session',
+  source: 'simulator',
+  startAt: at(-600),
+  endAt: at(-100),
+  timezone: 'America/Argentina/Cordoba',
+  revision: 1,
+  receivedAt: at(60),
+  avgHrvMs: 48.5,
+  segments: [
+    { startAt: at(-600), endAt: at(-300), stage: 'light', code: 1 },
+    { startAt: at(-300), endAt: at(-100), stage: 'deep', code: 3 },
+  ],
+  ...fields,
+});
+
+let deviceId: string;
+const register = (id: string, token = alice) =>
+  call('/v1/devices', token, { id, manufacturer: 'Synthetic', model: 'Band' });
+beforeEach(async () => {
+  deviceId = randomUUID();
+  await register(deviceId);
+});
+
+const batch = (records: SyncRecord[], batchId: string = randomUUID()) => ({
+  schemaVersion: 1,
+  batchId,
+  deviceId,
+  generatedAt: at(61),
+  records,
+});
+const post = (body: unknown, token = alice) =>
+  call('/v1/sync/batches', token, body);
+const counts = ({ json }: { json: unknown }) => {
+  const ack = syncBatchAckSchema.parse(json);
+  return [ack.inserted, ack.updated, ack.duplicateOrOlder];
+};
+const code = ({ status, json }: { status: number; json: unknown }) => [
+  status,
+  apiErrorSchema.parse(json).code,
+];
+const rows = (sql: string) =>
+  withClient(database, async c => (await c.query(sql, [deviceId])).rows);
+const steps = () =>
+  rows(
+    'SELECT steps_delta s, revision r FROM minute_metrics WHERE device_id = $1 ORDER BY bucket_start',
+  );
+
+test('replays the same ACK for a repeated batch, whatever the key order', async () => {
+  const body = batch([minute(1), minute(2), night()]);
+  const first = await post(body);
+  assert.deepEqual(counts(first), [3, 0, 0]);
+  const again = await post(Object.fromEntries(Object.entries(body).reverse()));
+  assert.deepEqual(again, first);
+  assert.deepEqual(
+    await call(`/v1/sync/batches/${body.batchId}`, alice),
+    first,
+  );
+  assert.equal((await steps()).length, 2);
+});
+
+test('identical and overlapping batches in parallel neither duplicate nor deadlock', async () => {
+  const body = batch([minute(1), minute(2)]);
+  const same = await Promise.all(Array.from({ length: 5 }, () => post(body)));
+  for (const result of same) assert.deepEqual(result, same[0]);
+
+  const many = Array.from({ length: 200 }, (_, i) => minute(i + 10));
+  const overlapping = await Promise.all([
+    post(batch(many)),
+    post(batch([...many].reverse())),
+    post(batch(many)),
+  ]);
+  assert.deepEqual(
+    overlapping.map(r => r.status),
+    [200, 200, 200],
+  );
+  assert.equal(
+    overlapping.reduce((n, r) => n + counts(r)[0]!, 0),
+    200,
+  );
+  assert.equal((await steps()).length, 202);
+});
+
+test('the same batch id with other content is a conflict and changes nothing', async () => {
+  const body = batch([minute(1)]);
+  await post(body);
+  assert.deepEqual(
+    code(await post({ ...body, records: [minute(1, { stepsDelta: 99 })] })),
+    [409, 'BATCH_CONFLICT'],
+  );
+  assert.deepEqual(await steps(), [{ s: 1, r: 1 }]);
+});
+
+test('a newer revision replaces, an older or equal one does not', async () => {
+  await post(batch([minute(1), night()]));
+  const corrected = [
+    minute(1, { revision: 3, heartRateBpm: 70, stepsDelta: undefined }),
+    night({
+      revision: 2,
+      endAt: at(-90),
+      segments: [{ startAt: at(-600), endAt: at(-90), stage: 'rem', code: 2 }],
+    }),
+  ];
+  assert.deepEqual(counts(await post(batch(corrected))), [0, 2, 0]);
+  assert.deepEqual(counts(await post(batch(corrected))), [0, 0, 2]);
+  assert.deepEqual(
+    counts(await post(batch([minute(1, { revision: 2 }), night()]))),
+    [0, 0, 2],
+  );
+  assert.deepEqual(await steps(), [{ s: null, r: 3 }]); // absent, not 0
+  assert.deepEqual(
+    await rows(
+      `SELECT s.revision, s.avg_hrv_ms, s.sleep_score, array_agg(g.stage) stages
+       FROM sleep_sessions s JOIN sleep_segments g ON g.session_id = s.id WHERE s.device_id = $1 GROUP BY s.id`,
+    ),
+    [{ revision: 2, avg_hrv_ms: 48.5, sleep_score: null, stages: ['rem'] }],
+  );
+});
+
+test('a conflicting revision rolls back the whole batch', async () => {
+  await post(batch([minute(1), night()]));
+  const conflicts = [
+    [minute(5), night({ avgHrvMs: 10 })],
+    [minute(5), minute(1, { stepsDelta: 99 })],
+  ];
+  for (const records of conflicts) {
+    const body = batch(records);
+    assert.deepEqual(code(await post(body)), [409, 'REVISION_CONFLICT']);
+    assert.deepEqual(
+      code(await call(`/v1/sync/batches/${body.batchId}`, alice)),
+      [404, 'BATCH_NOT_FOUND'],
+    );
+  }
+  assert.deepEqual(await steps(), [{ s: 1, r: 1 }]);
+});
+
+test('a user cannot write to, or read from, the device and batches of another', async () => {
+  const body = batch([minute(1)]);
+  assert.deepEqual(code(await post(body, bob)), [404, 'DEVICE_NOT_FOUND']);
+  await post(body);
+  assert.equal(
+    (await call(`/v1/sync/batches/${body.batchId}`, bob)).status,
+    404,
+  );
+  const query = `/v1/metrics/timeseries?deviceId=${deviceId}&metric=steps&source=simulator&from=${at(0)}&to=${at(60)}`;
+  assert.deepEqual(code(await call(query, bob)), [404, 'DEVICE_NOT_FOUND']);
+  assert.equal((await post(body, '')).status, 401);
+
+  // The same batch id used by another user is another batch.
+  const other = randomUUID();
+  await register(other, bob);
+  assert.deepEqual(
+    counts(await post({ ...body, deviceId: other }, bob)),
+    [1, 0, 0],
+  );
+});
+
+test('accepts a batch up to the size limit and answers 413 above it', async () => {
+  const pad = (bytes: number) => {
+    const json = JSON.stringify(batch([minute(1)]));
+    return json + ' '.repeat(bytes - json.length);
+  };
+  assert.equal((await post(pad(MAX_BATCH_BYTES))).status, 200);
+  assert.equal((await post(pad(MAX_BATCH_BYTES + 1))).status, 413);
+});
+
+test('timeseries returns only measured minutes of one source, in pages', async () => {
+  await post(
+    batch([
+      minute(1, { stepsDelta: 0 }),
+      minute(2, { stepsDelta: undefined, heartRateBpm: 60 }),
+      minute(3),
+      minute(3, { source: 'huawei_history', stepsDelta: 500 }),
+      minute(4),
+      minute(60),
+    ]),
+  );
+  const get = async (metric: string, from: string, extra = '') =>
+    timeseriesSchema.parse(
+      (
+        await call(
+          `/v1/metrics/timeseries?deviceId=${deviceId}&metric=${metric}&source=simulator&from=${from}&to=${at(60)}${extra}`,
+          alice,
+        )
+      ).json,
+    );
+  const first = await get('steps', at(0), '&limit=2');
+  assert.deepEqual(first.points, [
+    { startAt: at(1), value: 0 },
+    { startAt: at(3), value: 3 },
+  ]);
+  const second = await get('steps', first.nextFrom!);
+  assert.deepEqual(second.points, [{ startAt: at(4), value: 4 }]);
+  assert.equal(second.nextFrom, undefined);
+  const heart = await get('heartRate', at(0));
+  assert.equal(heart.unit, 'bpm');
+  assert.deepEqual(heart.points, [{ startAt: at(2), value: 60 }]);
+  const year0 = `deviceId=${deviceId}&metric=steps&source=simulator&from=0000-01-01T00:00:00Z&to=0000-01-02T00:00:00Z`;
+  for (const query of ['metric=steps', year0])
+    assert.equal(
+      (await call(`/v1/metrics/timeseries?${query}`, alice)).status,
+      400,
+    );
+});
+
+test('the real outbox reaches PostgreSQL once, through a lost response and a correction', async () => {
+  const local = openNodeDatabase();
+  await migrateLocal(local);
+  const id = randomUUID();
+  await upsertDevice(local, { id, address: 'synthetic' });
+  let now = START;
+  const deps = {
+    sha256: async (data: Uint8Array) =>
+      new Uint8Array(createHash('sha256').update(data).digest()),
+    randomBytes: (n: number) => new Uint8Array(randomBytes(n)),
+    now: () => now,
+  };
+  const save = (value: number) =>
+    saveStepSamples(
+      local,
+      id,
+      Array.from({ length: 700 }, (_, i) => ({
+        timestamp: START / 1000 + i * 60,
+        steps: i === 0 ? value : i,
+        unknown: [],
+      })),
+      START / 1000,
+      now,
+    );
+  await save(10);
+  await saveSleepSession(local, id, {
+    recordStart: START / 1000,
+    recordEnd: START / 1000 + 3600,
+    timezone: 'America/Argentina/Cordoba',
+    summary: { avgHrv: 48.5 },
+    segments: [
+      { start: START / 1000, end: START / 1000 + 3600, stage: 'deep', code: 3 },
+    ],
+  });
+
+  const send: SendBatch = async payload => {
+    const { status, json } = await post(payload);
+    return { status, body: json };
+  };
+  await queueBatches(local, id, deps);
+  assert.equal((await sendBatches(local, send, deps)).blocked, 2); // not registered yet
+  await register(id);
+  assert.equal(await requeue(local, 'device_not_registered'), 2);
+
+  let lost = false;
+  const losesFirst: SendBatch = async payload => {
+    const result = await send(payload);
+    if (lost) return result;
+    lost = true;
+    throw new Error('connection reset');
+  };
+  assert.equal((await sendBatches(local, losesFirst, deps)).retryLater, 1);
+  now += 60_000;
+  assert.equal((await sendBatches(local, losesFirst, deps)).acked, 2);
+
+  await save(12);
+  await queueBatches(local, id, deps);
+  assert.equal((await sendBatches(local, send, deps)).acked, 1);
+
+  deviceId = id;
+  const stored = await steps();
+  assert.equal(stored.length, 700);
+  assert.deepEqual(stored[0], { s: 12, r: 2 });
+  assert.deepEqual(
+    await rows(
+      'SELECT count(*)::int batches, sum(inserted)::int inserted, sum(updated)::int updated FROM sync_batches WHERE device_id = $1',
+    ),
+    [{ batches: 3, inserted: 701, updated: 1 }],
+  );
+  assert.deepEqual(
+    await local.all(
+      `SELECT count(*) n FROM minute_metrics WHERE synced_revision IS NOT revision
+       UNION ALL SELECT count(*) FROM sleep_sessions WHERE synced_revision IS NOT revision`,
+    ),
+    [{ n: 0 }, { n: 0 }],
+  );
+  local.close();
+});

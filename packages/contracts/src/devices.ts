@@ -2,7 +2,11 @@
 
 import { z } from 'zod';
 
-const label = z.string().trim().min(1).max(100);
+const label = z
+  .string()
+  .trim()
+  .max(100)
+  .regex(/^[^\p{Cc}]+$/u);
 
 /** `id` is the phone's local device id. The BLE address is not part of the contract on purpose. */
 export const deviceRegistrationSchema = z.strictObject({
