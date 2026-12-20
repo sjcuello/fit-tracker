@@ -76,4 +76,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Cripto nativa (módulo `HuaweiCrypto` en Kotlin sobre JCA, sin dependencias): `AesCipher` (GCM con tag de 128 bits y AAD, CBC con PKCS#7), SHA-256, HMAC-SHA256, HKDF-SHA256 y bytes aleatorios (`SecureRandom`), porque Hermes no tiene WebCrypto. Autoprueba en la pantalla de diagnóstico con vectores RFC 4231/5869 y salidas de WebCrypto: **OK en el moto g84** (también confirma que Hermes tiene `TextDecoder`).
 
-Próximo: decidir cómo autenticar sin repetir el bind que reseteó la pulsera (la Band 10 está vinculada a BHS).
+- Decisión de Santiago (2026-12-19): vincular la Band 10 a nuestra app aceptando el reset. Como `authenticate()` aborta si la pulsera sigue vinculada a otra app, el reset se hace a mano desde el menú de la pulsera. La pantalla de diagnóstico ya tiene LinkParams / Vincular / Reconectar; guarda `deviceUuid` y `authToken` cifrados con una clave del Android Keystore (`HuaweiCrypto.secureSet/Get`) y, tras autenticar, solo lee capacidades y batería. Compilada e instalada en el moto g84; Android no tiene bond de sistema con la pulsera.
+
+Próximo (pendiente al desconectar el teléfono): 1) Santiago resetea la pulsera desde su menú y no abre BHS (sigue con `force-stop`); 2) conectar el teléfono, levantar Metro (`adb reverse tcp:8081 tcp:8081` + `expo start`), escanear, elegir la pulsera y tocar Vincular; 3) Santiago acepta el emparejamiento en la pulsera; 4) probar Reconectar (opCode 2 con el token guardado).

@@ -1,21 +1,38 @@
 import {
   DEVICE_CONFIG_SERVICE_ID,
   HuaweiLink,
+  authenticate,
+  batteryLevelRequest,
+  discoverCapabilities,
+  generateDeviceUuid,
   linkParamsRequest,
+  parseBatteryLevel,
   parseLinkParams,
 } from '@fit-tracker/protocols/huawei';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Button, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Button, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { HuaweiBle, androidBleTransport, nativeCipher, nativeRandomBytes, type ScanResult } from './modules/huawei-ble';
+import {
+  HuaweiBle,
+  androidBleTransport,
+  nativeCipher,
+  nativeHashes,
+  nativeRandomBytes,
+  secureStore,
+  type ScanResult,
+} from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
 const SCAN_MS = 10_000;
+const DEVICE_UUID_KEY = 'huawei.deviceUuid';
+const authTokenKey = (address: string) => `huawei.authToken.${address}`;
+const BATTERY_LEVEL_ID = 0x08;
 
 // Identifiers stay out of screenshots: only the last two address bytes, and no name suffix.
 const maskAddress = (address: string) => `**:**:**:**:${address.slice(-5)}`;
 const maskName = (name: string | null) => name?.replace(/-[^-\s]+$/, '-***') ?? '';
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 async function requestPermissions(): Promise<boolean> {
   const p = PermissionsAndroid.PERMISSIONS;
@@ -25,13 +42,23 @@ async function requestPermissions(): Promise<boolean> {
   return wanted.every((permission) => result[permission] === PermissionsAndroid.RESULTS.GRANTED);
 }
 
+async function deviceUuid(): Promise<string> {
+  const stored = await secureStore.get(DEVICE_UUID_KEY);
+  if (stored) return new TextDecoder().decode(stored);
+  const uuid = generateDeviceUuid(nativeRandomBytes);
+  await secureStore.set(DEVICE_UUID_KEY, new TextEncoder().encode(uuid));
+  return uuid;
+}
+
 /**
- * BLE diagnostics: scan, connect, ask LinkParams (unauthenticated read) and disconnect.
- * Nothing here writes settings or runs the HiChain bind: binding while another app owns the
- * band reset it once (docs/PROGRESS.md, step 6).
+ * BLE diagnostics: LinkParams (unauthenticated read), bind and reconnect. After authenticating it
+ * only reads (capabilities, battery): no settings are written to the band. Binding is only for a
+ * band that was reset by hand: binding one still bound to another app reset it (PROGRESS, step 6),
+ * so authenticate() aborts in that case.
  */
 export default function App() {
   const [devices, setDevices] = useState<ScanResult[]>([]);
+  const [selected, setSelected] = useState<ScanResult>();
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -52,6 +79,7 @@ export default function App() {
   async function scan() {
     if (!(await requestPermissions())) return append('Permisos de Bluetooth denegados');
     setDevices([]);
+    setSelected(undefined);
     setScanning(true);
     HuaweiBle.startScan();
     setTimeout(() => {
@@ -60,40 +88,18 @@ export default function App() {
     }, SCAN_MS);
   }
 
-  async function runCryptoSelfTest() {
-    try {
-      const failures = await cryptoSelfTest();
-      append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`);
-    } catch (error) {
-      append(`Autoprueba cripto: error ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  async function readLinkParams(device: ScanResult) {
+  /** Connects, runs the step and always disconnects. */
+  async function withLink(device: ScanResult, step: (link: HuaweiLink) => Promise<void>) {
     HuaweiBle.stopScan();
     setScanning(false);
     setBusy(true);
-    const label = `${maskName(device.name)} (${maskAddress(device.address)})`;
     const link = new HuaweiLink(androidBleTransport, { cipher: nativeCipher, randomBytes: nativeRandomBytes });
     try {
-      append(`Conectando a ${label}…`);
-      const mtu = await HuaweiBle.connect(device.address);
-      append(`Conectado, MTU ${mtu}`);
-      const tlv = await link.exchange({
-        serviceId: DEVICE_CONFIG_SERVICE_ID,
-        commandId: 0x01,
-        tlv: linkParamsRequest(),
-        sliced: false,
-        timeoutMs: 5000,
-      });
-      const p = parseLinkParams(tlv);
-      // The server nonce is left out on purpose.
-      append(
-        `LinkParams: protocolo ${p.protocolVersion}, slice ${p.sliceSize}, mtu ${p.mtu}, authVersion ${p.authVersion}, ` +
-          `deviceSupportType ${p.deviceSupportType}, bondState ${p.bondState}, encryptMethod ${p.encryptMethod}`,
-      );
+      append(`Conectando a ${maskName(device.name)} (${maskAddress(device.address)})…`);
+      append(`Conectado, MTU ${await HuaweiBle.connect(device.address)}`);
+      await step(link);
     } catch (error) {
-      append(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      append(`Error: ${message(error)}`);
     } finally {
       link.close();
       HuaweiBle.disconnect();
@@ -101,19 +107,84 @@ export default function App() {
     }
   }
 
+  const readLinkParams = (device: ScanResult) =>
+    withLink(device, async (link) => {
+      const p = parseLinkParams(
+        await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x01, tlv: linkParamsRequest(), sliced: false, timeoutMs: 5000 }),
+      );
+      // The server nonce is left out on purpose.
+      append(
+        `LinkParams: protocolo ${p.protocolVersion}, slice ${p.sliceSize}, mtu ${p.mtu}, authVersion ${p.authVersion}, ` +
+          `deviceSupportType ${p.deviceSupportType}, bondState ${p.bondState}, encryptMethod ${p.encryptMethod}`,
+      );
+    });
+
+  const authenticateAndRead = (device: ScanResult, bind: boolean) =>
+    withLink(device, async (link) => {
+      const authToken = bind ? undefined : await secureStore.get(authTokenKey(device.address));
+      if (!bind && !authToken) throw new Error('No hay authToken guardado para esta pulsera: primero vincular');
+      if (bind) append('Vinculando: aceptá el emparejamiento en la pulsera (30 s)…');
+      const phoneModel = Platform.OS === 'android' ? Platform.constants.Model : 'iPhone';
+      const result = await authenticate(
+        link.exchange,
+        { deviceUuid: await deviceUuid(), phoneModel, ...(authToken ? { authToken } : {}) },
+        { hashes: nativeHashes, cipher: nativeCipher, randomBytes: nativeRandomBytes },
+      );
+      if (result.newAuthToken) {
+        await secureStore.set(authTokenKey(device.address), result.newAuthToken);
+        append('Vinculada: authToken guardado en el Keystore');
+      }
+      append(`Autenticada (${bind ? 'bind + reconexión' : 'reconexión'}), sesión ${result.session.secretKey.length * 8} bits`);
+      link.setSession(result.session, result.link.sliceSize);
+
+      const caps = await discoverCapabilities(link.exchange, result.link.sliceSize);
+      const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
+      append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`);
+      const battery = parseBatteryLevel(
+        await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 5000 }),
+      );
+      append(`Batería: ${battery.level ?? battery.multiLevel?.[0] ?? '?'} %`);
+    });
+
+  function confirmBind(device: ScanResult) {
+    Alert.alert(
+      'Vincular la pulsera',
+      'Solo con la pulsera recién reseteada desde su menú. Vas a tener que aceptar el emparejamiento en la pulsera.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Vincular', onPress: () => authenticateAndRead(device, true) },
+      ],
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Diagnóstico BLE</Text>
       <Button title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={scan} disabled={scanning || busy} />
-      <Button title="Autoprueba cripto" onPress={runCryptoSelfTest} disabled={busy} />
-      <Text style={styles.section}>Dispositivos (tocá uno para leer LinkParams)</Text>
+      <Button title="Autoprueba cripto" onPress={() => cryptoSelfTest().then(
+        (failures) => append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`),
+        (error) => append(`Autoprueba cripto: error ${message(error)}`),
+      )} disabled={busy} />
+      <Text style={styles.section}>Dispositivos (tocá uno para elegirlo)</Text>
       {devices.map((d) => (
-        <Pressable key={d.address} style={styles.device} disabled={busy} onPress={() => readLinkParams(d)}>
+        <Pressable
+          key={d.address}
+          style={[styles.device, selected?.address === d.address && styles.selected]}
+          disabled={busy}
+          onPress={() => setSelected(d)}
+        >
           <Text>
             {maskName(d.name)} · {maskAddress(d.address)} · {d.rssi} dBm
           </Text>
         </Pressable>
       ))}
+      {selected && (
+        <View style={styles.actions}>
+          <Button title="LinkParams" onPress={() => readLinkParams(selected)} disabled={busy} />
+          <Button title="Vincular" onPress={() => confirmBind(selected)} disabled={busy} />
+          <Button title="Reconectar" onPress={() => authenticateAndRead(selected, false)} disabled={busy} />
+        </View>
+      )}
       <Text style={styles.section}>Log</Text>
       <ScrollView style={styles.log}>
         {log.map((line, i) => (
@@ -132,6 +203,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '600' },
   section: { marginTop: 12, fontWeight: '600' },
   device: { padding: 12, borderRadius: 8, backgroundColor: '#eef2f7' },
+  selected: { backgroundColor: '#cfe0f5' },
+  actions: { flexDirection: 'row', justifyContent: 'space-between' },
   log: { flex: 1, backgroundColor: '#f6f6f6', padding: 8 },
   logLine: { fontFamily: Platform.OS === 'android' ? 'monospace' : undefined, fontSize: 12 },
 });

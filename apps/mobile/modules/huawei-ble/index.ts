@@ -40,6 +40,9 @@ declare class HuaweiCryptoModule extends NativeModule {
   hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uint8Array>;
   hkdfSha256(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array>;
   randomBytes(length: number): Uint8Array;
+  secureSet(name: string, value: Uint8Array): Promise<void>;
+  secureGet(name: string): Promise<Uint8Array | null>;
+  secureDelete(name: string): Promise<void>;
 }
 
 const HuaweiCrypto = requireNativeModule<HuaweiCryptoModule>('HuaweiCrypto');
@@ -58,3 +61,13 @@ export const nativeHashes: HashFunctions = {
 };
 
 export const nativeRandomBytes: RandomBytes = (length) => new Uint8Array(HuaweiCrypto.randomBytes(length));
+
+/** Secrets (authToken, deviceUuid) encrypted with an Android Keystore key. Never log the values. */
+export const secureStore = {
+  set: (name: string, value: Uint8Array) => HuaweiCrypto.secureSet(name, value),
+  get: async (name: string) => {
+    const value = await HuaweiCrypto.secureGet(name);
+    return value === null ? undefined : new Uint8Array(value);
+  },
+  delete: (name: string) => HuaweiCrypto.secureDelete(name),
+};

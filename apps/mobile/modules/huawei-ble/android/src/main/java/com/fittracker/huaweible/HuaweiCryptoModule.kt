@@ -2,8 +2,15 @@ package com.fittracker.huaweible
 
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -11,6 +18,9 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 private const val HASH_LENGTH = 32
+private const val KEYSTORE = "AndroidKeyStore"
+private const val KEY_ALIAS = "fit-tracker-secrets"
+private const val PREFS = "fit-tracker-secrets"
 
 /**
  * AesCipher, HashFunctions and RandomBytes of packages/protocols (crypto.ts) over the platform's
@@ -56,6 +66,46 @@ class HuaweiCryptoModule : Module() {
     }
 
     Function("randomBytes") { length: Int -> ByteArray(length).also(random::nextBytes) }
+
+    // Secret storage (ADR 0003 port): values encrypted with a non-exportable Android Keystore key,
+    // ciphertext in private SharedPreferences. For the band's authToken and deviceUuid.
+    AsyncFunction("secureSet") { name: String, value: ByteArray ->
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, storageKey()) }
+      val stored = cipher.iv + cipher.doFinal(value)
+      prefs().edit().putString(name, Base64.encodeToString(stored, Base64.NO_WRAP)).commit()
+      Unit
+    }
+
+    AsyncFunction("secureGet") { name: String ->
+      val stored = prefs().getString(name, null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return@AsyncFunction null
+      Cipher.getInstance("AES/GCM/NoPadding").run {
+        init(Cipher.DECRYPT_MODE, storageKey(), GCMParameterSpec(128, stored, 0, 12))
+        doFinal(stored, 12, stored.size - 12)
+      }
+    }
+
+    AsyncFunction("secureDelete") { name: String ->
+      prefs().edit().remove(name).commit()
+      Unit
+    }
+  }
+
+  private fun prefs() =
+    (appContext.reactContext ?: throw BleException("No context")).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  private fun storageKey(): SecretKey {
+    val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    (keyStore.getKey(KEY_ALIAS, null) as SecretKey?)?.let { return it }
+    return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).run {
+      init(
+        KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+          .setKeySize(256)
+          .build(),
+      )
+      generateKey()
+    }
   }
 
   private fun hmac(key: ByteArray, data: ByteArray): ByteArray =

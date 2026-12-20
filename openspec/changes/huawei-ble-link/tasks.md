@@ -10,4 +10,5 @@
 - [x] 2.3 Adaptador nativo Android de `BleTransport` (ADR 0004, `apps/mobile/modules/huawei-ble`) y pantalla de diagnóstico (scan, conexión, LinkParams)
 - [x] 2.4 Conexión y LinkParams contra la Band 10 con nuestro código (2026-12-19, BHS cerrada): MTU 247, LinkParams igual a la captura
 - [x] 2.5 Cripto nativa (`AesCipher`, `HashFunctions`, `RandomBytes`) sobre JCA; autoprueba OK en el moto g84
-- [ ] 2.6 **blocked** — handshake y lecturas autenticadas: requiere resolver el vínculo con BHS sin repetir el bind que reseteó la pulsera
+- [x] 2.6 Vincular / Reconectar en la pantalla de diagnóstico, con `deviceUuid` y `authToken` en almacenamiento cifrado por el Keystore
+- [ ] 2.7 **unverified** — bind y reconexión contra la Band 10: pendiente el reset manual de la pulsera y la aceptación en ella
