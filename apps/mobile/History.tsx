@@ -124,13 +124,16 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
                 <Label size="note" style={styles.value}>
                   {r.steps === undefined ? '—' : r.steps.toLocaleString('es-AR')}
                 </Label>
+                <Label size="note" style={[styles.value, styles.heart]}>
+                  {r.heartMin === undefined ? '—' : `${r.heartMin}–${r.heartMax}`}
+                </Label>
                 <Label size="note" style={styles.value}>
                   {r.sleep ? hm(r.sleep) : '—'}
                 </Label>
               </Pressable>
             ))}
             <Label size="note" muted>
-              Columnas: día, pasos y sueño. Gris: sin datos, no cero. Tocá un día para verlo.
+              Columnas: día, pasos, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. Tocá un día para verlo.
             </Label>
           </Card>
           <Label size="note" muted>
@@ -145,9 +148,11 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
-  day: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30 },
-  date: { width: 64 },
+  // Sized for a ~360dp-wide phone: date, bar, steps, heart rate and sleep in one row.
+  day: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30 },
+  date: { width: 52 },
   track: { flex: 1, height: 14, borderRadius: 4, justifyContent: 'center' },
   bar: { height: 14, borderRadius: 4 },
-  value: { width: 56, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  value: { width: 48, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  heart: { width: 56 },
 });

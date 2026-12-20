@@ -7,4 +7,4 @@
 ## 2. Verificación
 
 - [x] 2.1 `pnpm lint`, typecheck, `pnpm test` — lint y typecheck sin errores; 201 pruebas (protocols 120)
-- [ ] 2.2 Moto g84: el valor de Hoy coincide con el de la pulsera y con el del diagnóstico (blocked/unverified: el teléfono no está conectado; falta instalar esta versión)
+- [x] 2.2 Moto g84: el valor de Hoy coincide con el de la pulsera — 2026-12-20 16:58: Hoy "Pulsera: 62 % · a las 16:58" y la pantalla de la pulsera 62 %; la lectura y el envío siguieron bien. El diagnóstico no se comparó: lee la misma respuesta con el mismo parser

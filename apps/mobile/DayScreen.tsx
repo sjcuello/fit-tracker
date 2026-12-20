@@ -69,7 +69,16 @@ interface Day {
   hours: HourSummary[];
   stored: { minutes: number; first: number | null; last: number | null; interrupted: number };
   pending: PendingSync;
-  night?: { id: string; start_at: number; end_at: number; sleep_score: number | null };
+  night?: {
+    id: string;
+    start_at: number;
+    end_at: number;
+    sleep_score: number | null;
+    avg_heart_rate: number | null;
+    avg_hrv: number | null;
+    avg_spo2: number | null;
+    avg_breath_rate: number | null;
+  };
   /** Undefined when the night has no stages. */
   stages?: StageShare[];
   /** Heart rate per span of `HEART_SPAN`, only the spans with a measurement. */
@@ -93,7 +102,7 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
     [deviceId],
   );
   const [night] = await db.all<NonNullable<Day['night']>>(
-    'SELECT id, start_at, end_at, sleep_score FROM sleep_sessions WHERE device_id = ? AND end_at >= ? AND end_at < ? ORDER BY end_at DESC LIMIT 1',
+    'SELECT id, start_at, end_at, sleep_score, avg_heart_rate, avg_hrv, avg_spo2, avg_breath_rate FROM sleep_sessions WHERE device_id = ? AND end_at >= ? AND end_at < ? ORDER BY end_at DESC LIMIT 1',
     [deviceId, from, until],
   );
   const segments = night
@@ -414,6 +423,33 @@ const STAGES: Record<StageShare['stage'], string> = {
 const describeStages = (stages?: StageShare[]) =>
   stages ? stages.map((s) => `${STAGES[s.stage]} ${duration(s.ms)}`).join(', ') : 'Sin etapas';
 
+/** The night's averages, labelled as the web's sleep view; a value the band did not send stays "—", never 0. */
+const nightVitals = (night: NonNullable<Day['night']>) => {
+  const show = (value: number | null, unit = '') =>
+    value === null ? '—' : `${value.toLocaleString('es-AR', { maximumFractionDigits: 1 })}${unit}`;
+  return [
+    ['FC promedio durmiendo', show(night.avg_heart_rate, ' lpm')],
+    ['HRV promedio', show(night.avg_hrv, ' ms')],
+    ['SpO2 promedio', show(night.avg_spo2, ' %')],
+    ['Respiraciones por minuto', show(night.avg_breath_rate)],
+  ] as const;
+};
+
+function Vitals({ night }: { night: NonNullable<Day['night']> }) {
+  return (
+    <View style={styles.vitals}>
+      {nightVitals(night).map(([label, value]) => (
+        <View key={label} style={styles.vital}>
+          <Label size="note" muted>
+            {label}
+          </Label>
+          <Label size="note">{value}</Label>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** A bar with the share of each stage and the time in each; a night without stages says so, without a bar. */
 function Stages({ stages }: { stages?: StageShare[] }) {
   const { colors } = useTheme();
@@ -443,6 +479,32 @@ function Stages({ stages }: { stages?: StageShare[] }) {
   );
 }
 
+/** A day chart: the scale on the left, the columns, and the hours below. */
+function DayChart({ label, top, bottom, children }: { label: string; top: string; bottom: string; children: ReactNode }) {
+  return (
+    <View accessible accessibilityLabel={label} style={styles.chart}>
+      <View style={styles.chartScale}>
+        <Label size="note" muted>
+          {top}
+        </Label>
+        <Label size="note" muted>
+          {bottom}
+        </Label>
+      </View>
+      <View style={{ flex: 1 }}>
+        <View style={[styles.chartArea, { height: CHART_HEIGHT }]}>{children}</View>
+        <View style={styles.chartHours}>
+          {['00', '06', '12', '18', '24'].map((hour) => (
+            <Label key={hour} size="note" muted>
+              {hour}
+            </Label>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /**
  * One column per span of the day, from its lowest to its highest heart rate. A past span without a measurement is grey
  * (no data, never 0); a span that has not happened yet is empty.
@@ -458,51 +520,68 @@ function HeartChart({ day }: { day: Day }) {
   const y = (value: number) => ((value - bottom) / range) * CHART_HEIGHT;
   const spans = Array.from({ length: Math.ceil((24 * HOUR) / HEART_SPAN) }, (_, i) => from + i * HEART_SPAN);
   return (
-    <View
-      accessible
-      accessibilityLabel={`Gráfico de frecuencia cardíaca cada 15 minutos: de ${low} a ${high} lpm, ${heartRate.length} tramos con datos`}
-      style={styles.chart}
+    <DayChart
+      label={`Gráfico de frecuencia cardíaca cada 15 minutos: de ${low} a ${high} lpm, ${heartRate.length} tramos con datos`}
+      top={String(high)}
+      bottom={String(low)}
     >
-      <View style={styles.chartScale}>
-        <Label size="note" muted>
-          {high}
-        </Label>
-        <Label size="note" muted>
-          {low}
-        </Label>
-      </View>
-      <View style={{ flex: 1 }}>
-        <View style={[styles.chartArea, { height: CHART_HEIGHT }]}>
-          {spans.map((start) => {
-            const span = heartRate.find((s) => s.start === start);
-            return (
-              <View key={start} style={[styles.chartColumn, !span && start < until && { backgroundColor: colors.missing }]}>
-                {span && (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: y(span.min),
-                      height: Math.max(3, y(span.max) - y(span.min)),
-                      borderRadius: 2,
-                      backgroundColor: colors.heart,
-                    }}
-                  />
-                )}
-              </View>
-            );
-          })}
-        </View>
-        <View style={styles.chartHours}>
-          {['00', '06', '12', '18', '24'].map((hour) => (
-            <Label key={hour} size="note" muted>
-              {hour}
-            </Label>
-          ))}
-        </View>
-      </View>
-    </View>
+      {spans.map((start) => {
+        const span = heartRate.find((s) => s.start === start);
+        return (
+          <View key={start} style={[styles.chartColumn, !span && start < until && { backgroundColor: colors.missing }]}>
+            {span && (
+              <View
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: y(span.min),
+                  height: Math.max(3, y(span.max) - y(span.min)),
+                  borderRadius: 2,
+                  backgroundColor: colors.heart,
+                }}
+              />
+            )}
+          </View>
+        );
+      })}
+    </DayChart>
+  );
+}
+
+const describeSteps = (measured: HourSummary[], highest: number) =>
+  `Gráfico de pasos por hora: hasta ${highest.toLocaleString('es-AR')} en una hora, ${plural(measured.length, 'hora con datos', 'horas con datos')}`;
+
+/**
+ * One column per hour of the day with its steps (per-minute deltas summed by `readHours`). A past hour without a
+ * measured minute is grey (no data, never 0); an hour measured at 0 steps is an empty column; a future hour is empty.
+ */
+function StepsChart({ day, measured, highest }: { day: Day; measured: HourSummary[]; highest: number }) {
+  const { colors } = useTheme();
+  return (
+    <DayChart label={describeSteps(measured, highest)} top={highest.toLocaleString('es-AR')} bottom="0">
+      {Array.from({ length: 24 }, (_, i) => {
+        const start = day.from + i * HOUR;
+        const hour = measured.find((h) => h.start === start);
+        return (
+          <View key={start} style={[styles.chartColumn, !hour && start < day.until && { backgroundColor: colors.missing }]}>
+            {hour && (
+              <View
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: ((hour.steps ?? 0) / highest) * CHART_HEIGHT,
+                  borderRadius: 2,
+                  backgroundColor: colors.steps,
+                }}
+              />
+            )}
+          </View>
+        );
+      })}
+    </DayChart>
   );
 }
 
@@ -523,8 +602,10 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
       <Metric
         title="Pasos"
         color={colors.steps}
-        {...(steps.length ? { value: sum(steps.map((h) => h.steps ?? 0)).toLocaleString('es-AR'), detail: `${plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos')}` } : {})}
-      />
+        {...(steps.length ? { value: sum(steps.map((h) => h.steps ?? 0)).toLocaleString('es-AR'), detail: `${plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos')}`, spoken: describeSteps(steps, highest) } : {})}
+      >
+        {steps.length > 0 && <StepsChart day={day} measured={steps} highest={highest} />}
+      </Metric>
       <Metric
         title="Frecuencia cardíaca"
         color={colors.heart}
@@ -544,10 +625,13 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
           ? {
               value: duration(night.end_at - night.start_at),
               detail: `${time(night.start_at)} a ${time(night.end_at)} · puntaje ${night.sleep_score ?? NO_DATA}`,
-              spoken: describeStages(day.stages),
+              spoken: `${nightVitals(night)
+                .map(([label, value]) => `${label}: ${value}`)
+                .join(', ')}. ${describeStages(day.stages)}`,
             }
           : {})}
       >
+        {night && <Vitals night={night} />}
         {night && <Stages stages={day.stages} />}
       </Metric>
       {pending.rejected > 0 && (
@@ -617,6 +701,8 @@ const styles = StyleSheet.create({
   value: { width: 60, textAlign: 'right', fontVariant: ['tabular-nums'] },
   stageBar: { flexDirection: 'row', height: 12, borderRadius: 999, overflow: 'hidden', marginVertical: 6 },
   stageName: { width: 96 },
+  vitals: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, marginTop: 8 },
+  vital: { width: '50%' },
   chart: { flexDirection: 'row', gap: 8, marginTop: 12 },
   chartScale: { height: 120, justifyContent: 'space-between' },
   chartArea: { flexDirection: 'row', alignItems: 'stretch' },
