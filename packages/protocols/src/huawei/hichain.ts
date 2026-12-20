@@ -161,7 +161,8 @@ function parseResponse(tlv: Tlv): HiChainResponse {
   if (type !== 0x00) return { step: 4 };
   let payload: Json;
   try {
-    const value = JSON.parse(getString(tlv, 0x01) ?? '') as Json;
+    // The band NUL-terminates the JSON (observed on Band 10, 5.0.0.167).
+    const value = JSON.parse((getString(tlv, 0x01) ?? '').replace(/\0+$/, '')) as Json;
     payload = value.payload as Json;
     if (typeof payload !== 'object' || payload === null) throw new Error('payload is not an object');
   } catch (cause) {

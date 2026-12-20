@@ -17,5 +17,5 @@
 ## 4. Cierre
 
 - [x] 4.1 `pnpm --filter @fit-tracker/protocols typecheck` y `test` en verde, con la salida real reportada
-- [ ] 4.2 **blocked/unverified** — HiChain contra la Band 10: **requiere hardware** y aprobación explícita para emparejar; queda `blocked/unverified` hasta la captura propia (Fase 0, paso 7)
+- [x] 4.2 HiChain contra la Band 10: replay local de la sesión de BHS del 2026-12-19 (band-s1, 5.0.0.167): las 10 tramas del handshake byte a byte idénticas y la misma clave de sesión final. Transcripción descartada (reconstruye PIN y token); en el repo quedan solo vectores no secretos (`__fixtures__/band10-capture.ts`)
 - [x] 4.3 Actualizar `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md` (fila de auth)

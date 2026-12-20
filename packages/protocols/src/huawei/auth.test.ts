@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { band10BoundToOtherAppReply, band10LinkParamsResponse, band10SecurityNegotiationTags } from './__fixtures__/band10-capture.ts';
 import { hex } from './__fixtures__/gadgetbridge-vectors.ts';
 import { fromHex, toHex } from './hichain.ts';
 import { concatBytes } from './tlv.ts';
@@ -190,7 +191,7 @@ class FakeBand {
     const value = JSON.parse(getString(tlv, 0x01)!) as { message: number; payload: Record<string, string> };
     const p = value.payload;
     const reply = (payload: Record<string, unknown>): Tlv => [
-      { tag: 0x01, value: utf8(JSON.stringify({ payload })) },
+      { tag: 0x01, value: utf8(`${JSON.stringify({ payload })}\0`) }, // NUL-terminated, as the real band
       { tag: 0x04, value: tlvValue.u8(0) },
     ];
     if (this.hichainErrorCode) return reply({ errorCode: this.hichainErrorCode });
@@ -351,5 +352,34 @@ describe('PinCode', () => {
       { tag: 0x02, value: iv },
     ];
     assert.deepEqual(await decryptPinCode(tlv, link, cipher), utf8('PIN'));
+  });
+});
+
+describe('Band 10 capture (band-s1, 5.0.0.167)', () => {
+  const toTlv = (entries: readonly (readonly [number, number | string])[]): Tlv =>
+    entries.map(([tag, v]) => ({ tag, value: typeof v === 'string' ? utf8(v) : tlvValue.u8(v) }));
+
+  it('parses the real LinkParams response', async () => {
+    const link = parseLinkParams(await decodeTlv(band10LinkParamsResponse));
+    assert.deepEqual(
+      [link.protocolVersion, link.sliceSize, link.mtu, link.authVersion, link.deviceSupportType, link.bondState, link.encryptMethod],
+      [2, 0xf4, 0xf4, 1, 4, 2, 0],
+    );
+    assert.equal(hiChainAuthMode(link.deviceSupportType), 4);
+  });
+
+  it('negotiates HiChain3 (authType 5)', () => {
+    const authType = parseAuthType(toTlv(band10SecurityNegotiationTags));
+    assert.equal(authType, 5);
+    assert.ok(isHiChainAuthType(authType));
+  });
+
+  it('aborts when the band is still bound to another app instead of proceeding like Gadgetbridge', async () => {
+    const band = new FakeBand(band10);
+    const exchange = async (r: AuthRequest) => (r.commandId === 0x28 ? toTlv(band10BoundToOtherAppReply) : band.exchange(r));
+    await assert.rejects(authenticate(exchange, { deviceUuid: 'A1B2', phoneModel: 'P' }, deps()), {
+      code: 'AUTH_FAILED',
+      message: /expected step 1, got 4/,
+    });
   });
 });

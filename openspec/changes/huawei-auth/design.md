@@ -20,10 +20,11 @@ Port de la autenticación de Gadgetbridge (`b7bbf2c3b`): `DeviceConfig.LinkParam
   - Aleatoriedad criptográfica para `seed`, `isoSalt`, nonces y desafío (GB usa `java.util.Random`).
   - Comparaciones de token y MAC en tiempo constante (GB usa `Arrays.equals`).
   - Los errores no incluyen el token calculado ni el recibido (GB los vuelca al log en hex).
-  - Respuesta HiChain con un paso distinto del esperado → error (GB adopta el paso que llegue).
+  - Respuesta HiChain con un paso distinto del esperado → error (GB adopta el paso que llegue). Visto en la Band 10 real: ligada todavía a Huawei Health, responde al paso 1 con una trama de paso 4 (`com.huawei.health`); GB sigue con opCode 2 y la banda pide reset.
+- **JSON terminado en NUL**: la Band 10 agrega `0x00` al final del JSON de cada respuesta HiChain; se recorta antes de parsear (GB lo tolera vía `org.json`).
 
 ## Risks / Trade-offs
 
-- [Sin vectores de HiChain ni SecurityNegotiation en GB] → simulador de pulsera en los tests, escrito desde el mismo código fuente; detecta incoherencias internas, no errores compartidos de interpretación. Queda `unverified` hasta una captura propia redacted.
+- [Sin vectores de HiChain ni SecurityNegotiation en GB] → simulador de pulsera en los tests, más un replay local contra la captura propia del 2026-12-19 (handshake byte a byte idéntico, misma clave de sesión). La transcripción no se versiona: con el PIN reconstruye el token de largo plazo.
 - [Emparejar contra la Band 10 real crea un vínculo nuevo y puede desplazar a Huawei Health] → no se corre contra hardware en este change; requiere aprobación explícita y el procedimiento de `docs/PROGRESS.md`.
 - [El token es un secreto de largo plazo] → el paquete solo lo devuelve; custodiarlo (Keystore) es responsabilidad del adaptador de la app.

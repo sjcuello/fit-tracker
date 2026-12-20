@@ -13,7 +13,9 @@ export type HuaweiCodecErrorCode =
   | 'MISSING_KEY'
   | 'CRYPTO'
   | 'AUTH_FAILED'
-  | 'AUTH_UNSUPPORTED';
+  | 'AUTH_UNSUPPORTED'
+  | 'TIMEOUT'
+  | 'LINK_CLOSED';
 
 export class HuaweiCodecError extends Error {
   public readonly code: HuaweiCodecErrorCode;

@@ -16,9 +16,9 @@ Decisiones: **usar** (tal cual) · **adaptar** · **portar** (a TS, `packages/pr
 | Framing + CRC16 | GB `D/HuaweiPacket.java`, `util/CheckSums.java` (CRC-16/XMODEM) | Código + tests | genérico | AGPLv3 | **portado** (`packages/protocols`, change `huawei-codec`) | `T/devices/huawei/TestHuaweiPacket` |
 | TLV + VarInt | GB `D/HuaweiTLV.java` | Código + tests | genérico | AGPLv3 | **portado** (`packages/protocols`, change `huawei-codec`) | `TestHuaweiTLV`, `TestVarInt` |
 | Cifrado AES-GCM / CBC | GB `D/HuaweiCrypto.java`; IV 12 random + contador 4 BE | Código + tests (clave/IV en cero, deterministas) | genérico | AGPLv3 | **portado** sobre WebCrypto inyectable (change `huawei-codec`); CBC verificado con vectores GB, GCM solo ida y vuelta | `TestHuaweiTLV.testEncrypt/testDecrypt`; GCM pendiente de captura propia |
-| Auth HiChain (+ PIN) / HiChainLite / normal | GB `S/HuaweiSupportProvider.java:497-860`, `GetHiChainRequest` (0x01/0x28), PinCode 0x01/0x2C | Código; HW documenta HiChain3 + PIN en Band 10 | Band 10 (HW, firmware `5.0.0.157`) | AGPLv3 | **portado** (HiChain; Lite/normal/PAKE no), `packages/protocols`, change `huawei-auth` | **sin vectores e2e**: simulador propio; requiere captura propia redacted |
+| Auth HiChain (+ PIN) / HiChainLite / normal | GB `S/HuaweiSupportProvider.java:497-860`, `GetHiChainRequest` (0x01/0x28), PinCode 0x01/0x2C | Código; HW documenta HiChain3 + PIN en Band 10 | Band 10 (HW, firmware `5.0.0.157`) | AGPLv3 | **portado** (HiChain; Lite/normal/PAKE no), `packages/protocols`, change `huawei-auth` | verificado contra captura propia (2026-12-19, replay byte a byte); vectores no secretos en `__fixtures__/band10-capture.ts` |
 | Reconexión sin PIN | GB (reusa `authkey` persistido); HW igual | Código | Band 10 (HW) | AGPLv3 | portar; `authkey` en Keychain/Keystore | prueba física |
-| Descubrimiento de capacidades | GB `D/HuaweiState.java` (`supportsCommandForService`, `supportsExpandCapability`); 0x01/0x02, 0x01/0x03, 0x01/0x37 | Código; HW: comando no anunciado rompió la sesión | Band 10 (HW) | AGPLv3 | portar; **gatear todo comando por bitmap** | prueba física |
+| Descubrimiento de capacidades | GB `D/HuaweiState.java` (`supportsCommandForService`, `supportsExpandCapability`); 0x01/0x02, 0x01/0x03, 0x01/0x37 | Código; HW: comando no anunciado rompió la sesión | Band 10 (HW) | AGPLv3 | **portado** (`packages/protocols`, change `huawei-capabilities`, vectores de GB); **gatear todo comando por bitmap** | bitmaps crudos de la Band 10 (próxima captura) |
 | Recuperación de reconexión / watchdog | BHS (`docs/PATCHES.md`: watchdog de sync colgada a 5 min) | Código | Band 10 (BHS) | AGPLv3 | adaptar (idea) | prueba física |
 
 ## Datos
@@ -26,7 +26,7 @@ Decisiones: **usar** (tal cual) · **adaptar** · **portar** (a TS, `packages/pr
 | Feature | Proyecto / archivo | Evidencia | Modelo probado | Licencia | Decisión | Test de equivalencia |
 |---|---|---|---|---|---|---|
 | Firmware / modelo / batería | GB 0x01/0x07, 0x01/0x08; fix Band 10 sin tag de batería (`c3e07cecc`) | Código + test | Band 10 | AGPLv3 | portar | vector del fix |
-| Pasos + FC/SpO2/FC reposo por minuto | GB 0x07/0x0A–0x0B (`FitnessData.StepResponse`); HW: 257 registros reales | Código + test + artefacto HW | Band 10 (HW) | AGPLv3 | portar | `T/.../packets/TestFitnessData` |
+| Pasos + FC/SpO2/FC reposo por minuto | GB 0x07/0x0A–0x0B (`FitnessData.StepResponse`); HW: 257 registros reales | Código + test + artefacto HW | Band 10 (HW) | AGPLv3 | **portado** (`packages/protocols`, change `huawei-steps-heart-rate`; valores sin signo) | `T/.../packets/TestFitnessData` (pasan); valores propios pendientes (paso 8) |
 | FC "casi en vivo" | BHS: re-pedir 0x07/0x0A–0x0B cada 3 min | Código | Band 10 (BHS) | AGPLv3 | adaptar | prueba física |
 | FC en vivo puntual | BHS 0x19/0x01 (abre 1 / cierra 2), muestras en 0x19/0x03, timeout 20 s. **GB no tiene streaming de FC.** | Código | Band 10 (BHS) | AGPLv3 | portar | prueba física |
 | Sueño básico | GB 0x07/0x0C–0x0D; HW: fragmentario | Código | Band 10 (HW: pobre) | AGPLv3 | investigar | — |

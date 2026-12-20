@@ -40,11 +40,44 @@ IDs pseudonimizados. Nunca MAC, número de serie, ID de cuenta Huawei ni claves 
 | ECG | excluido (maestro §2.2) | excluido | — | — |
 | Convivencia con Huawei Health | unknown | unknown | — | — |
 
+## Mapa de comandos de `band-s1`
+
+Observado el 2026-12-19 en el log de BHS v0.92.10 (`HuaweiState`, después de SupportedCommands), firmware `5.0.0.167(C00M07)`. Es el resultado ya decodificado con la tabla de comandos de BHS (que puede diferir de la de GB upstream); los bitmaps crudos no se guardaron. Servicio → comandos, en hex:
+
+| Servicio | Comandos |
+|---|---|
+| 01 | 04 07 08 09 0d 0e 11 13 1d 21 29 2a 2b 31 30 35 37 |
+| 02 | 01 04 05 06 08 |
+| 04 | 01 |
+| 07 | 01 03 07 09 0a 0e 13 16 17 18 1d 1e 21 22 23 24 25 28 29 06 1f |
+| 08 | 01 03 |
+| 09 | 01 0c 0d 0e 0f |
+| 0a | 01 09 0a |
+| 0b | 01 03 |
+| 0c | 01 |
+| 0f | 01 03 05 06 07 08 0a 0b 0c |
+| 14 | (ninguno) |
+| 16 | 01 03 |
+| 17 | 01 04 06 07 0b 0c 12 15 17 |
+| 18 | 01 02 04 05 06 09 |
+| 19 | 01 |
+| 1a | 01 03 05 06 |
+| 1b | 1a |
+| 20 | 09 |
+| 25 | 02 0e |
+| 27 | 01 0e |
+| 2b | 12 |
+| 2e | 01 03 |
+| 30, 32, 34 | 01 |
+| 35 | 03 04 |
+
+Nota: el servicio 0x19 declara `0x01`, el comando de FC puntual que BHS agrega para la Band 10 (sin probar todavía); `0x19/0x04` de la tabla de GB no aparece.
+
 ## Registro de pruebas
 
 Una fila por prueba. Campos obligatorios (maestro §2.4): fecha, unidad, firmware, teléfono/OS, versión de app/herramienta, commit de referencia, estado de pairing, modo (foreground/background), servicio/comando, respuesta, unidad de medida, frecuencia observada, N de muestras, cobertura, timestamps, limitaciones, resultado. Resultados simulados nunca se registran acá.
 
 | Fecha | Unidad | Prueba | Herramienta (versión/commit) | Resultado | Evidencia (redacted) | Limitaciones |
 |---|---|---|---|---|---|---|
-| 2026-12-19 | `band-s1` | Pairing + inicialización | BHS v0.92.10 (sha256 `d35f1717…`) | autenticada: LinkParams `deviceSupportType` 4, `authVersion` 1, slice/MTU `0xF4`; `authType` 5; PIN + HiChain opCode 1 y 2. **Reset de fábrica no buscado** antes del bind | logcat local `.research/captures/2026-12-19-bhs-logcat.txt` (no versionado; contiene claves) | firmware `5.0.0.167(C00M07)`, Android 15; foreground |
-| 2026-12-19 | `band-s1` | Primera sincronización de lectura | BHS v0.92.10 | protocolo OK; pasos totales 0, sueño/estrés vacíos, sin muestras de FC; diccionarios 500002/500031/500044 responden | mismo logcat | banda reseteada 2 min antes: no hay datos para comparar |
+| 2026-12-19 | `band-s1` | Pairing + inicialización | BHS v0.92.10 (sha256 `d35f1717…`) | autenticada: LinkParams `deviceSupportType` 4, `authVersion` 1, slice/MTU `0xF4`; `authType` 5; PIN + HiChain opCode 1 y 2. **Reset de fábrica no buscado** antes del bind | `packages/protocols/src/huawei/__fixtures__/band10-capture.ts` (log crudo borrado: contenía claves); replay del port `huawei-auth` idéntico byte a byte | firmware `5.0.0.167(C00M07)`, Android 15; foreground |
+| 2026-12-19 | `band-s1` | Primera sincronización de lectura | BHS v0.92.10 | protocolo OK; pasos totales 0, sueño/estrés vacíos, sin muestras de FC; diccionarios 500002/500031/500044 responden | log crudo borrado | banda reseteada 2 min antes: no hay datos para comparar |
