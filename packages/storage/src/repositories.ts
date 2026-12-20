@@ -1,0 +1,181 @@
+// Writes from the band into the local database. Protocol times are Unix seconds; the database
+// stores epoch milliseconds UTC. Each batch of data is saved in the same transaction as its cursor,
+// so a crash never leaves the cursor ahead of what was stored.
+
+import type {
+  SleepSegment,
+  SleepSummary,
+  StepSample,
+} from '@fit-tracker/protocols/huawei';
+
+import type { SqlDatabase } from './database.ts';
+
+export const HUAWEI_SOURCE = 'huawei-band';
+export type CursorKind = 'steps' | 'sleep';
+
+const ms = (seconds: number) => seconds * 1000;
+const orNull = (value: number | undefined) => value ?? null;
+
+export interface LocalDevice {
+  id: string;
+  address: string;
+  name?: string;
+  model?: string;
+  firmware?: string;
+  capabilities?: unknown;
+}
+
+export async function upsertDevice(
+  db: SqlDatabase,
+  device: LocalDevice,
+  now = Date.now(),
+): Promise<void> {
+  await db.run(
+    `INSERT INTO local_devices (id, address, name, model, firmware, capabilities_json, created_at, last_seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       address = excluded.address, name = excluded.name, model = excluded.model,
+       firmware = excluded.firmware, capabilities_json = excluded.capabilities_json, last_seen_at = excluded.last_seen_at`,
+    [
+      device.id,
+      device.address,
+      device.name ?? null,
+      device.model ?? null,
+      device.firmware ?? null,
+      device.capabilities === undefined
+        ? null
+        : JSON.stringify(device.capabilities),
+      now,
+      now,
+    ],
+  );
+}
+
+export async function getCursor(
+  db: SqlDatabase,
+  deviceId: string,
+  kind: CursorKind,
+): Promise<number | undefined> {
+  const [row] = await db.all<{ cursor: number }>(
+    'SELECT cursor FROM sync_cursors WHERE device_id = ? AND kind = ?',
+    [deviceId, kind],
+  );
+  return row?.cursor;
+}
+
+async function setCursor(
+  tx: SqlDatabase,
+  deviceId: string,
+  kind: CursorKind,
+  cursor: number,
+  now: number,
+): Promise<void> {
+  // The cursor only moves forward: re-reading an older window must not rewind it.
+  await tx.run(
+    `INSERT INTO sync_cursors (device_id, kind, cursor, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (device_id, kind) DO UPDATE SET cursor = max(cursor, excluded.cursor), updated_at = excluded.updated_at`,
+    [deviceId, kind, cursor, now],
+  );
+}
+
+/**
+ * Stores per-minute samples and moves the `steps` cursor to `readUntil` (Unix seconds), atomically.
+ * A minute already stored gets a new revision only when a value changed. Returns rows written.
+ */
+export async function saveStepSamples(
+  db: SqlDatabase,
+  deviceId: string,
+  samples: readonly StepSample[],
+  readUntil: number,
+  now = Date.now(),
+): Promise<number> {
+  return db.transaction(async tx => {
+    let written = 0;
+    for (const s of samples) {
+      const values = [
+        s.steps,
+        s.calories,
+        s.distance,
+        s.heartRate,
+        s.spo2,
+        s.restingHeartRate,
+      ];
+      if (s.error || values.every(v => v === undefined)) continue;
+      const { changes } = await tx.run(
+        `INSERT INTO minute_metrics (device_id, bucket_start, source, steps, calories_raw, distance_raw, heart_rate, spo2, resting_heart_rate, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (device_id, bucket_start, source) DO UPDATE SET
+           steps = excluded.steps, calories_raw = excluded.calories_raw, distance_raw = excluded.distance_raw,
+           heart_rate = excluded.heart_rate, spo2 = excluded.spo2, resting_heart_rate = excluded.resting_heart_rate,
+           received_at = excluded.received_at, revision = revision + 1
+         WHERE (steps, calories_raw, distance_raw, heart_rate, spo2, resting_heart_rate) IS NOT
+               (excluded.steps, excluded.calories_raw, excluded.distance_raw, excluded.heart_rate, excluded.spo2, excluded.resting_heart_rate)`,
+        [deviceId, ms(s.timestamp), HUAWEI_SOURCE, ...values.map(orNull), now],
+      );
+      written += changes;
+    }
+    await setCursor(tx, deviceId, 'steps', ms(readUntil), now);
+    return written;
+  });
+}
+
+export interface SleepSessionInput {
+  /** Band record start/end, Unix seconds. */
+  recordStart: number;
+  recordEnd: number;
+  /** IANA zone of the phone when the night was read; the band does not report one. */
+  timezone: string;
+  summary: SleepSummary;
+  segments: readonly SleepSegment[];
+}
+
+/** Stores a night (replacing its segments if it was stored before) and moves the `sleep` cursor. Returns the session id. */
+export async function saveSleepSession(
+  db: SqlDatabase,
+  deviceId: string,
+  night: SleepSessionInput,
+  now = Date.now(),
+): Promise<string> {
+  const id = `${deviceId}:${HUAWEI_SOURCE}:${night.recordStart}`;
+  const s = night.summary;
+  return db.transaction(async tx => {
+    await tx.run(
+      `INSERT INTO sleep_sessions (id, device_id, source, source_record_start, start_at, end_at, timezone,
+         sleep_score, avg_hrv, min_hrv_baseline, max_hrv_baseline, avg_heart_rate, avg_spo2, avg_breath_rate, summary_json, received_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
+         end_at = excluded.end_at, timezone = excluded.timezone, sleep_score = excluded.sleep_score, avg_hrv = excluded.avg_hrv,
+         min_hrv_baseline = excluded.min_hrv_baseline, max_hrv_baseline = excluded.max_hrv_baseline,
+         avg_heart_rate = excluded.avg_heart_rate, avg_spo2 = excluded.avg_spo2, avg_breath_rate = excluded.avg_breath_rate,
+         summary_json = excluded.summary_json, received_at = excluded.received_at, revision = revision + 1
+       WHERE summary_json IS NOT excluded.summary_json OR end_at IS NOT excluded.end_at`,
+      [
+        id,
+        deviceId,
+        HUAWEI_SOURCE,
+        ms(night.recordStart),
+        ms(night.recordStart),
+        ms(night.recordEnd),
+        night.timezone,
+        orNull(s.sleepScore),
+        orNull(s.avgHrv),
+        orNull(s.minHrvBaseline),
+        orNull(s.maxHrvBaseline),
+        orNull(s.avgHeartRate),
+        orNull(s.avgOxygenSaturation),
+        orNull(s.avgBreathRate),
+        JSON.stringify(s),
+        now,
+      ],
+    );
+    await tx.run('DELETE FROM sleep_segments WHERE session_id = ?', [id]);
+    for (const [seq, seg] of night.segments.entries()) {
+      await tx.run(
+        'INSERT INTO sleep_segments (session_id, seq, start_at, end_at, stage, code) VALUES (?, ?, ?, ?, ?, ?)',
+        [id, seq, ms(seg.start), ms(seg.end), seg.stage, seg.code],
+      );
+    }
+    await setCursor(tx, deviceId, 'sleep', ms(night.recordEnd), now);
+    return id;
+  });
+}

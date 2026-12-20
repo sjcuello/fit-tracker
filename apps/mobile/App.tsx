@@ -21,6 +21,7 @@ import {
   parseBatteryLevel,
   parseLinkParams,
 } from '@fit-tracker/protocols/huawei';
+import { saveSleepSession, saveStepSamples, upsertDevice } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Alert, Button, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -34,6 +35,7 @@ import {
   secureStore,
   type ScanResult,
 } from './modules/huawei-ble';
+import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
 const SCAN_MS = 10_000;
@@ -156,12 +158,15 @@ export default function App() {
         await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 5000 }),
       );
       append(`Batería: ${battery.level ?? battery.multiLevel?.[0] ?? '?'} %`);
-      await readHealthData(link, caps.expandCapabilities);
+      await readHealthData(link, caps.expandCapabilities, device.address);
     });
 
-  /** Read-only: today's totals, the last 24 h of per-minute records and, if supported, the sleep summary file. */
-  async function readHealthData(link: HuaweiLink, expandCapabilities: Uint8Array | undefined) {
+  /** Read-only on the band: today's totals, the last 24 h of per-minute records and, if supported, the sleep file. Saved locally. */
+  async function readHealthData(link: HuaweiLink, expandCapabilities: Uint8Array | undefined, address: string) {
     const now = Math.floor(Date.now() / 1000);
+    const db = await openLocalDatabase();
+    const deviceId = await localDeviceId(db, address);
+    await upsertDevice(db, { id: deviceId, address, model: 'Huawei Band 10' });
     const totals = parseFitnessTotals(
       await link.exchange({ serviceId: FITNESS_SERVICE_ID, commandId: FITNESS_TOTALS_ID, tlv: fitnessTotalsRequest(), sliced: true, timeoutMs: 5000 }),
     );
@@ -173,6 +178,7 @@ export default function App() {
       `24 h: ${samples.length} minutos, ${samples.reduce((n, s) => n + (s.steps ?? 0), 0)} pasos, ` +
         (heartRates.length ? `FC ${Math.min(...heartRates)}–${Math.max(...heartRates)} (${heartRates.length} muestras)` : 'sin FC'),
     );
+    append(`Guardado local: ${await saveStepSamples(db, deviceId, samples, now)} minutos nuevos o cambiados`);
 
     if (!hasExpandCapability(expandCapabilities, 143)) return append('Sueño por diccionario: la pulsera no declara la capacidad 143');
     const file = parseSequenceFile(await downloadFile(link, sleepDetailsFileRequest(now - 2 * 86_400, now)));
@@ -186,6 +192,11 @@ export default function App() {
         `  ${new Date(record.startTime * 1000).toLocaleString()}: score ${summary?.sleepScore ?? '?'}, HRV ${summary?.avgHrv ?? '?'} ms, ` +
           `profundo ${minutes('deep')} / ligero ${minutes('light')} / REM ${minutes('rem')} / despierto ${minutes('awake')} min`,
       );
+      if (summary) {
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        await saveSleepSession(db, deviceId, { recordStart: record.startTime, recordEnd: record.endTime, timezone, summary, segments: stages });
+        append('  guardada en la base local');
+      }
     }
   }
 
