@@ -3,7 +3,7 @@
 
 export function readableError(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  if (/TimeoutCancellationException|Timed out waiting/.test(text)) return 'La pulsera no respondió a tiempo. ¿Está cerca y con batería?';
+  if (/TimeoutCancellationException|Timed out waiting|No reply to 0x/.test(text)) return 'La pulsera no respondió a tiempo. ¿Está cerca y con batería?';
   if (/GATT status 133|Caused by: Disconnected/.test(text)) {
     return 'No se pudo conectar con la pulsera. Acercala al teléfono y probá de nuevo.';
   }

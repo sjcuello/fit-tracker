@@ -19,6 +19,13 @@ test('a connect timeout says the band did not answer', () => {
   );
 });
 
+test('a request the band never answered says the same', () => {
+  assert.equal(
+    readableError(new Error('No reply to 0x07/0x0b in 5000 ms')),
+    'La pulsera no respondió a tiempo. ¿Está cerca y con batería?',
+  );
+});
+
 test('messages already meant for the person are kept', () => {
   for (const text of ['La pulsera ya se está usando', 'Sin conexión con la API', 'La API respondió 500: la sesión sigue abierta']) {
     assert.equal(readableError(new Error(text)), text);

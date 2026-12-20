@@ -12,6 +12,10 @@ Donde un error de leer o enviar llega a la persona ("Mis datos" y la última cor
 - **WHEN** conectar falla con `TimeoutCancellationException: Timed out waiting for 10000 ms`
 - **THEN** se muestra "La pulsera no respondió a tiempo. ¿Está cerca y con batería?"
 
+#### Scenario: La pulsera no contesta un pedido ya conectada
+- **WHEN** un pedido a la pulsera falla con `No reply to 0x07/0x0b in 5000 ms`
+- **THEN** se muestra "La pulsera no respondió a tiempo. ¿Está cerca y con batería?"
+
 #### Scenario: Corrida en segundo plano que no conecta
 - **WHEN** una corrida en segundo plano falla al conectar
 - **THEN** su detalle guarda la frase legible, no el error nativo
