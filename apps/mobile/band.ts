@@ -5,12 +5,14 @@ import {
   authenticate,
   discoverCapabilities,
   generateDeviceUuid,
+  readBatteryPercent,
   type Capabilities,
 } from '@fit-tracker/protocols/huawei';
 import { readBand, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
+import { log } from './log';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeHashes, nativeRandomBytes, secureStore } from './modules/huawei-ble';
 import { DAY_KINDS, storedDevice } from './syncDay';
 
@@ -86,5 +88,38 @@ export async function readPairedBand(ask = true): Promise<BandReading> {
   const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
   if (!device) throw new Error('Todavía no hay una pulsera vinculada. Vinculala desde el diagnóstico.');
   if (!(await (ask ? requestPermissions() : hasPermissions()))) throw new Error('Falta el permiso de Bluetooth');
-  return withBand(device.address, async (link) => readAndStore(link, device.address, await openSession(link, device.address)));
+  return withBand(device.address, async (link) => {
+    const reading = await readAndStore(link, device.address, await openSession(link, device.address));
+    // The data is already stored: a battery that does not answer keeps its last known value.
+    await readBatteryPercent(link.exchange).then(saveBattery, (failure: unknown) =>
+      log(`Batería: no se pudo leer (${failure instanceof Error ? failure.message : String(failure)})`),
+    );
+    return reading;
+  });
+}
+
+const BATTERY_KEY = 'band.battery';
+
+export interface BatteryReading {
+  percent: number;
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+async function saveBattery(percent: number | undefined): Promise<void> {
+  if (percent === undefined) return;
+  const value: BatteryReading = { percent, at: Date.now() };
+  await (await openLocalDatabase(DAY_KINDS.band.database)).run(
+    'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+    [BATTERY_KEY, JSON.stringify(value)],
+  );
+}
+
+/** The last battery level read from the band, if any. */
+export async function storedBattery(): Promise<BatteryReading | undefined> {
+  const [row] = await (await openLocalDatabase(DAY_KINDS.band.database)).all<{ value: string }>(
+    'SELECT value FROM local_settings WHERE key = ?',
+    [BATTERY_KEY],
+  );
+  return row && (JSON.parse(row.value) as BatteryReading);
 }

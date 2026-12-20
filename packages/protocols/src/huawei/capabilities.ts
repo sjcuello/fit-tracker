@@ -190,6 +190,18 @@ export function parseBatteryLevel(tlv: Tlv): { level?: number; multiLevel?: Uint
   return { level: getBytes(tlv, 0x01)?.[0], multiLevel: getBytes(tlv, 0x02), status: getBytes(tlv, 0x03) };
 }
 
+/** The battery percentage: the single level, or the first of the multi-level form the Band 10 sends. Anything outside 0–100 is not a percentage. */
+export function batteryPercent(battery: ReturnType<typeof parseBatteryLevel>): number | undefined {
+  const level = battery.level ?? battery.multiLevel?.[0];
+  return level !== undefined && level <= 100 ? level : undefined;
+}
+
+/** Read-only: asks the band for its battery level. */
+export async function readBatteryPercent(exchange: AuthExchange): Promise<number | undefined> {
+  const answer = await exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_COMMAND_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: TIMEOUT_MS });
+  return batteryPercent(parseBatteryLevel(answer));
+}
+
 /** Read-only chain: services → commands (batched) → expand capabilities when 0x01/0x37 is supported. */
 export async function discoverCapabilities(exchange: AuthExchange, sliceSize: number): Promise<Capabilities> {
   const request = (commandId: number, tlv: Tlv) =>

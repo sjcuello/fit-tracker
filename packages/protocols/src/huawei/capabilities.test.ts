@@ -20,6 +20,7 @@ import {
 import { decodeZeroIv, encodeZeroIv as encode } from './__fixtures__/zero-iv.ts';
 import {
   discoverCapabilities,
+  batteryPercent,
   getBytes,
   hasExpandCapability,
   parseBatteryLevel,
@@ -118,6 +119,13 @@ describe('ProductInfo, battery and expand capabilities', () => {
     const multi = parseBatteryLevel(await decode(batteryMultiOnly));
     assert.equal(multi.level, undefined);
     assert.deepEqual(multi.multiLevel, hex('64 63'));
+  });
+
+  it('gives the battery percentage from either form and refuses what is not one', async () => {
+    assert.equal(batteryPercent(parseBatteryLevel(await decode(batterySingle))), 80);
+    assert.equal(batteryPercent(parseBatteryLevel(await decode(batteryMultiOnly))), 100);
+    assert.equal(batteryPercent({}), undefined);
+    assert.equal(batteryPercent({ level: 0xff }), undefined);
   });
 
   it('reads expand capability bits like HuaweiState', () => {

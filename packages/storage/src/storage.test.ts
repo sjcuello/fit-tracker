@@ -6,6 +6,7 @@ import { openNodeDatabase } from './node-sqlite.ts';
 import {
   claimSyncOwner,
   getCursor,
+  readHeartRate,
   saveSleepSession,
   saveStepSamples,
   syncOwner,
@@ -191,4 +192,15 @@ test('migration 2 keeps v1 data under UUID device ids', async () => {
     { session_id },
   ]);
   assert.deepEqual(await db.all('PRAGMA foreign_key_check'), []);
+});
+
+test('readHeartRate gives min and max per span and leaves out spans without heart rate', async () => {
+  const db = await freshDb();
+  const minute = (m: number, heartRate?: number) => ({ timestamp: m * 60, steps: 1, heartRate, unknown: [] });
+  // Span 0: 70 and 90; span 1: steps only; span 2: 60.
+  await saveStepSamples(db, 'dev-1', [minute(0, 70), minute(5, 90), minute(16), minute(31, 60)], 3600, 1);
+  assert.deepEqual(await readHeartRate(db, 'dev-1', 'huawei_history', 0, 3_600_000, 15 * 60_000), [
+    { start: 0, min: 70, max: 90 },
+    { start: 30 * 60_000, min: 60, max: 60 },
+  ]);
 });

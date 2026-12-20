@@ -7,11 +7,13 @@ import {
   pendingSync,
   readableError,
   readHours,
+  readHeartRate,
   readingDue,
   sleepStages,
   syncOwner,
   upsertDevice,
   type HourSummary,
+  type HeartRateSpan,
   type PendingSync,
   type StageShare,
   type StoredSegment,
@@ -22,7 +24,7 @@ import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleShe
 import { storedSession, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
 import type { BackgroundRun } from '@fit-tracker/storage';
-import { readPairedBand } from './band';
+import { readPairedBand, storedBattery, type BatteryReading } from './band';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { DAY_KINDS, describeSync, plural, storedDevice, syncDay, type DayKind } from './syncDay';
@@ -33,6 +35,18 @@ const SEED = 1;
 /** Simulated days. Yesterday too: the night that ends today starts there. */
 const DAYS = 2;
 const HOUR = 3_600_000;
+/** One column of the heart rate chart. */
+const HEART_SPAN = 15 * 60_000;
+const CHART_HEIGHT = 120;
+/** Below this, the band should be charged soon. */
+const LOW_BATTERY = 20;
+
+/** "Pulsera: 68 % · a las 15:09", with the date when it was read another day. */
+function describeBattery({ percent, at }: BatteryReading): string {
+  const read = new Date(at);
+  const when = read.toDateString() === new Date().toDateString() ? `a las ${time(at)}` : `el ${read.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })} a las ${time(at)}`;
+  return percent < LOW_BATTERY ? `Pulsera: ${percent} %, cargala pronto · ${when}` : `Pulsera: ${percent} % · ${when}`;
+}
 const ADDRESS = 'simulator';
 const NO_DATA = 'Sin datos';
 const TEXTS = {
@@ -58,6 +72,10 @@ interface Day {
   night?: { id: string; start_at: number; end_at: number; sleep_score: number | null };
   /** Undefined when the night has no stages. */
   stages?: StageShare[];
+  /** Heart rate per span of `HEART_SPAN`, only the spans with a measurement. */
+  heartRate: HeartRateSpan[];
+  /** Last battery level read from the band; only for the band. */
+  battery?: BatteryReading;
 }
 
 async function load(kind: DayKind, daysAgo: number): Promise<Day> {
@@ -82,7 +100,7 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
     ? await db.all<StoredSegment>('SELECT start_at, end_at, stage FROM sleep_segments WHERE session_id = ? ORDER BY seq', [night.id])
     : [];
   const hours = await readHours(db, deviceId, source, from, until);
-  return { from, until, hours, stored, night, stages: sleepStages(segments), pending: await pendingSync(db, deviceId) };
+  return { from, until, hours, stored, night, stages: sleepStages(segments), heartRate: await readHeartRate(db, deviceId, source, from, until, HEART_SPAN), battery: kind === 'band' ? await storedBattery() : undefined, pending: await pendingSync(db, deviceId) };
 }
 
 async function generate(): Promise<void> {
@@ -276,6 +294,11 @@ export function DayScreen({
         )}
         {busy && <ActivityIndicator accessibilityLabel="Trabajando" color={colors.action} />}
       </View>
+      {day?.battery && (
+        <View style={styles.pills}>
+          <Pill tone={day.battery.percent < LOW_BATTERY ? 'error' : undefined}>{describeBattery(day.battery)}</Pill>
+        </View>
+      )}
       {kind === 'band' && <Action title="Actualizar" onPress={() => void show(daysAgo, update)} disabled={busy} />}
       {kind === 'simulated' && <Action title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />}
       {session && unsent > 0 && (
@@ -420,6 +443,69 @@ function Stages({ stages }: { stages?: StageShare[] }) {
   );
 }
 
+/**
+ * One column per span of the day, from its lowest to its highest heart rate. A past span without a measurement is grey
+ * (no data, never 0); a span that has not happened yet is empty.
+ */
+function HeartChart({ day }: { day: Day }) {
+  const { colors } = useTheme();
+  const { heartRate, from, until } = day;
+  const low = Math.min(...heartRate.map((s) => s.min));
+  const high = Math.max(...heartRate.map((s) => s.max));
+  // A little room above and below, so the extremes do not touch the edges.
+  const bottom = low - 5;
+  const range = high + 5 - bottom;
+  const y = (value: number) => ((value - bottom) / range) * CHART_HEIGHT;
+  const spans = Array.from({ length: Math.ceil((24 * HOUR) / HEART_SPAN) }, (_, i) => from + i * HEART_SPAN);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Gráfico de frecuencia cardíaca cada 15 minutos: de ${low} a ${high} lpm, ${heartRate.length} tramos con datos`}
+      style={styles.chart}
+    >
+      <View style={styles.chartScale}>
+        <Label size="note" muted>
+          {high}
+        </Label>
+        <Label size="note" muted>
+          {low}
+        </Label>
+      </View>
+      <View style={{ flex: 1 }}>
+        <View style={[styles.chartArea, { height: CHART_HEIGHT }]}>
+          {spans.map((start) => {
+            const span = heartRate.find((s) => s.start === start);
+            return (
+              <View key={start} style={[styles.chartColumn, !span && start < until && { backgroundColor: colors.missing }]}>
+                {span && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: y(span.min),
+                      height: Math.max(3, y(span.max) - y(span.min)),
+                      borderRadius: 2,
+                      backgroundColor: colors.heart,
+                    }}
+                  />
+                )}
+              </View>
+            );
+          })}
+        </View>
+        <View style={styles.chartHours}>
+          {['00', '06', '12', '18', '24'].map((hour) => (
+            <Label key={hour} size="note" muted>
+              {hour}
+            </Label>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function DayDetail({ day, empty }: { day: Day; empty: string }) {
   const { colors } = useTheme();
   const { hours, stored, night, pending } = day;
@@ -448,7 +534,9 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
               detail: `lpm, mínima y máxima · ${plural(sum(heart.map((h) => h.heartRateMinutes)), 'minuto medido', 'minutos medidos')}`,
             }
           : {})}
-      />
+      >
+        {day.heartRate.length > 0 && <HeartChart day={day} />}
+      </Metric>
       <Metric
         title="Sueño"
         color={colors.sleep}
@@ -515,6 +603,7 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  pills: { flexDirection: 'row' },
   date: { flex: 1, textAlign: 'center', fontWeight: '600' },
   arrow: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   alert: { fontWeight: '600' },
@@ -528,4 +617,9 @@ const styles = StyleSheet.create({
   value: { width: 60, textAlign: 'right', fontVariant: ['tabular-nums'] },
   stageBar: { flexDirection: 'row', height: 12, borderRadius: 999, overflow: 'hidden', marginVertical: 6 },
   stageName: { width: 96 },
+  chart: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  chartScale: { height: 120, justifyContent: 'space-between' },
+  chartArea: { flexDirection: 'row', alignItems: 'stretch' },
+  chartColumn: { flex: 1, marginHorizontal: 0.5, borderRadius: 2 },
+  chartHours: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
 });

@@ -281,3 +281,28 @@ export async function readHours(
     heartRateMax: r.hr_max ?? undefined,
   }));
 }
+
+export interface HeartRateSpan {
+  /** Epoch milliseconds UTC. */
+  start: number;
+  min: number;
+  max: number;
+}
+
+/** Lowest and highest heart rate of each span of `spanMs` from `from`; spans without a measurement are left out, never 0. */
+export async function readHeartRate(
+  db: SqlDatabase,
+  deviceId: string,
+  source: Source,
+  from: number,
+  to: number,
+  spanMs: number,
+): Promise<HeartRateSpan[]> {
+  const rows = await db.all<{ span: number; min: number; max: number }>(
+    `SELECT CAST((bucket_start - ?) / ? AS INTEGER) AS span, min(heart_rate) AS min, max(heart_rate) AS max
+     FROM minute_metrics WHERE device_id = ? AND source = ? AND bucket_start >= ? AND bucket_start < ? AND heart_rate IS NOT NULL
+     GROUP BY span ORDER BY span`,
+    [from, spanMs, deviceId, source, from, to],
+  );
+  return rows.map(r => ({ start: from + r.span * spanMs, min: r.min, max: r.max }));
+}
