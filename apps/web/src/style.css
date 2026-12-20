@@ -185,6 +185,17 @@ button:disabled {
   gap: 12px;
   margin: 0 0 12px;
 }
+/* A tile label that links somewhere still reads as a label. */
+.tile dt a {
+  color: inherit;
+  text-decoration-color: var(--text-2);
+  text-underline-offset: 3px;
+}
+/* Long device names (with the date they were added) are cut, not widening the row. */
+.filters select {
+  max-width: 16rem;
+  text-overflow: ellipsis;
+}
 .tile,
 .card,
 .empty {

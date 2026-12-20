@@ -14,6 +14,7 @@ import {
 } from './day.ts';
 import { MISSING, MissingKey, Tile } from './parts.tsx';
 import { SleepView } from './SleepView.tsx';
+import { duration, mainNight } from './sleep.ts';
 
 const number = (value: number) => Math.round(value).toLocaleString('es-AR');
 
@@ -37,6 +38,7 @@ export function DayView({ data }: { data: DayData }) {
 
   const totalSteps = summarize(steps);
   const heart = summarize(heartRate);
+  const night = mainNight(nights);
   const stepHours = hourly(steps, from, to).filter(h => h.start < until);
   const heartHours = hourly(heartRate, from, to).filter(h => h.start < until);
   const last = Math.max(
@@ -81,10 +83,25 @@ export function DayView({ data }: { data: DayData }) {
         />
         <Tile
           label="FC mínima y máxima"
-          value={heart && `${heart.min} – ${heart.max} lpm`}
+          // No-break spaces: the line may only break after the dash, never before "lpm".
+          value={heart && `${heart.min}\u00a0– ${heart.max}\u00a0lpm`}
         />
-        <Tile label="Último dato del día" value={time(last)} />
+        <Tile
+          label={<a href="#sueno">Sueño</a>}
+          value={
+            night &&
+            duration(Date.parse(night.endAt) - Date.parse(night.startAt))
+          }
+          detail={
+            night?.sleepScore === undefined
+              ? undefined
+              : `Puntaje ${night.sleepScore}`
+          }
+        />
       </dl>
+      {time(last) && (
+        <p className="caption">Último dato del día: {time(last)}</p>
+      )}
 
       <section className="card">
         <h2>Frecuencia cardíaca</h2>

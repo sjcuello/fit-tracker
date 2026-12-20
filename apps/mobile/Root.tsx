@@ -32,6 +32,8 @@ export default function Root() {
   const [theme, setThemeState] = useState<Theme>('system');
   const [session, setSession] = useState<Session>();
   const [screen, setScreen] = useState<Screen>();
+  /** A day opened from Historial, counted back from today: Hoy shows it and back returns to Historial. */
+  const [opened, setOpened] = useState<number>();
 
   const pullTheme = (current?: Session) => {
     if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${describe(failure)}`));
@@ -54,12 +56,13 @@ export default function Root() {
   }, [session]);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      const to = screen && BACK[screen];
+      const to = screen === 'today' && opened !== undefined ? 'history' : screen && BACK[screen];
       if (to) setScreen(to);
+      setOpened(undefined);
       return !!to;
     });
     return () => back.remove();
-  }, [screen]);
+  }, [screen, opened]);
 
   const setTheme = (chosen: Theme) => {
     setThemeState(chosen);
@@ -89,15 +92,23 @@ export default function Root() {
       case 'simulated':
         return (
           <DayScreen
-            key={screen}
+            key={`${screen}-${opened ?? 0}`}
             kind={screen === 'today' ? 'band' : 'simulated'}
+            daysAgo={screen === 'today' ? opened : undefined}
             session={session}
             onSession={setSession}
             onLogin={() => setScreen('login')}
           />
         );
       case 'history':
-        return <History />;
+        return (
+          <History
+            onOpen={(daysAgo) => {
+              setOpened(daysAgo);
+              setScreen('today');
+            }}
+          />
+        );
       case 'settings':
         return <Settings session={session} onSession={setSession} onLogin={() => setScreen('login')} onOpen={setScreen} />;
     }
@@ -117,7 +128,10 @@ export default function Root() {
                   key={t.value}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
-                  onPress={() => setScreen(t.value)}
+                  onPress={() => {
+                    setOpened(undefined);
+                    setScreen(t.value);
+                  }}
                   style={styles.tab}
                 >
                   <View style={[styles.indicator, on && { backgroundColor: colors.action }]} />

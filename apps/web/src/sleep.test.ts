@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { SleepNight } from '@fit-tracker/contracts';
 
 import { HOUR, MINUTE } from './day.ts';
-import { duration, pieces, total, type Stage } from './sleep.ts';
+import { duration, mainNight, pieces, total, type Stage } from './sleep.ts';
 
 const iso = (minute: number) => new Date(minute * MINUTE).toISOString();
 const night = (...segments: [number, number, Stage][]): SleepNight => ({
@@ -49,4 +49,11 @@ test('durations in hours and minutes', () => {
   assert.equal(duration(7 * HOUR + 5 * MINUTE), '7 h 5 min');
   assert.equal(duration(59.6 * MINUTE), '1 h 0 min');
   assert.equal(duration(25 * MINUTE), '25 min');
+});
+
+test('the night of the summary is the longest one, and there is none without nights', () => {
+  const nap = { ...night(), id: 'nap', startAt: iso(0), endAt: iso(30) };
+  const long = { ...night(), id: 'long', startAt: iso(-400), endAt: iso(60) };
+  assert.equal(mainNight([nap, long])?.id, 'long');
+  assert.equal(mainNight([]), undefined);
 });

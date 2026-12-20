@@ -44,3 +44,10 @@ export async function backgroundRun(steps: BackgroundSteps, at = Date.now()): Pr
     return { at, ok: false, detail: readableError(error) };
   }
 }
+
+/** How old the last finished reading must be before opening the app reads the band again. */
+export const AUTO_READ_AFTER_MS = 15 * 60_000;
+
+/** Whether opening the app should read the band: never read yet, or the last reading ended long enough ago. */
+export const readingDue = (lastReadAt: number | undefined, now = Date.now()): boolean =>
+  lastReadAt === undefined || now - lastReadAt >= AUTO_READ_AFTER_MS;

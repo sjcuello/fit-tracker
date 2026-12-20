@@ -57,3 +57,12 @@ export function duration(ms: number): string {
   const hours = Math.floor(minutes / 60);
   return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
+
+/** The night of the day summary: the longest session that ended that day, so a nap does not hide it. */
+export function mainNight(
+  nights: readonly SleepNight[],
+): SleepNight | undefined {
+  const length = (n: SleepNight) =>
+    Date.parse(n.endAt) - Date.parse(n.startAt);
+  return nights.toSorted((a, b) => length(b) - length(a))[0];
+}

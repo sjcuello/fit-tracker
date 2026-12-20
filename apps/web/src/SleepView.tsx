@@ -11,7 +11,7 @@ const BAR = 20;
 export function SleepView(props: { nights: SleepNight[]; timeZone: string }) {
   const { nights, timeZone } = props;
   return (
-    <section className="card">
+    <section className="card" id="sueno">
       <h2>Sueño</h2>
       <p className="caption">
         Lo que terminó este día. Los valores son los que informa la fuente, sin

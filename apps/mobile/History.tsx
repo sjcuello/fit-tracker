@@ -3,7 +3,7 @@
 
 import { readHours } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { time } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
@@ -19,6 +19,8 @@ type Period = (typeof PERIODS)[number]['value'];
 
 interface DayRow {
   from: number;
+  /** Counted back from today, as Hoy takes it. */
+  daysAgo: number;
   steps?: number;
   heartMin?: number;
   heartMax?: number;
@@ -47,6 +49,7 @@ async function loadDays(days: number): Promise<DayRow[]> {
     const sleep = Math.max(0, ...nights.filter((n) => n.end_at >= start && n.end_at < end).map((n) => n.end_at - n.start_at));
     return {
       from: start,
+      daysAgo: days - 1 - i,
       ...(steps.length ? { steps: steps.reduce((n, h) => n + (h.steps ?? 0), 0) } : {}),
       ...(heart.length
         ? { heartMin: Math.min(...heart.map((h) => h.heartRateMin!)), heartMax: Math.max(...heart.map((h) => h.heartRateMax!)) }
@@ -58,7 +61,8 @@ async function loadDays(days: number): Promise<DayRow[]> {
 
 const hm = (ms: number) => `${Math.floor(ms / 3_600_000)} h ${String(Math.round((ms % 3_600_000) / 60_000)).padStart(2, '0')}`;
 
-export function History() {
+/** `onOpen` shows a day in Hoy, counted back from today. */
+export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
   const { colors } = useTheme();
   const [period, setPeriod] = useState<Period>('week');
   const [rows, setRows] = useState<DayRow[]>();
@@ -101,10 +105,12 @@ export function History() {
           </View>
           <Card>
             {rows.map((r) => (
-              <View
+              <Pressable
                 key={r.from}
                 style={styles.day}
-                accessible
+                accessibilityRole="button"
+                accessibilityHint="Abre el día en Hoy"
+                onPress={() => onOpen(r.daysAgo)}
                 accessibilityLabel={`${new Date(r.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })}: ${
                   r.steps === undefined ? 'pasos sin datos' : `${r.steps} pasos`
                 }${r.heartMin ? `, FC ${r.heartMin} a ${r.heartMax}` : ''}${r.sleep ? `, sueño ${hm(r.sleep)}` : ''}`}
@@ -121,10 +127,10 @@ export function History() {
                 <Label size="note" style={styles.value}>
                   {r.sleep ? hm(r.sleep) : '—'}
                 </Label>
-              </View>
+              </Pressable>
             ))}
             <Label size="note" muted>
-              Columnas: día, pasos y sueño. Gris: sin datos, no cero.
+              Columnas: día, pasos y sueño. Gris: sin datos, no cero. Tocá un día para verlo.
             </Label>
           </Card>
           <Label size="note" muted>

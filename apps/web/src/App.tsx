@@ -20,6 +20,7 @@ import {
 } from './api.ts';
 import { addDays, dayRange, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
+import { deviceLabel } from './devices.ts';
 import { ExportButton } from './ExportButton.tsx';
 import {
   periodRange,
@@ -381,31 +382,38 @@ function Dashboard(props: {
                 ›
               </button>
             </div>
-            <label>
-              Pulsera
-              <select
-                value={deviceId}
-                onChange={e => {
-                  const { value } = e.target;
-                  setDeviceId(value);
-                  setSource(sourceOf(devices.find(d => d.id === value)));
-                }}>
-                {devices.map(d => (
-                  <option key={d.id} value={d.id}>
-                    {d.manufacturer} {d.model}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Fuente
-              <select
-                value={source}
-                onChange={e => setSource(e.target.value as Source)}>
-                <option value="huawei_history">Medido por la pulsera</option>
-                <option value="simulator">Simulado</option>
-              </select>
-            </label>
+            {/* With one device there is nothing to choose: its source follows from it. */}
+            {devices.length > 1 && (
+              <>
+                <label>
+                  Pulsera
+                  <select
+                    value={deviceId}
+                    onChange={e => {
+                      const { value } = e.target;
+                      setDeviceId(value);
+                      setSource(sourceOf(devices.find(d => d.id === value)));
+                    }}>
+                    {devices.map(d => (
+                      <option key={d.id} value={d.id}>
+                        {deviceLabel(d, devices, me.timezone)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Fuente
+                  <select
+                    value={source}
+                    onChange={e => setSource(e.target.value as Source)}>
+                    <option value="huawei_history">
+                      Medido por la pulsera
+                    </option>
+                    <option value="simulator">Simulado</option>
+                  </select>
+                </label>
+              </>
+            )}
             <button onClick={() => setReload(n => n + 1)}>Actualizar</button>
           </div>
 

@@ -1,12 +1,32 @@
 // The few pieces every screen is built from (openspec/changes/app-design/design.md): calm surfaces, one action color,
 // touch targets of 48 dp or more.
 
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewProps } from 'react-native';
+import type { ReactElement, ReactNode } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type RefreshControlProps,
+  type StyleProp,
+  type TextStyle,
+  type ViewProps,
+} from 'react-native';
 
 import { useTheme } from './theme';
 
-export function Screen({ title, children, scroll = true }: { title?: string; children: ReactNode; scroll?: boolean }) {
+export function Screen({
+  title,
+  children,
+  scroll = true,
+  refreshControl,
+}: {
+  title?: string;
+  children: ReactNode;
+  scroll?: boolean;
+  refreshControl?: ReactElement<RefreshControlProps>;
+}) {
   const { colors } = useTheme();
   const body = (
     <>
@@ -15,7 +35,7 @@ export function Screen({ title, children, scroll = true }: { title?: string; chi
     </>
   );
   return scroll ? (
-    <ScrollView style={{ backgroundColor: colors.page }} contentContainerStyle={styles.screen}>
+    <ScrollView style={{ backgroundColor: colors.page }} contentContainerStyle={styles.screen} refreshControl={refreshControl}>
       {body}
     </ScrollView>
   ) : (

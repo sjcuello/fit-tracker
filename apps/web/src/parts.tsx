@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
+
 export const MISSING = 'Sin datos';
 
 export function Tile(props: {
-  label: string;
+  label: ReactNode;
   value?: string;
   detail?: string;
 }) {

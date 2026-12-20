@@ -2,9 +2,22 @@
 // Each kind has its own database.
 
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
-import { pendingSync, readableError, readHours, syncOwner, upsertDevice, type HourSummary, type PendingSync } from '@fit-tracker/storage';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  getCursor,
+  pendingSync,
+  readableError,
+  readHours,
+  readingDue,
+  sleepStages,
+  syncOwner,
+  upsertDevice,
+  type HourSummary,
+  type PendingSync,
+  type StageShare,
+  type StoredSegment,
+} from '@fit-tracker/storage';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { storedSession, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
@@ -42,7 +55,9 @@ interface Day {
   hours: HourSummary[];
   stored: { minutes: number; first: number | null; last: number | null; interrupted: number };
   pending: PendingSync;
-  night?: { start_at: number; end_at: number; sleep_score: number | null };
+  night?: { id: string; start_at: number; end_at: number; sleep_score: number | null };
+  /** Undefined when the night has no stages. */
+  stages?: StageShare[];
 }
 
 async function load(kind: DayKind, daysAgo: number): Promise<Day> {
@@ -60,11 +75,14 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
     [deviceId],
   );
   const [night] = await db.all<NonNullable<Day['night']>>(
-    'SELECT start_at, end_at, sleep_score FROM sleep_sessions WHERE device_id = ? AND end_at >= ? AND end_at < ? ORDER BY end_at DESC LIMIT 1',
+    'SELECT id, start_at, end_at, sleep_score FROM sleep_sessions WHERE device_id = ? AND end_at >= ? AND end_at < ? ORDER BY end_at DESC LIMIT 1',
     [deviceId, from, until],
   );
+  const segments = night
+    ? await db.all<StoredSegment>('SELECT start_at, end_at, stage FROM sleep_segments WHERE session_id = ? ORDER BY seq', [night.id])
+    : [];
   const hours = await readHours(db, deviceId, source, from, until);
-  return { from, until, hours, stored, night, pending: await pendingSync(db, deviceId) };
+  return { from, until, hours, stored, night, stages: sleepStages(segments), pending: await pendingSync(db, deviceId) };
 }
 
 async function generate(): Promise<void> {
@@ -97,7 +115,7 @@ const confirmOwner = (name: string) =>
 
 const duration = (ms: number) => {
   const minutes = Math.round(ms / 60_000);
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 };
 
 /**
@@ -109,19 +127,24 @@ export function DayScreen({
   session,
   onSession,
   onLogin,
+  daysAgo: shownFirst = 0,
 }: {
   kind: DayKind;
+  /** The day shown first, counted back from today. */
+  daysAgo?: number;
   session?: Session;
   onSession: (session?: Session) => void;
   onLogin: () => void;
 }) {
   const { colors } = useTheme();
   const texts = TEXTS[kind];
-  const [daysAgo, setDaysAgo] = useState(0);
+  const [daysAgo, setDaysAgo] = useState(shownFirst);
   const [day, setDay] = useState<Day>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<string>();
+  const [autoError, setAutoError] = useState<string>();
+  const [pulled, setPulled] = useState(false);
 
   const show = async (shown: number, before?: () => Promise<void>) => {
     setBusy(true);
@@ -148,19 +171,25 @@ export function DayScreen({
     }
   };
 
-  const send = async (session: Session): Promise<string> => {
+  /** `ask` false never shows a dialog: the first send waits for «Actualizar». */
+  const send = async (session: Session, ask = true): Promise<string> => {
     if (kind === 'band' && !session.synthetic) {
       const db = await openLocalDatabase(DAY_KINDS.band.database);
-      if (!(await syncOwner(db)) && !(await confirmOwner(session.name))) return 'Envío: cancelado, no se envió nada';
+      if (!(await syncOwner(db))) {
+        if (!ask) return 'Envío: el primer envío se confirma tocando «Actualizar»';
+        if (!(await confirmOwner(session.name))) return 'Envío: cancelado, no se envió nada';
+      }
     }
     const sent = describeSync(await syncDay(kind, session));
     log(sent);
     return sent;
   };
 
-  const update = async () => {
-    log('Actualizar: leyendo la pulsera…');
-    const reading = await readPairedBand();
+  /** `ask` false is the automatic reading: no permission dialog, no confirmation. */
+  const update = async (ask = true) => {
+    setAutoError(undefined);
+    log(ask ? 'Actualizar: leyendo la pulsera…' : 'Lectura automática: leyendo la pulsera…');
+    const reading = await readPairedBand(ask);
     const read =
       `Lectura: ${plural(reading.saved, 'minuto nuevo o corregido', 'minutos nuevos o corregidos')} desde el ` +
       `${new Date(reading.from * 1000).toLocaleDateString('es-AR')} ${time(reading.from * 1000)}` +
@@ -169,13 +198,45 @@ export function DayScreen({
     log(reading.sleepError ? `${read} [${reading.sleepError}]` : read);
     // Shown before sending: without a connection the reading is safe in the phone anyway.
     setResult(read);
-    if (session) setResult(`${read}\n${await send(session)}`);
+    if (session) setResult(`${read}\n${await send(session, ask)}`);
   };
 
+  /**
+   * On open and on return: reads like «Actualizar» when the last finished reading (the steps cursor) is old, only with
+   * a real account and a paired band. Never alerts: a failure goes to the pill and the live log.
+   */
+  const autoUpdate = async () => {
+    try {
+      const current = await storedSession();
+      if (kind !== 'band' || !current || current.synthetic) return;
+      const db = await openLocalDatabase(DAY_KINDS.band.database);
+      const device = await storedDevice(db);
+      if (!device) return;
+      const last = await getCursor(db, device.id, 'steps');
+      if (!readingDue(last)) {
+        log(`Lectura automática: no hace falta, la última terminó a las ${time(last!)}`);
+        return;
+      }
+      await update(false);
+    } catch (failure) {
+      log(`Lectura automática: ${failure instanceof Error ? failure.message : String(failure)}`);
+      setAutoError(readableError(failure));
+    }
+  };
+
+  const pull = () => {
+    if (busy) return;
+    setPulled(true);
+    void show(daysAgo, update).finally(() => setPulled(false));
+  };
+
+  // The listener lives as long as the screen: it must see the day shown and the session of now, not of the mount.
+  const onReturn = useRef(() => undefined as unknown);
+  onReturn.current = () => show(daysAgo, autoUpdate);
   useEffect(() => {
-    void show(0);
+    void show(shownFirst, autoUpdate);
     // A background run may have read and sent while the app was away.
-    const sub = AppState.addEventListener('change', (state) => state === 'active' && void show(daysAgo));
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && void onReturn.current());
     return () => sub.remove();
   }, []);
 
@@ -183,7 +244,14 @@ export function DayScreen({
   const unsent = day ? day.pending.minutes + day.pending.nights - day.pending.rejected : 0;
   const date = day ? new Date(day.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
   return (
-    <Screen title={texts.title}>
+    <Screen
+      title={texts.title}
+      refreshControl={
+        kind === 'band' ? (
+          <RefreshControl refreshing={pulled} onRefresh={pull} colors={[colors.action]} progressBackgroundColor={colors.surface} />
+        ) : undefined
+      }
+    >
       {kind === 'simulated' && (
         <Card style={{ borderLeftWidth: 4, borderLeftColor: '#fbb315' }}>
           <Label size="note">{texts.notice}</Label>
@@ -199,6 +267,8 @@ export function DayScreen({
           <Pressable onPress={onLogin} accessibilityRole="button">
             <Pill>Sin cuenta: tocá para entrar y enviar</Pill>
           </Pressable>
+        ) : autoError ? (
+          <Pill tone="error">Lectura automática: {autoError}</Pill>
         ) : unsent ? (
           <Pill>{plural(unsent, 'dato sin enviar', 'datos sin enviar')}</Pill>
         ) : (
@@ -275,10 +345,25 @@ export function BackgroundControl() {
   );
 }
 
-function Metric({ title, color, value, detail }: { title: string; color: string; value?: string; detail?: string }) {
+function Metric({
+  title,
+  color,
+  value,
+  detail,
+  children,
+  spoken,
+}: {
+  title: string;
+  color: string;
+  value?: string;
+  detail?: string;
+  children?: ReactNode;
+  /** What `children` say to a screen reader. */
+  spoken?: string;
+}) {
   const { colors } = useTheme();
   return (
-    <Card accessible accessibilityLabel={`${title}: ${value ?? NO_DATA}${detail ? `, ${detail}` : ''}`}>
+    <Card accessible accessibilityLabel={`${title}: ${value ?? NO_DATA}${detail ? `, ${detail}` : ''}${spoken ? `. ${spoken}` : ''}`}>
       <View style={styles.metricTitle}>
         <View style={[styles.dot, { backgroundColor: color }]} />
         <Label size="note" muted>
@@ -291,7 +376,47 @@ function Metric({ title, color, value, detail }: { title: string; color: string;
           {detail}
         </Label>
       )}
+      {children}
     </Card>
+  );
+}
+
+const STAGES: Record<StageShare['stage'], string> = {
+  deep: 'Profundo',
+  light: 'Liviano',
+  rem: 'REM',
+  awake: 'Despierto',
+  other: 'Sin clasificar',
+};
+const describeStages = (stages?: StageShare[]) =>
+  stages ? stages.map((s) => `${STAGES[s.stage]} ${duration(s.ms)}`).join(', ') : 'Sin etapas';
+
+/** A bar with the share of each stage and the time in each; a night without stages says so, without a bar. */
+function Stages({ stages }: { stages?: StageShare[] }) {
+  const { colors } = useTheme();
+  if (!stages) return <Label size="note" muted>Sin etapas</Label>;
+  const color = (stage: StageShare['stage']) =>
+    ({ deep: colors.sleep, light: colors.sleep, rem: colors.sleep, awake: colors.text2, other: colors.missing })[stage];
+  const opacity = (stage: StageShare['stage']) => ({ deep: 1, light: 0.55, rem: 0.3, awake: 1, other: 1 })[stage];
+  return (
+    <>
+      <View style={[styles.stageBar, { backgroundColor: colors.missing }]}>
+        {stages.map((s) => (
+          <View key={s.stage} style={{ flex: s.share, backgroundColor: color(s.stage), opacity: opacity(s.stage) }} />
+        ))}
+      </View>
+      {stages.map((s) => (
+        <View key={s.stage} style={styles.metricTitle}>
+          <View style={[styles.dot, { backgroundColor: color(s.stage), opacity: opacity(s.stage) }]} />
+          <Label size="note" style={styles.stageName}>
+            {STAGES[s.stage]}
+          </Label>
+          <Label size="note" muted>
+            {duration(s.ms)}
+          </Label>
+        </View>
+      ))}
+    </>
   );
 }
 
@@ -331,9 +456,12 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
           ? {
               value: duration(night.end_at - night.start_at),
               detail: `${time(night.start_at)} a ${time(night.end_at)} · puntaje ${night.sleep_score ?? NO_DATA}`,
+              spoken: describeStages(day.stages),
             }
           : {})}
-      />
+      >
+        {night && <Stages stages={day.stages} />}
+      </Metric>
       {pending.rejected > 0 && (
         <Label size="note" color={colors.error}>
           {plural(pending.rejected, 'dato no se pudo enviar', 'datos no se pudieron enviar')}: tienen un valor que la API no acepta. Siguen guardados en el teléfono.
@@ -398,4 +526,6 @@ const styles = StyleSheet.create({
   track: { flex: 1, height: 18, justifyContent: 'center', borderRadius: 4 },
   bar: { height: 14, borderRadius: 4 },
   value: { width: 60, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  stageBar: { flexDirection: 'row', height: 12, borderRadius: 999, overflow: 'hidden', marginVertical: 6 },
+  stageName: { width: 96 },
 });
