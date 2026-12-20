@@ -12,6 +12,7 @@ import { migrate } from './database.ts';
 import { syncDevice } from './device-sync.ts';
 import { openNodeDatabase } from './node-sqlite.ts';
 import {
+  pendingSync,
   queueBatches,
   requeue,
   retryNow,
@@ -462,4 +463,49 @@ test('real readings never go to a synthetic account nor mixed with simulated one
     reason: 'mixed_sources',
   });
   assert.deepEqual(await batches(), []);
+});
+
+test('what could not be sent is counted, nights included, until it is corrected', async () => {
+  const { db, deps } = await setup();
+  const server = fakeServer();
+  const night = (avgHeartRate: number) =>
+    saveSleepSession(db, DEVICE, {
+      recordStart: 600,
+      recordEnd: 1200,
+      timezone: 'UTC',
+      summary: { avgHeartRate },
+      segments: [],
+    });
+  const minute = (heartRate: number) =>
+    saveStepSamples(
+      db,
+      DEVICE,
+      [
+        { timestamp: 60, heartRate, unknown: [] },
+        { timestamp: 120, steps: 1, unknown: [] },
+      ],
+      120,
+    );
+  const sync = async () => {
+    await queueBatches(db, DEVICE, deps);
+    return sendBatches(db, server.post, deps);
+  };
+  await minute(255);
+  await night(-1);
+  const all = { minutes: 2, nights: 1, rejected: 0 };
+  assert.deepEqual(await pendingSync(db, DEVICE), all);
+
+  assert.equal((await sync()).acked, 1);
+  const refused = { minutes: 1, nights: 1, rejected: 2 };
+  assert.deepEqual(await pendingSync(db, DEVICE), refused);
+  assert.equal((await sync()).acked, 0);
+  assert.deepEqual(await pendingSync(db, DEVICE), refused);
+
+  // A later reading brings valid values: they are a new revision.
+  await minute(70);
+  await night(55);
+  assert.deepEqual(await pendingSync(db, DEVICE), { ...refused, rejected: 0 });
+  assert.equal((await sync()).acked, 1);
+  const none = { minutes: 0, nights: 0, rejected: 0 };
+  assert.deepEqual(await pendingSync(db, DEVICE), none);
 });

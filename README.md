@@ -42,10 +42,12 @@ docker compose down            # detener, conserva los datos
 
 Los cambios en `apps/api/src`, `apps/web/src` y `packages/contracts/src` se aplican al guardar.
 
-`docker compose down -v` **borra la base**: hacer antes un respaldo.
+`docker compose down -v` **borra la base**: hacer antes un respaldo. Si se pierde, el teléfono **no vuelve a enviar** lo que ya había confirmado, y crear la cuenta de nuevo no alcanza: hay que restaurar el respaldo.
 
 ```bash
 docker compose exec -T postgres pg_dump -U fit_tracker -Fc fit_tracker > respaldo.dump
+# restaurar en una base vacía, antes de migrar:
+docker compose exec -T postgres pg_restore -U fit_tracker -d fit_tracker < respaldo.dump
 ```
 
 Si ya enviaste datos de la pulsera, el respaldo contiene datos de salud: guardarlo cifrado y fuera del repositorio.

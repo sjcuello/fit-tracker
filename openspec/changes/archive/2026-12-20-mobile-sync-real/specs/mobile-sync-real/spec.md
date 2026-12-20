@@ -12,6 +12,14 @@ La app MUST enviar solo cuando la persona toca Enviar, y MUST confirmar la cuent
 - **WHEN** la persona cancela la confirmación
 - **THEN** no se envía nada y los datos siguen sin dueño
 
+### Requirement: Lo que falta enviar se ve
+
+La pantalla MUST mostrar cuántos minutos y noches faltan enviar, y cuántos datos fueron rechazados.
+
+#### Scenario: Noche con un valor inválido
+- **WHEN** una noche no cumple el contrato
+- **THEN** el resto se envía y la pantalla informa que un dato no se pudo enviar
+
 ### Requirement: Solo cuentas con contraseña
 
 Los datos de la pulsera MUST NOT guardarse en una cuenta sin contraseña.

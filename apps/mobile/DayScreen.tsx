@@ -2,7 +2,7 @@
 // Each kind has its own database.
 
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
-import { readHours, syncOwner, upsertDevice, type HourSummary } from '@fit-tracker/storage';
+import { pendingSync, readHours, syncOwner, upsertDevice, type HourSummary, type PendingSync } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -36,7 +36,8 @@ interface Day {
   /** End of the day, or now: later hours have not happened, they are not missing. */
   until: number;
   hours: HourSummary[];
-  stored: { minutes: number; pending: number; first: number | null; last: number | null; interrupted: number };
+  stored: { minutes: number; first: number | null; last: number | null; interrupted: number };
+  pending: PendingSync;
   night?: { start_at: number; end_at: number; sleep_score: number | null };
 }
 
@@ -49,8 +50,7 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
   const from = midnight(0);
   const until = Math.min(midnight(1), now.getTime());
   const [stored] = await db.all<Day['stored']>(
-    `SELECT count(*) AS minutes, count(*) FILTER (WHERE synced_revision IS NOT revision) AS pending,
-       min(bucket_start) AS first, max(bucket_start) AS last,
+    `SELECT count(*) AS minutes, min(bucket_start) AS first, max(bucket_start) AS last,
        (SELECT count(*) FROM outbox_batches WHERE status = 'in_flight') AS interrupted
      FROM minute_metrics WHERE device_id = ?`,
     [deviceId],
@@ -59,7 +59,8 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
     'SELECT start_at, end_at, sleep_score FROM sleep_sessions WHERE device_id = ? AND end_at >= ? AND end_at < ? ORDER BY end_at DESC LIMIT 1',
     [deviceId, from, until],
   );
-  return { from, until, hours: await readHours(db, deviceId, source, from, until), stored, night };
+  const hours = await readHours(db, deviceId, source, from, until);
+  return { from, until, hours, stored, night, pending: await pendingSync(db, deviceId) };
 }
 
 async function generate(): Promise<void> {
@@ -74,6 +75,7 @@ const time = (at: number) => {
   const date = new Date(at);
   return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
 };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /** Only before the first time: from then on this phone sends them to that account alone. */
@@ -132,12 +134,13 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
     }
     const r = await syncDay(kind, session);
     const parts = [
-      [r.acked, 'lotes confirmados'],
-      [r.retryLater, 'para reintentar'],
-      [r.blocked, 'bloqueados'],
-      [r.deadLetter, 'rechazados'],
-    ].filter(([count]) => count);
-    setResult(parts.length ? parts.map((p) => p.join(' ')).join(', ') : 'No había nada para enviar');
+      [r.acked, 'lote confirmado', 'lotes confirmados'],
+      [r.retryLater, 'lote para reintentar', 'lotes para reintentar'],
+      [r.blocked, 'lote bloqueado', 'lotes bloqueados'],
+      [r.deadLetter, 'lote rechazado', 'lotes rechazados'],
+    ] as const;
+    const sent = parts.filter(([count]) => count).map(([count, one, many]) => plural(count, one, many));
+    setResult(sent.join(', ') || 'No había nada para enviar');
   };
 
   useEffect(() => {
@@ -163,13 +166,15 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
       />
     );
 
+  // Logging in does not send anything: the button says there is something left to send.
+  const unsent = day ? day.pending.minutes + day.pending.nights - day.pending.rejected : 0;
   return (
     <View style={styles.container}>
       <Text style={styles.title}>{texts.title}</Text>
       <Text style={kind === 'simulated' ? styles.warning : styles.note}>{texts.notice}</Text>
       <View style={styles.row}>
         <Button title="Volver" onPress={onClose} />
-        <Button title="Enviar" onPress={() => void show(daysAgo, send)} disabled={busy || !session} />
+        <Button title={unsent ? `Enviar (${unsent})` : 'Enviar'} onPress={() => void show(daysAgo, send)} disabled={busy || !session} />
         {kind === 'simulated' && <Button title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />}
       </View>
       <View style={styles.row}>
@@ -195,7 +200,7 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
 }
 
 function DayDetail({ day, empty }: { day: Day; empty: string }) {
-  const { hours, stored, night } = day;
+  const { hours, stored, night, pending } = day;
   if (stored.minutes === 0) return <Text>{empty}</Text>;
 
   const steps = hours.filter((h) => h.stepMinutes > 0);
@@ -219,9 +224,15 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
           : `Noche: ${NO_DATA}`}
       </Text>
       <Text style={styles.note}>
-        Guardado en el teléfono: {stored.minutes} minutos, {stored.pending} sin enviar.
-        {stored.last === null ? '' : ` Último dato: ${time(stored.last)}.`}
+        Guardado en el teléfono: {plural(stored.minutes, 'minuto', 'minutos')}. Sin enviar: {plural(pending.minutes, 'minuto', 'minutos')} y{' '}
+        {plural(pending.nights, 'noche', 'noches')}.
+        {stored.last === null ? '' : ` Último dato: ${new Date(stored.last).toLocaleDateString('es-AR')} ${time(stored.last)}.`}
       </Text>
+      {pending.rejected > 0 && (
+        <Text style={styles.error}>
+          {plural(pending.rejected, 'dato no se pudo enviar', 'datos no se pudieron enviar')}: tienen un valor que la API no acepta. Siguen guardados en el teléfono.
+        </Text>
+      )}
       {stored.interrupted > 0 && (
         <Text style={styles.note}>Un envío se interrumpió sin respuesta: se puede reintentar a los 5 minutos.</Text>
       )}

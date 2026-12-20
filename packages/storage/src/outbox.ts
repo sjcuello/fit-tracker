@@ -256,6 +256,57 @@ async function claim(
   });
 }
 
+/** Table and time column of the row a record was read from. */
+const rowOf = (record: SyncRecord) =>
+  record.type === 'minute_metrics'
+    ? (['minute_metrics', 'bucket_start'] as const)
+    : (['sleep_sessions', 'start_at'] as const);
+
+export interface PendingSync {
+  /** Not confirmed by the server yet, `rejected` included. */
+  minutes: number;
+  nights: number;
+  /** Will not be sent again as they are: they break the contract, or the server refused them. */
+  rejected: number;
+}
+
+export async function pendingSync(
+  db: SqlDatabase,
+  deviceId: string,
+): Promise<PendingSync> {
+  const unsynced = 'device_id = ? AND synced_revision IS NOT revision';
+  const count = async (table: string) =>
+    (
+      await db.all<{ n: number }>(
+        `SELECT count(*) AS n FROM ${table} WHERE ${unsynced}`,
+        [deviceId],
+      )
+    )[0]!.n;
+
+  const discarded = await db.all<{ payload: string }>(
+    "SELECT payload FROM outbox_batches WHERE status = 'dead_letter'",
+  );
+  let rejected = 0;
+  for (const { payload } of discarded) {
+    const batch = JSON.parse(payload) as SyncBatch;
+    if (batch.deviceId !== deviceId) continue;
+    for (const r of batch.records) {
+      const [table, start] = rowOf(r);
+      // A row corrected since then has another revision, which goes in a batch of its own.
+      const [row] = await db.all(
+        `SELECT 1 FROM ${table} WHERE ${unsynced} AND source = ? AND ${start} = ? AND revision = ?`,
+        [deviceId, r.source, Date.parse(r.startAt), r.revision],
+      );
+      if (row) rejected++;
+    }
+  }
+  return {
+    minutes: await count('minute_metrics'),
+    nights: await count('sleep_sessions'),
+    rejected,
+  };
+}
+
 async function markAcked(
   db: SqlDatabase,
   batch: Claimed,
@@ -269,10 +320,7 @@ async function markAcked(
       [now, batch.batch_id],
     );
     for (const r of records) {
-      const [table, start] =
-        r.type === 'minute_metrics'
-          ? ['minute_metrics', 'bucket_start']
-          : ['sleep_sessions', 'start_at'];
+      const [table, start] = rowOf(r);
       // Only the revision in the batch: a newer one stays pending. ACKs may arrive out of order.
       await tx.run(
         `UPDATE ${table} SET synced_revision = max(coalesce(synced_revision, 0), ?)
