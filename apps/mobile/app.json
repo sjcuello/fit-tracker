@@ -26,7 +26,8 @@
         {
           "useSQLCipher": true
         }
-      ]
+      ],
+      "expo-background-task"
     ]
   }
 }

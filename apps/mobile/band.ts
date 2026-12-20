@@ -17,12 +17,20 @@ import { DAY_KINDS, storedDevice } from './syncDay';
 const DEVICE_UUID_KEY = 'huawei.deviceUuid';
 const authTokenKey = (address: string) => `huawei.authToken.${address}`;
 
-export async function requestPermissions(): Promise<boolean> {
+const wantedPermissions = () => {
   const p = PermissionsAndroid.PERMISSIONS;
-  const wanted =
-    Platform.OS === 'android' && Platform.Version >= 31 ? [p.BLUETOOTH_SCAN, p.BLUETOOTH_CONNECT] : [p.ACCESS_FINE_LOCATION];
+  return Platform.OS === 'android' && Platform.Version >= 31 ? [p.BLUETOOTH_SCAN, p.BLUETOOTH_CONNECT] : [p.ACCESS_FINE_LOCATION];
+};
+
+export async function requestPermissions(): Promise<boolean> {
+  const wanted = wantedPermissions();
   const result = await PermissionsAndroid.requestMultiple(wanted);
   return wanted.every((permission) => result[permission] === PermissionsAndroid.RESULTS.GRANTED);
+}
+
+/** Without a dialog: in the background there is no screen to ask on. */
+export async function hasPermissions(): Promise<boolean> {
+  return (await Promise.all(wantedPermissions().map((permission) => PermissionsAndroid.check(permission)))).every(Boolean);
 }
 
 async function deviceUuid(): Promise<string> {
@@ -73,10 +81,10 @@ export async function readAndStore(link: HuaweiLink, address: string, { expandCa
   return readBand(db, id, link, { expandCapabilities, timezone, now: Math.floor(Date.now() / 1000) });
 }
 
-/** One reading of the band already paired with this phone, without scanning for it. */
-export async function readPairedBand(): Promise<BandReading> {
+/** One reading of the band already paired with this phone, without scanning for it. `ask` shows the permission dialog. */
+export async function readPairedBand(ask = true): Promise<BandReading> {
   const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
   if (!device) throw new Error('Todavía no hay una pulsera vinculada. Vinculala desde el diagnóstico.');
-  if (!(await requestPermissions())) throw new Error('Falta el permiso de Bluetooth');
+  if (!(await (ask ? requestPermissions() : hasPermissions()))) throw new Error('Falta el permiso de Bluetooth');
   return withBand(device.address, async (link) => readAndStore(link, device.address, await openSession(link, device.address)));
 }

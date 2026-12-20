@@ -39,3 +39,16 @@ export async function syncDay(kind: DayKind, session: Session): Promise<SyncSumm
     throw new Error(error.reason === 'rejected' ? explain(error.response!) : STOPPED[error.reason]);
   });
 }
+
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function describeSync(r: SyncSummary): string {
+  const parts = [
+    [r.acked, 'lote confirmado', 'lotes confirmados'],
+    [r.retryLater, 'lote para reintentar', 'lotes para reintentar'],
+    [r.blocked, 'lote bloqueado', 'lotes bloqueados'],
+    [r.deadLetter, 'lote rechazado', 'lotes rechazados'],
+  ] as const;
+  const sent = parts.filter(([count]) => count).map(([count, one, many]) => plural(count, one, many));
+  return `Envío: ${sent.join(', ') || 'no había nada para enviar'}`;
+}

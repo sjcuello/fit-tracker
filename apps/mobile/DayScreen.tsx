@@ -8,10 +8,12 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { logout, storedSession, type Session } from './api';
+import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
+import type { BackgroundRun } from '@fit-tracker/storage';
 import { readPairedBand } from './band';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { Login } from './Login';
-import { DAY_KINDS, storedDevice, syncDay, type DayKind } from './syncDay';
+import { DAY_KINDS, describeSync, plural, storedDevice, syncDay, type DayKind } from './syncDay';
 
 const SEED = 1;
 /** Simulated days. Yesterday too: the night that ends today starts there. */
@@ -76,7 +78,6 @@ const time = (at: number) => {
   const date = new Date(at);
   return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
 };
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /** Only before the first time: from then on this phone sends them to that account alone. */
@@ -132,15 +133,7 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
       const db = await openLocalDatabase(DAY_KINDS.band.database);
       if (!(await syncOwner(db)) && !(await confirmOwner(session.name))) return 'Envío: cancelado, no se envió nada';
     }
-    const r = await syncDay(kind, session);
-    const parts = [
-      [r.acked, 'lote confirmado', 'lotes confirmados'],
-      [r.retryLater, 'lote para reintentar', 'lotes para reintentar'],
-      [r.blocked, 'lote bloqueado', 'lotes bloqueados'],
-      [r.deadLetter, 'lote rechazado', 'lotes rechazados'],
-    ] as const;
-    const sent = parts.filter(([count]) => count).map(([count, one, many]) => plural(count, one, many));
-    return `Envío: ${sent.join(', ') || 'no había nada para enviar'}`;
+    return describeSync(await syncDay(kind, session));
   };
 
   const update = async () => {
@@ -203,11 +196,48 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
         <Text style={styles.date}>{day ? new Date(day.from).toLocaleDateString('es-AR') : ''}</Text>
         <Button title="Día siguiente" onPress={() => void show(daysAgo - 1)} disabled={busy || daysAgo === 0} />
       </View>
+      {kind === 'band' && <BackgroundControl />}
       {busy && <ActivityIndicator accessibilityLabel="Trabajando" color="#2370cd" />}
       {result && <Text>{result}</Text>}
       {error && <Text style={styles.error}>Error: {error}</Text>}
       {day && <DayDetail day={day} empty={texts.empty} />}
       <StatusBar style="auto" />
+    </View>
+  );
+}
+
+/** The periodic task: off by default, with what its last run did. */
+function BackgroundControl() {
+  const [state, setState] = useState<{ on: boolean; available: boolean; last?: BackgroundRun }>();
+  const [error, setError] = useState<string>();
+  const refresh = () =>
+    Promise.all([isOn(), isAvailable(), lastRun()]).then(
+      ([on, available, last]) => setState({ on, available, last }),
+      (failure: unknown) => setError(String(failure)),
+    );
+  useEffect(() => {
+    void refresh();
+  }, []);
+  if (error) return <Text style={styles.error}>Segundo plano: {error}</Text>;
+  if (!state) return null;
+  const toggle = () => setOn(!state.on).then(refresh, (failure: unknown) => setError(String(failure)));
+  return (
+    <View>
+      <View style={styles.row}>
+        <Text style={styles.date}>
+          {!state.available
+            ? 'Segundo plano: Android no lo permite para esta app'
+            : state.on
+              ? `Segundo plano: cada ${INTERVAL_MINUTES} min o más, con red`
+              : 'Segundo plano: apagado'}
+        </Text>
+        <Button title={state.on ? 'Apagar' : 'Encender'} onPress={() => void toggle()} disabled={!state.available} />
+      </View>
+      {state.last && (
+        <Text style={state.last.ok ? styles.note : styles.error}>
+          Última corrida: {new Date(state.last.at).toLocaleDateString('es-AR')} {time(state.last.at)}. {state.last.detail}
+        </Text>
+      )}
     </View>
   );
 }

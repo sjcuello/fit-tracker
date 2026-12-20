@@ -1,15 +1,16 @@
 ## 0. Decisión
 
-- [ ] 0.1 **decisión pendiente** — opción A o B de `design.md` y autorización para instalar la dependencia
+- [x] 0.1 Opción A (`expo-background-task` `~58.0.15` y `expo-task-manager` `~58.0.16`), instalación autorizada por Santiago
 
 ## 1. Implementación
 
-- [ ] 1.1 Tarea periódica que llama a la lectura y el envío existentes, con permisos comprobados sin diálogo
-- [ ] 1.2 Encender/apagar y última corrida en "Mis datos"
-- [ ] 1.3 Pruebas de la lógica de la corrida (motivos: sin pulsera, sin permiso, sin sesión, ok)
+- [x] 1.1 Tarea periódica que llama a la lectura y el envío existentes, con permisos comprobados sin diálogo
+- [x] 1.2 Encender/apagar y última corrida en "Mis datos"
+- [x] 1.3 Pruebas de la lógica de la corrida (`backgroundRun` en `packages/storage`: ok, sin permiso, pulsera lejos, sin enviar, envío fallido, nunca tira)
 
 ## 2. Verificación
 
-- [ ] 2.1 `pnpm lint`, `pnpm typecheck`, `pnpm test`
-- [ ] 2.2 Emulador: la tarea se registra, se dispara a mano (`triggerTaskWorkerForTestingAsync`) y registra "sin pulsera"
+- [x] 2.1 `pnpm lint`, `pnpm typecheck`, `pnpm test`
+- [x] 2.2 Emulador (Android 16, sin pulsera): encender registra el trabajo en WorkManager; forzado con la app en primer plano se saltea; con la app en el fondo registra "Falta el permiso de Bluetooth" sin diálogo; con el permiso y la app cerrada a la fuerza corre sin interfaz y registra "Todavía no hay una pulsera vinculada"; apagar borra el trabajo y "Actualizar" sigue igual
 - [ ] 2.3 Moto g84: 24 h con la tarea encendida, corridas registradas, batería antes y después, sin duplicados en PostgreSQL
+- [ ] 2.4 Moto g84: que la tarea y "Actualizar" no abran dos conexiones a la vez (bloqueo `inUse` por runtime de JS)
