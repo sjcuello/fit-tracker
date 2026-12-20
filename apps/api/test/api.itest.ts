@@ -75,6 +75,21 @@ test('the development login does not exist when the API is open to the network',
   }
 });
 
+test('the development login exists in a container published on the loopback', async () => {
+  const container = await startApi('container', {
+    HOST: '0.0.0.0',
+    PUBLISHED_ON_LOOPBACK: 'true',
+  });
+  try {
+    const { status } = await container.call('/v1/auth/dev/login', undefined, {
+      user: 'alice',
+    });
+    assert.equal(status, 200);
+  } finally {
+    await container.app.close();
+  }
+});
+
 test('rejects every token that is not valid', async () => {
   const sign = (issuer: string, audience: string, secret = AUTH_DEV_SECRET) =>
     new SignJWT()

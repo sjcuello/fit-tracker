@@ -4,11 +4,18 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react()],
   server: {
-    // Loopback only: the development login has no password (ADR 0008).
+    // Loopback only: the development login has no password (ADR 0008). In the container,
+    // Compose publishes the port on the loopback.
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
     // Same origin for the browser, so the API needs no CORS.
-    proxy: { '/v1': 'http://127.0.0.1:3000' },
+    proxy: {
+      '/v1': {
+        target: process.env['API_URL'] ?? 'http://127.0.0.1:3000',
+        // Keeps the Host of the browser: the development login checks it.
+        changeOrigin: false,
+      },
+    },
   },
 });

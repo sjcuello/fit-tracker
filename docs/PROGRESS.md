@@ -5,7 +5,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | Fase | Estado | Gate |
 |---|---|---|
 | 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
-| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; faltan la API y la web en Compose, datos simulados en la app y su transporte HTTP) | — |
+| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; todo en Compose; faltan E2E automatizado, lint, datos simulados en la app y su transporte HTTP) | — |
 | 2 — Android real | pendiente | — |
 | 3 — iOS real | pendiente | — |
 | 4 — Métricas y UX diaria | pendiente | — |
@@ -104,4 +104,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - Web (ADR 0008, change `web-dashboard`): `apps/web` (React 19 + Vite 8) con login de desarrollo sin contraseña, vista diaria de FC y pasos, huecos visibles, tabla alternativa, teclado y modo oscuro. Recorrida en el navegador con 7 días simulados: totales, mínimos, máximos, promedios y minutos medidos iguales a PostgreSQL; Bob no ve la pulsera de Alice. El recorrido fue manual, no hay E2E automatizado. 153 tests unitarios y 26 de integración.
 
-Próximo (software): API y web en Compose, y E2E automatizado. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
+- Compose (change `compose-stack`, ADR 0007 actualizado): `docker compose up -d --build` levanta PostgreSQL, API y web, con recarga al guardar y puertos solo en `127.0.0.1`. Probado desde cero en un proyecto aparte: migrar, cargar usuarios, simular dos veces sin duplicados (9199 minutos), datos intactos tras `down` y `up`, respaldo y restauración, puertos cerrados desde la IP de la red local. `README.md` con los comandos. 153 tests unitarios y 27 de integración.
+
+Próximo (software): E2E automatizado y lint, para cerrar el gate de la Fase 1 junto con los datos simulados en la app. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.

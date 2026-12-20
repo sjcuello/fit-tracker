@@ -8,6 +8,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "start": "tsc && node --env-file=.env dist/apps/api/src/main.js",
+    "dev": "tsc && (tsc --watch --preserveWatchOutput & exec node --watch dist/apps/api/src/main.js)",
     "db:migrate": "tsc && node --env-file=.env dist/apps/api/src/db/cli.js migrate",
     "db:seed": "tsc && node --env-file=.env dist/apps/api/src/db/cli.js seed",
     "token:dev": "node --env-file=.env dist/apps/api/src/auth/dev-token-cli.js",

@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fit-tracker/contracts": "workspace:*",
     "@fit-tracker/protocols": "workspace:*",
     "@fit-tracker/storage": "workspace:*"
   },

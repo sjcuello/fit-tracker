@@ -12,8 +12,7 @@ const describe = (error: unknown) =>
     ? error.message
     : 'La respuesta de la API no es la esperada.';
 
-const START_API =
-  'Para levantarla: pnpm db:up y pnpm --filter @fit-tracker/api start.';
+const START_API = 'Para levantarla: docker compose up -d.';
 const isDown = (error: unknown) =>
   error instanceof ApiFailure && error.kind === 'unreachable';
 

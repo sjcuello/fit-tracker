@@ -1,0 +1,12 @@
+# Allowlist: nothing else from the repo reaches the image (.env files, .research, native builds).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/api
+!apps/mobile/package.json
+!apps/web
+!packages
+**/node_modules
+**/dist
+**/.env*

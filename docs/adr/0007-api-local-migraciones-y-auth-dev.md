@@ -33,4 +33,12 @@ La API corre en la Mac, en `127.0.0.1:3000`; PostgreSQL en Docker, en `127.0.0.1
 
 - Registrar un dispositivo es idempotente y el id lo pone el teléfono. Un id de otro usuario da 409: revela que existe, pero es un UUID aleatorio y la respuesta no trae datos.
 - La contraseña de `docker-compose.yml` es pública a propósito: solo sirve para la base local con datos sintéticos.
-- Falta la API en Compose, que pide el gate de la Fase 1.
+
+## Actualización 2026-12-20: todo en Compose
+
+- `docker compose up -d --build` levanta PostgreSQL, API y web. Correr la API y la web directo en la Mac sigue siendo posible, con esos contenedores detenidos.
+- Los puertos se publican solo en `127.0.0.1`. El maestro §4.1 propone abrirlos a la red local; queda para cuando haya un login real. El teléfono llega por USB con `adb reverse`.
+- Dentro del contenedor la API escucha en `0.0.0.0`, lo que apagaría el login sin contraseña. `PUBLISHED_ON_LOOPBACK=true` lo habilita y solo lo define Compose: **si se abre el puerto hay que quitarlo**. El control del `Host` sigue activo.
+- Una sola imagen de desarrollo, con usuario sin privilegios. No hay imagen de producción: la nube usa Lambda y archivos estáticos, y la API no arranca en producción con login de desarrollo.
+- `.dockerignore` es una lista de lo permitido: ni `.env` ni `.research` llegan a la imagen.
+- Las migraciones siguen siendo un comando explícito.

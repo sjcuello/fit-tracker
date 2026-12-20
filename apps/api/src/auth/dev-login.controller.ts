@@ -18,7 +18,8 @@ const LOOPBACK = /^(127\.0\.0\.1|localhost)$/;
 
 /** There is no password, so the route only exists when nobody else can reach the API. */
 export const devLoginEnabled = (config: Config): boolean =>
-  config.AUTH_MODE === 'dev' && LOOPBACK.test(config.HOST);
+  config.AUTH_MODE === 'dev' &&
+  (LOOPBACK.test(config.HOST) || config.PUBLISHED_ON_LOOPBACK);
 
 @Controller('v1/auth/dev/login')
 export class DevLoginController {

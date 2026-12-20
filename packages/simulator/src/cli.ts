@@ -1,10 +1,10 @@
 // Fills the local API with synthetic data, through the same path as the app: SQLite, outbox, API.
 // pnpm simulate alice --days 7 --seed 1 [--no-hrv]
 
-import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
+import { devSessionSchema } from '@fit-tracker/contracts';
 import {
   migrate,
   queueBatches,
@@ -43,14 +43,12 @@ if (
 }
 const hrv = !values['no-hrv'];
 
-const token = execFileSync('pnpm', ['--silent', 'token:dev', user], {
-  encoding: 'utf8',
-}).trim();
+let token: string | undefined;
 const post = async (path: string, body: string) => {
   const response = await fetch(API + path, {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${token}`,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       'content-type': 'application/json',
     },
     body,
@@ -72,18 +70,26 @@ const deviceId = digest.replace(
 );
 const model = `Simulator ${seed}${hrv ? '' : ' (no HRV)'}`;
 
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(1);
+};
+const session = await post(
+  '/v1/auth/dev/login',
+  JSON.stringify({ user }),
+).catch(() => fail(`No API at ${API}: docker compose up -d`));
+token = devSessionSchema.safeParse(session.body).data?.accessToken;
+if (!token) fail(`The API answered ${session.status} to the login`);
 const registered = await post(
   '/v1/devices',
   JSON.stringify({ id: deviceId, manufacturer: 'Synthetic', model }),
-).catch(() => undefined);
-if (registered?.status !== 200) {
-  console.error(
-    registered
-      ? `The API answered ${registered.status} to the registration`
-      : `No API at ${API}: pnpm --filter @fit-tracker/api start`,
-  );
-  process.exit(1);
-}
+);
+if (registered.status === 401)
+  fail(`${user} is not in the database: pnpm db:seed:local`);
+if (registered.status === 500)
+  fail('The API failed. On a new database: pnpm db:migrate:local');
+if (registered.status !== 200)
+  fail(`The API answered ${registered.status} to the registration`);
 
 const until = Math.floor(Date.now() / 1000);
 const data = simulate({ seed, until, days, hrv });

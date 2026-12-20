@@ -7,6 +7,8 @@ const configSchema = z
     AUTH_DEV_SECRET: z.string().min(32),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     HOST: z.string().min(1).default('127.0.0.1'),
+    /** The API is in a container whose port is published only on 127.0.0.1. */
+    PUBLISHED_ON_LOOPBACK: z.stringbool().default(false),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   })
   .refine(c => !(c.NODE_ENV === 'production' && c.AUTH_MODE === 'dev'), {

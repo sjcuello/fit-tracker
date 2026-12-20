@@ -19,5 +19,54 @@ services:
       timeout: 3s
       retries: 30
 
+  # Source is mounted read-only and reloads on save. A new dependency or a change outside the
+  # mounted folders needs: docker compose up -d --build
+  api:
+    build:
+      context: .
+      target: api
+    init: true
+    env_file: apps/api/.env
+    environment:
+      DATABASE_URL: postgres://fit_tracker:fit_tracker_dev@postgres:5432/fit_tracker
+      HOST: 0.0.0.0
+      PORT: 3000
+      # True only while `ports` below stays on 127.0.0.1: it enables the login without password.
+      PUBLISHED_ON_LOOPBACK: 'true'
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - ./apps/api/src:/app/apps/api/src:ro
+      - ./packages/contracts/src:/app/packages/contracts/src:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health/ready']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      target: web
+    init: true
+    environment:
+      API_URL: http://api:3000
+    ports:
+      - '127.0.0.1:5173:5173'
+    volumes:
+      - ./apps/web/src:/app/apps/web/src:ro
+      - ./packages/contracts/src:/app/packages/contracts/src:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:5173/']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   postgres-data:
