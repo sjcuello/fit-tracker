@@ -8,11 +8,22 @@ import {
   type SendResult,
   type SyncSummary,
 } from './outbox.ts';
-import { claimSyncOwner, syncOwner } from './repositories.ts';
+import {
+  claimSyncOwner,
+  SIMULATOR_SOURCE,
+  syncOwner,
+  type Source,
+} from './repositories.ts';
 
 /** Nothing was sent: the data is still on the phone, for its own account. */
 export class SyncStoppedError extends Error {
-  public readonly reason: 'offline' | 'session' | 'other_account' | 'rejected';
+  public readonly reason:
+    | 'offline'
+    | 'session'
+    | 'other_account'
+    | 'synthetic_account'
+    | 'mixed_sources'
+    | 'rejected';
   public readonly response: SendResult | undefined;
   public constructor(
     reason: SyncStoppedError['reason'],
@@ -25,21 +36,33 @@ export class SyncStoppedError extends Error {
 }
 
 /**
- * Sends what one device has pending, when the person asks for it. The order matters: the account
- * owns this data only after the server accepted the device as its own.
+ * Sends what one device has pending, when the person asks for it. `source` is the only one this
+ * database may hold, and a synthetic account only takes simulated data. The order matters: the
+ * account owns this data only after the server accepted the device as its own.
  */
 export async function syncDevice(
   db: SqlDatabase,
   device: { id: string; manufacturer: string; model: string },
-  userId: string,
+  source: Source,
+  account: { id: string; synthetic: boolean },
   post: (path: string, body: string) => Promise<SendResult>,
   deps: OutboxDeps,
 ): Promise<SyncSummary> {
+  if (account.synthetic && source !== SIMULATOR_SOURCE)
+    throw new SyncStoppedError('synthetic_account');
+  const foreign = await db.all(
+    `SELECT 1 FROM minute_metrics WHERE source <> ?1
+     UNION ALL SELECT 1 FROM sleep_sessions WHERE source <> ?1 LIMIT 1`,
+    [source],
+  );
+  if (foreign.length > 0) throw new SyncStoppedError('mixed_sources');
+
   // Before touching the network: what was pending survives being offline.
   await queueBatches(db, device.id, deps);
 
   const owner = await syncOwner(db);
-  if (owner && owner !== userId) throw new SyncStoppedError('other_account');
+  if (owner && owner !== account.id)
+    throw new SyncStoppedError('other_account');
   const registered = await post('/v1/devices', JSON.stringify(device)).catch(
     () => {
       throw new SyncStoppedError('offline');
@@ -51,7 +74,7 @@ export async function syncDevice(
     throw new SyncStoppedError('other_account', registered);
   if (registered.status !== 200)
     throw new SyncStoppedError('rejected', registered);
-  await claimSyncOwner(db, userId);
+  await claimSyncOwner(db, account.id);
 
   // New session, device registered, and asked for now: no need to wait for the backoff.
   await requeue(db, 'http_401');

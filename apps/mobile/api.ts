@@ -13,6 +13,8 @@ export interface Session {
   token: string;
   userId: string;
   name: string;
+  /** Invented development user: never receives readings of the band. */
+  synthetic: boolean;
 }
 
 async function request(path: string, init: { body?: string; token?: string }) {
@@ -58,7 +60,7 @@ export async function storedSession(): Promise<Session | undefined> {
   return stored && (JSON.parse(new TextDecoder().decode(stored)) as Session);
 }
 
-async function open(path: string, credentials: object): Promise<Session> {
+async function open(path: string, credentials: object, synthetic: boolean): Promise<Session> {
   const offline = () => {
     throw new Error('Sin conexión con la API');
   };
@@ -73,16 +75,16 @@ async function open(path: string, credentials: object): Promise<Session> {
   const me = await request('/v1/me', { token }).catch(offline);
   if (me.status !== 200) throw new Error(explain(me));
   const { id, displayName } = meSchema.parse(me.body);
-  const session = { token, userId: id, name: displayName };
+  const session = { token, userId: id, name: displayName, synthetic };
   await secureStore.set(SESSION_KEY, new TextEncoder().encode(JSON.stringify(session)));
   return session;
 }
 
 export const login = (username: string, password: string) =>
-  open('/v1/auth/login', { username, password, transport: 'token' });
+  open('/v1/auth/login', { username, password, transport: 'token' }, false);
 
 /** The synthetic account: no password, and it expires after an hour. */
-export const loginAsAlice = () => open('/v1/auth/dev/login', { user: 'alice' });
+export const loginAsAlice = () => open('/v1/auth/dev/login', { user: 'alice' }, true);
 
 /** Forgets the session only after the server closed it, or no longer had it. */
 export async function logout(session: Session): Promise<void> {

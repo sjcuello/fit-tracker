@@ -25,7 +25,7 @@ export class SyncController {
     @CurrentUser() user: User,
     @Body(new ZodPipe(syncBatchSchema)) batch: SyncBatch,
   ): Promise<SyncBatchAck> {
-    return this.sync.ingest(user.id, batch);
+    return this.sync.ingest(user, batch);
   }
 
   @Get(':id')

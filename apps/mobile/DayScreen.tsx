@@ -1,43 +1,56 @@
-// Today and yesterday as the simulator invents them, read back from the local database. It never
-// touches the database of the band.
+// One day as it is stored on this phone: the readings of the band, or the ones the simulator invents.
+// Each kind has its own database.
 
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
-import { readHours, SIMULATOR_SOURCE, upsertDevice, type HourSummary } from '@fit-tracker/storage';
+import { readHours, syncOwner, upsertDevice, type HourSummary } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { logout, storedSession, type Session } from './api';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { Login } from './Login';
-import { syncSimulated } from './syncSimulated';
+import { DAY_KINDS, storedDeviceId, syncDay, type DayKind } from './syncDay';
 
 const SEED = 1;
-/** Yesterday too: the night that ends today starts there. */
+/** Simulated days. Yesterday too: the night that ends today starts there. */
 const DAYS = 2;
 const HOUR = 3_600_000;
 const ADDRESS = 'simulator';
 const NO_DATA = 'Sin datos';
+const TEXTS = {
+  band: {
+    title: 'Mis datos',
+    notice: 'Leídos de tu pulsera con «Reconectar». Se envían solo si tocás Enviar, y solo a la API de tu Mac.',
+    empty: 'Todavía no hay lecturas de la pulsera en este teléfono.',
+  },
+  simulated: {
+    title: 'Datos simulados',
+    notice: '⚠ Son inventados, no son mediciones de nadie. Se envían solo si lo pedís, y solo a la API de tu Mac.',
+    empty: 'Todavía no hay datos simulados en este teléfono.',
+  },
+};
 
 interface Day {
   from: number;
   /** End of the day, or now: later hours have not happened, they are not missing. */
   until: number;
   hours: HourSummary[];
-  stored: { minutes: number; pending: number; last: number | null; interrupted: number };
+  stored: { minutes: number; pending: number; first: number | null; last: number | null; interrupted: number };
   night?: { start_at: number; end_at: number; sleep_score: number | null };
 }
 
-async function load(daysAgo: number): Promise<Day> {
-  const db = await openLocalDatabase('simulator.db');
-  const deviceId = await localDeviceId(db, ADDRESS);
+async function load(kind: DayKind, daysAgo: number): Promise<Day> {
+  const { database, source } = DAY_KINDS[kind];
+  const db = await openLocalDatabase(database);
+  const deviceId = (await storedDeviceId(db)) ?? '';
   const now = new Date();
   const midnight = (shift: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo + shift).getTime();
   const from = midnight(0);
   const until = Math.min(midnight(1), now.getTime());
   const [stored] = await db.all<Day['stored']>(
     `SELECT count(*) AS minutes, count(*) FILTER (WHERE synced_revision IS NOT revision) AS pending,
-       max(bucket_start) AS last,
+       min(bucket_start) AS first, max(bucket_start) AS last,
        (SELECT count(*) FROM outbox_batches WHERE status = 'in_flight') AS interrupted
      FROM minute_metrics WHERE device_id = ?`,
     [deviceId],
@@ -46,7 +59,7 @@ async function load(daysAgo: number): Promise<Day> {
     'SELECT start_at, end_at, sleep_score FROM sleep_sessions WHERE device_id = ? AND end_at >= ? AND end_at < ? ORDER BY end_at DESC LIMIT 1',
     [deviceId, from, until],
   );
-  return { from, until, hours: await readHours(db, deviceId, SIMULATOR_SOURCE, from, until), stored, night };
+  return { from, until, hours: await readHours(db, deviceId, source, from, until), stored, night };
 }
 
 async function generate(): Promise<void> {
@@ -63,7 +76,22 @@ const time = (at: number) => {
 };
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-export function SimulatedDay({ onClose }: { onClose: () => void }) {
+/** Only before the first time: from then on this phone sends them to that account alone. */
+const confirmOwner = (name: string) =>
+  new Promise<boolean>((resolve) => {
+    Alert.alert(
+      'Enviar tus datos',
+      `Tus mediciones se guardan en la Mac, en la cuenta «${name}». Quedan ligadas a ella: este teléfono no las va a enviar a otra.`,
+      [
+        { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Enviar', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+
+export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => void }) {
+  const texts = TEXTS[kind];
   const [daysAgo, setDaysAgo] = useState(0);
   const [day, setDay] = useState<Day>();
   const [busy, setBusy] = useState(true);
@@ -78,12 +106,12 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
     setResult(undefined);
     try {
       await before?.();
-      setDay(await load(shown));
+      setDay(await load(kind, shown));
       setDaysAgo(shown);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       // What was saved before the failure is still worth showing.
-      await load(shown).then(setDay, () => undefined);
+      await load(kind, shown).then(setDay, () => undefined);
     }
     try {
       // An expired session is forgotten while sending.
@@ -98,7 +126,11 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
 
   const send = async () => {
     if (!session) return;
-    const r = await syncSimulated(ADDRESS, session);
+    if (kind === 'band' && !session.synthetic) {
+      const db = await openLocalDatabase(DAY_KINDS.band.database);
+      if (!(await syncOwner(db)) && !(await confirmOwner(session.name))) return setResult('cancelado, no se envió nada');
+    }
+    const r = await syncDay(kind, session);
     const parts = [
       [r.acked, 'lotes confirmados'],
       [r.retryLater, 'para reintentar'],
@@ -133,12 +165,12 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Datos simulados</Text>
-      <Text style={styles.warning}>⚠ Son inventados, no son mediciones de nadie. Se envían solo si lo pedís, y solo a la API de tu Mac.</Text>
+      <Text style={styles.title}>{texts.title}</Text>
+      <Text style={kind === 'simulated' ? styles.warning : styles.note}>{texts.notice}</Text>
       <View style={styles.row}>
         <Button title="Volver" onPress={onClose} />
         <Button title="Enviar" onPress={() => void show(daysAgo, send)} disabled={busy || !session} />
-        <Button title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />
+        {kind === 'simulated' && <Button title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />}
       </View>
       <View style={styles.row}>
         <Text style={styles.date}>{session ? `Cuenta: ${session.name}` : 'Para enviar, entrá con una cuenta.'}</Text>
@@ -149,22 +181,22 @@ export function SimulatedDay({ onClose }: { onClose: () => void }) {
         )}
       </View>
       <View style={styles.row}>
-        <Button title="Día anterior" onPress={() => void show(daysAgo + 1)} disabled={busy || daysAgo >= DAYS - 1} />
+        <Button title="Día anterior" onPress={() => void show(daysAgo + 1)} disabled={busy || !day?.stored.first || day.stored.first >= day.from} />
         <Text style={styles.date}>{day ? new Date(day.from).toLocaleDateString('es-AR') : ''}</Text>
         <Button title="Día siguiente" onPress={() => void show(daysAgo - 1)} disabled={busy || daysAgo === 0} />
       </View>
       {busy && <ActivityIndicator accessibilityLabel="Trabajando" color="#2370cd" />}
       {result && <Text>Envío: {result}</Text>}
       {error && <Text style={styles.error}>Error: {error}</Text>}
-      {day && <DayDetail day={day} />}
+      {day && <DayDetail day={day} empty={texts.empty} />}
       <StatusBar style="auto" />
     </View>
   );
 }
 
-function DayDetail({ day }: { day: Day }) {
+function DayDetail({ day, empty }: { day: Day; empty: string }) {
   const { hours, stored, night } = day;
-  if (stored.minutes === 0) return <Text>Todavía no hay datos simulados en este teléfono.</Text>;
+  if (stored.minutes === 0) return <Text>{empty}</Text>;
 
   const steps = hours.filter((h) => h.stepMinutes > 0);
   const heart = hours.filter((h) => h.heartRateMinutes > 0);

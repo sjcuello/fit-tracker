@@ -10,12 +10,15 @@ import {
 } from '@fit-tracker/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
+import { DEV_ISSUER } from '../auth/identity.ts';
 import {
   BatchConflictError,
   BatchNotFoundError,
   DeviceNotFoundError,
+  RealDataRefusedError,
   RevisionConflictError,
 } from '../libs/errors.ts';
+import type { User } from '../users/user.entity.ts';
 
 const sha256 = (value: unknown) =>
   createHash('sha256').update(canonicalJson(value)).digest('hex');
@@ -60,7 +63,15 @@ export class SyncService {
    * All or nothing: the records and the batch row commit together, so a batch that has a row is
    * stored, and sending it again returns the same ACK without writing (master §8.3).
    */
-  public ingest(userId: string, batch: SyncBatch): Promise<SyncBatchAck> {
+  public async ingest(
+    { id: userId, authIssuer }: User,
+    batch: SyncBatch,
+  ): Promise<SyncBatchAck> {
+    if (
+      authIssuer === DEV_ISSUER &&
+      batch.records.some(r => r.source !== 'simulator')
+    )
+      throw new RealDataRefusedError();
     const owner = { userId, deviceId: batch.deviceId };
     return this.database.transaction(async tx => {
       // Checks the owner and queues the batches of one device behind each other, so the revision

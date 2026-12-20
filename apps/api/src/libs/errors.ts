@@ -42,6 +42,14 @@ export class DeviceNotFoundError extends BaseError {
   }
 }
 
+/** The accounts without a password only hold simulated data. */
+export class RealDataRefusedError extends BaseError {
+  public readonly code = 'REAL_DATA_REFUSED';
+  public constructor() {
+    super('A development account only accepts simulated data');
+  }
+}
+
 export class BatchNotFoundError extends BaseError {
   public readonly code = 'BATCH_NOT_FOUND';
   public constructor() {

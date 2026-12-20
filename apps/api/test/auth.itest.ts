@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
 import {
@@ -260,6 +261,38 @@ test('an account cannot see nor take the device of another', async () => {
   assert.ok((await api.call('/v1/devices', carla, device)).status < 300);
   assert.equal((await api.call('/v1/devices', elena, device)).status, 409);
   assert.deepEqual((await api.call('/v1/devices', elena)).json, []);
+});
+
+test('real readings only enter an account with a password', async () => {
+  const send = async (token: string, source: string) => {
+    const deviceId = randomUUID();
+    const device = { id: deviceId, manufacturer: 'x', model: 'y' };
+    await api.call('/v1/devices', token, device);
+    const startAt = '2026-01-01T10:00:00Z';
+    const records = [
+      { type: 'minute_metrics', source, startAt, revision: 1 },
+    ].map(r => ({ ...r, receivedAt: startAt, stepsDelta: 1 }));
+    const batch = { schemaVersion: 1, batchId: randomUUID(), deviceId };
+    const { status } = await api.call('/v1/sync/batches', token, {
+      ...batch,
+      generatedAt: startAt,
+      records,
+    });
+    const stored = await sql(
+      'SELECT source FROM minute_metrics WHERE device_id = $1',
+      [deviceId],
+    );
+    return { status, stored };
+  };
+  assert.deepEqual(await send(api.alice, 'huawei_history'), {
+    status: 403,
+    stored: [],
+  });
+  assert.equal((await send(api.alice, 'simulator')).status, 200);
+  assert.deepEqual(await send(await tokenOf('carla'), 'huawei_history'), {
+    status: 200,
+    stored: [{ source: 'huawei_history' }],
+  });
 });
 
 test('refuses a repeated account, a short password and an unknown user', async () => {

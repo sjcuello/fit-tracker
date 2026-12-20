@@ -48,7 +48,7 @@ Los cambios en `apps/api/src`, `apps/web/src` y `packages/contracts/src` se apli
 docker compose exec -T postgres pg_dump -U fit_tracker -Fc fit_tracker > respaldo.dump
 ```
 
-Desde que haya datos reales, el respaldo contiene datos de salud: guardarlo fuera del repositorio.
+Si ya enviaste datos de la pulsera, el respaldo contiene datos de salud: guardarlo cifrado y fuera del repositorio.
 
 ## App en el teléfono
 
@@ -61,7 +61,7 @@ adb reverse tcp:3000 tcp:3000                     # el teléfono llega a la API 
 
 La app instalada así abre sin la Mac. Para desarrollar con recarga al guardar: `adb reverse tcp:8081 tcp:8081` y `pnpm --filter @fit-tracker/mobile start`. **No desinstalarla**: se pierden la base cifrada y la vinculación con la pulsera.
 
-Desde la app solo se envían datos simulados, con una sesión iniciada. Quedan ligados a la primera cuenta que los envía.
+Para ver tus datos en la web: en la app, elegir la pulsera y tocar **Reconectar** para leerla, después **Mis datos**, entrar con tu cuenta y **Enviar**. Nada se envía solo. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
 
 ## Ejemplo de pedido
 

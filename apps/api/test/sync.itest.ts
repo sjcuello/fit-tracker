@@ -220,10 +220,18 @@ test('timeseries returns only measured minutes of one source, in pages', async (
       minute(1, { stepsDelta: 0 }),
       minute(2, { stepsDelta: undefined, heartRateBpm: 60 }),
       minute(3),
-      minute(3, { source: 'huawei_history', stepsDelta: 500 }),
       minute(4),
       minute(60),
     ]),
+  );
+  // The same minute from the band: Alice cannot send it, so it is written directly.
+  await withClient(database, c =>
+    c.query(
+      `INSERT INTO minute_metrics (device_id, user_id, bucket_start, source, revision, received_at, steps_delta)
+       SELECT device_id, user_id, bucket_start, 'huawei_history', revision, received_at, 500
+       FROM minute_metrics WHERE device_id = $1 AND bucket_start = $2`,
+      [deviceId, at(3)],
+    ),
   );
   const get = async (metric: string, from: string, extra = '') =>
     timeseriesSchema.parse(
@@ -276,17 +284,29 @@ test('the real outbox reaches PostgreSQL once, through a lost response and a cor
       })),
       START / 1000,
       now,
+      'simulator',
     );
   await save(10);
-  await saveSleepSession(local, id, {
-    recordStart: START / 1000,
-    recordEnd: START / 1000 + 3600,
-    timezone: 'America/Argentina/Cordoba',
-    summary: { avgHrv: 48.5 },
-    segments: [
-      { start: START / 1000, end: START / 1000 + 3600, stage: 'deep', code: 3 },
-    ],
-  });
+  await saveSleepSession(
+    local,
+    id,
+    {
+      recordStart: START / 1000,
+      recordEnd: START / 1000 + 3600,
+      timezone: 'America/Argentina/Cordoba',
+      summary: { avgHrv: 48.5 },
+      segments: [
+        {
+          start: START / 1000,
+          end: START / 1000 + 3600,
+          stage: 'deep',
+          code: 3,
+        },
+      ],
+    },
+    now,
+    'simulator',
+  );
 
   const send: SendBatch = async payload => {
     const { status, json } = await post(payload);

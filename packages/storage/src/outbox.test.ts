@@ -379,7 +379,8 @@ test('the data is only sent by the account whose device the server accepted', as
     syncDevice(
       db,
       device,
-      userId,
+      'huawei_history',
+      { id: userId, synthetic: false },
       async (path, body) => {
         paths.push(path);
         if (path === '/v1/sync/batches') return server.post(body);
@@ -424,7 +425,8 @@ test('logging in again sends what an expired session left blocked', async () => 
     syncDevice(
       db,
       { id: DEVICE, manufacturer: 'x', model: 'y' },
-      'owner',
+      'huawei_history',
+      { id: 'owner', synthetic: false },
       async (path, body) => {
         if (path === '/v1/devices') return { status: 200 };
         return expired ? { status: 401 } : server.post(body);
@@ -435,4 +437,29 @@ test('logging in again sends what an expired session left blocked', async () => 
   assert.equal((await batches())[0]?.error, 'http_401');
   expired = false;
   assert.equal((await sync()).acked, 1);
+});
+
+test('real readings never go to a synthetic account nor mixed with simulated ones', async () => {
+  const { db, deps, steps, batches } = await setup();
+  const sync = (source: 'huawei_history' | 'simulator', synthetic: boolean) =>
+    syncDevice(
+      db,
+      { id: DEVICE, manufacturer: 'x', model: 'y' },
+      source,
+      { id: 'user', synthetic },
+      () => assert.fail('nothing may reach the network'),
+      deps,
+    );
+  await steps(1, 10);
+  await assert.rejects(sync('huawei_history', true), {
+    reason: 'synthetic_account',
+  });
+  // The band database opened as if it were the simulated one, and a simulated row among real ones.
+  await assert.rejects(sync('simulator', true), { reason: 'mixed_sources' });
+  const sample = { timestamp: 120, steps: 1, unknown: [] };
+  await saveStepSamples(db, DEVICE, [sample], 120, 1, 'simulator');
+  await assert.rejects(sync('huawei_history', false), {
+    reason: 'mixed_sources',
+  });
+  assert.deepEqual(await batches(), []);
 });

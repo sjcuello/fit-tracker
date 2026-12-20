@@ -1,0 +1,41 @@
+// Sends one of the two local databases to the API of the Mac, only when the person asks. The rules
+// of what may leave the phone, and for which account, are in syncDevice.
+
+import { HUAWEI_SOURCE, SIMULATOR_SOURCE, syncDevice, SyncStoppedError, type SqlDatabase, type SyncSummary } from '@fit-tracker/storage';
+
+import { authorizedPost, explain, type Session } from './api';
+import { openLocalDatabase } from './localDatabase';
+import { nativeHashes, nativeRandomBytes } from './modules/huawei-ble';
+
+export const DAY_KINDS = {
+  band: { database: 'fit-tracker.db', source: HUAWEI_SOURCE, manufacturer: 'Huawei', model: 'Band 10' },
+  simulated: { database: 'simulator.db', source: SIMULATOR_SOURCE, manufacturer: 'Synthetic', model: 'Simulador del teléfono' },
+} as const;
+export type DayKind = keyof typeof DAY_KINDS;
+
+const STOPPED = {
+  offline: 'Sin conexión con la API: los datos quedan en el teléfono',
+  session: 'La sesión venció. Volvé a entrar: los datos quedan en el teléfono',
+  other_account: 'Estos datos son de otra cuenta: no se envió nada',
+  synthetic_account: 'Alice es un usuario inventado: entrá con tu cuenta para enviar tus datos',
+  mixed_sources: 'La base tiene datos de otra fuente: no se envió nada',
+};
+
+// ponytail: one band per phone; choose by address when there is a second one.
+export async function storedDeviceId(db: SqlDatabase): Promise<string | undefined> {
+  const [device] = await db.all<{ id: string }>('SELECT id FROM local_devices LIMIT 1');
+  return device?.id;
+}
+
+export async function syncDay(kind: DayKind, session: Session): Promise<SyncSummary> {
+  const { database, source, manufacturer, model } = DAY_KINDS[kind];
+  const db = await openLocalDatabase(database);
+  const id = await storedDeviceId(db);
+  if (!id) throw new Error('Todavía no hay datos para enviar');
+  const deps = { sha256: (data: Uint8Array) => nativeHashes.sha256(data), randomBytes: nativeRandomBytes };
+  const account = { id: session.userId, synthetic: session.synthetic };
+  return syncDevice(db, { id, manufacturer, model }, source, account, authorizedPost(session), deps).catch((error: unknown) => {
+    if (!(error instanceof SyncStoppedError)) throw error;
+    throw new Error(error.reason === 'rejected' ? explain(error.response!) : STOPPED[error.reason]);
+  });
+}

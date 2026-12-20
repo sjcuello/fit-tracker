@@ -1,6 +1,6 @@
 # ADR 0006 — Contrato de sincronización y outbox
 
-- **Estado**: propuesto (2026-12-19). El plan está aprobado por Santiago; falta su revisión de los ajustes al maestro.
+- **Estado**: aceptado (2026-12-20, junto con el plan del ADR 0010).
 - **Contexto**: el maestro (§8) pide subir lo medido por lotes inmutables, idempotentes y atómicos, sin perder ni duplicar datos ante cortes. ADR 0005 dejó la tabla `outbox_batches` y la revisión por registro; faltaban el formato del lote y el comportamiento.
 
 ## Decisión
@@ -51,6 +51,6 @@ Ids de dispositivo como UUID, fuente `huawei_history` (nombre del maestro; era `
 
 ## Consecuencias
 
-- La app todavía no encola ni envía nada: no hay servidor ni ningún destino configurado.
+- La app envía solo a la API local y a pedido (ADR 0010).
 - El servidor tiene que hacer upsert por identidad y revisión, en una transacción, y devolver el ACK original ante un lote repetido.
 - Los lotes confirmados quedan en el teléfono; su limpieza se decide con la política de retención.
