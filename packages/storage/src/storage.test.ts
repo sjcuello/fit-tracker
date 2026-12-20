@@ -129,10 +129,55 @@ test('saveSleepSession replaces segments on re-read and keeps a stable id', asyn
     'SELECT * FROM sleep_sessions',
   );
   assert.equal(session!.avg_spo2, 96.5);
-  assert.equal(session!.revision, 1); // same summary and end: not a new revision
+  assert.equal(session!.revision, 2); // corrected stages are a new revision
   assert.deepEqual(
     await db.all('SELECT seq, stage FROM sleep_segments ORDER BY seq'),
     [{ seq: 0, stage: 'light' }],
   );
   assert.equal(await getCursor(db, 'dev-1', 'sleep'), 4_600_000);
+});
+
+test('re-reading an identical night does not create a revision', async () => {
+  const db = await freshDb();
+  const night = {
+    recordStart: 1_000,
+    recordEnd: 4_600,
+    timezone: 'America/Argentina/Cordoba',
+    summary: { sleepScore: 81 },
+    segments: [{ start: 1_020, end: 2_220, stage: 'light' as const, code: 1 }],
+  };
+  await saveSleepSession(db, 'dev-1', night, 1);
+  await saveSleepSession(db, 'dev-1', night, 2);
+  assert.deepEqual(await db.all('SELECT revision FROM sleep_sessions'), [
+    { revision: 1 },
+  ]);
+});
+
+test('migration 2 keeps v1 data under UUID device ids', async () => {
+  const db = openNodeDatabase();
+  await db.exec(
+    `PRAGMA foreign_keys = ON; ${MIGRATIONS[0]} PRAGMA user_version = 1;`,
+  );
+  const old = '00112233445566778899aabbccddeeff';
+  await db.exec(`
+    INSERT INTO local_devices (id, address, created_at) VALUES ('${old}', 'AA', 1);
+    INSERT INTO sync_cursors VALUES ('${old}', 'steps', 5, 1);
+    INSERT INTO minute_metrics (device_id, bucket_start, source, steps, received_at) VALUES ('${old}', 60000, 'huawei-band', 13, 1);
+    INSERT INTO sleep_sessions (id, device_id, source, source_record_start, start_at, end_at, timezone, summary_json, received_at)
+      VALUES ('${old}:huawei-band:1000', '${old}', 'huawei-band', 1000000, 1000000, 4600000, 'UTC', '{}', 1);
+    INSERT INTO sleep_segments VALUES ('${old}:huawei-band:1000', 0, 1000000, 4600000, 'light', 1);
+  `);
+  await migrate(db);
+  const id = '00112233-4455-6677-8899-aabbccddeeff';
+  assert.deepEqual(await db.all('SELECT id FROM local_devices'), [{ id }]);
+  assert.equal(await getCursor(db, id, 'steps'), 5);
+  assert.deepEqual(
+    await db.all('SELECT device_id, source, steps FROM minute_metrics'),
+    [{ device_id: id, source: 'huawei_history', steps: 13 }],
+  );
+  const session_id = `${id}:huawei_history:1000`;
+  assert.deepEqual(await db.all('SELECT session_id FROM sleep_segments'), [
+    { session_id },
+  ]);
+  assert.deepEqual(await db.all('PRAGMA foreign_key_check'), []);
 });

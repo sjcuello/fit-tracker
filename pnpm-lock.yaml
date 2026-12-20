@@ -43,6 +43,19 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
   packages/protocols:
     devDependencies:
       '@types/node':
@@ -54,6 +67,9 @@ importers:
 
   packages/storage:
     dependencies:
+      '@fit-tracker/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@fit-tracker/protocols':
         specifier: workspace:*
         version: link:../protocols

@@ -4,8 +4,8 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 | Fase | Estado | Gate |
 |---|---|---|
-| 0 — Spike de hardware y validación de arquitectura | **en curso** (investigación hecha; pruebas físicas pendientes) | lectura real autenticada con nuestra unidad: pendiente |
-| 1 — Fundaciones locales + vertical slice sintético | pendiente (raíz del monorepo creada) | — |
+| 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
+| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite y outbox; faltan API, PostgreSQL, simulador y web) | — |
 | 2 — Android real | pendiente | — |
 | 3 — iOS real | pendiente | — |
 | 4 — Métricas y UX diaria | pendiente | — |
@@ -94,4 +94,6 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 - FC automática (change `huawei-automatic-heart-rate`, escritura aprobada por Santiago): una medición manual en la pulsera (68 lpm) no aparece en los registros por minuto. Portado `0x07/0x17`, solo encender, con botón y confirmación; la Band 10 lo declara y lo aceptó (23:28). 23:31: 2 muestras (64–75 lpm) leídas y guardadas. La primera lectura con FC destapó un bug: la FC en reposo no medida llega como `0`, el `CHECK` la rechazaba y revertía todo el lote; ahora el parser deja ausentes los `0` y los valores fuera de rango de FC, FC en reposo y SpO2. 123/123 tests.
 
-Próximo: comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.
+- Contrato de sincronización y outbox (ADR 0006 **propuesto**, change `sync-outbox`): `packages/contracts` (`zod`, lote y ACK) y cola durable en `packages/storage`, probada con un servidor simulado (respuesta perdida, corrección en vuelo, sesión vencida, app muerta, 413, registro inválido). Esquema local v2 aplicado en el moto g84 (23:38): 3 minutos, 13 pasos y 2 muestras de FC antes y después, integridad y claves foráneas OK; releer las últimas 24 h de la pulsera no duplicó filas. Corregido: un cambio solo en las etapas de una noche no subía la revisión. No se envía nada: no hay transporte ni servidor. 138/138 tests.
+
+Próximo (software): API NestJS local con PostgreSQL. Próximo (pulsera): comparar FC en simultáneo con la pantalla y una muestra de pasos más grande (paso 8); perfil de usuario; sueño tras una noche y `144001`. Decidir TruSleep.

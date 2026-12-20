@@ -10,7 +10,7 @@ import type {
 
 import type { SqlDatabase } from './database.ts';
 
-export const HUAWEI_SOURCE = 'huawei-band';
+export const HUAWEI_SOURCE = 'huawei_history';
 export type CursorKind = 'steps' | 'sleep';
 
 const ms = (seconds: number) => seconds * 1000;
@@ -129,7 +129,10 @@ export interface SleepSessionInput {
   segments: readonly SleepSegment[];
 }
 
-/** Stores a night (replacing its segments if it was stored before) and moves the `sleep` cursor. Returns the session id. */
+/**
+ * Stores a night (replacing its segments if it was stored before; a change in the summary, the end or
+ * the stages is a new revision) and moves the `sleep` cursor. Returns the session id.
+ */
 export async function saveSleepSession(
   db: SqlDatabase,
   deviceId: string,
@@ -139,7 +142,7 @@ export async function saveSleepSession(
   const id = `${deviceId}:${HUAWEI_SOURCE}:${night.recordStart}`;
   const s = night.summary;
   return db.transaction(async tx => {
-    await tx.run(
+    const { changes } = await tx.run(
       `INSERT INTO sleep_sessions (id, device_id, source, source_record_start, start_at, end_at, timezone,
          sleep_score, avg_hrv, min_hrv_baseline, max_hrv_baseline, avg_heart_rate, avg_spo2, avg_breath_rate, summary_json, received_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -168,12 +171,39 @@ export async function saveSleepSession(
         now,
       ],
     );
-    await tx.run('DELETE FROM sleep_segments WHERE session_id = ?', [id]);
-    for (const [seq, seg] of night.segments.entries()) {
-      await tx.run(
-        'INSERT INTO sleep_segments (session_id, seq, start_at, end_at, stage, code) VALUES (?, ?, ?, ?, ?, ?)',
-        [id, seq, ms(seg.start), ms(seg.end), seg.stage, seg.code],
-      );
+    const segments = night.segments.map(seg => [
+      ms(seg.start),
+      ms(seg.end),
+      seg.stage,
+      seg.code,
+    ]);
+    const stored = await tx.all<{
+      start_at: number;
+      end_at: number;
+      stage: string;
+      code: number;
+    }>(
+      'SELECT start_at, end_at, stage, code FROM sleep_segments WHERE session_id = ? ORDER BY seq',
+      [id],
+    );
+    const same =
+      JSON.stringify(
+        stored.map(r => [r.start_at, r.end_at, r.stage, r.code]),
+      ) === JSON.stringify(segments);
+    if (!same) {
+      // Only the stages changed: the upsert above did not bump the revision.
+      if (changes === 0)
+        await tx.run(
+          'UPDATE sleep_sessions SET revision = revision + 1, received_at = ? WHERE id = ?',
+          [now, id],
+        );
+      await tx.run('DELETE FROM sleep_segments WHERE session_id = ?', [id]);
+      for (const [seq, segment] of segments.entries()) {
+        await tx.run(
+          'INSERT INTO sleep_segments (session_id, seq, start_at, end_at, stage, code) VALUES (?, ?, ?, ?, ?, ?)',
+          [id, seq, ...segment],
+        );
+      }
     }
     await setCursor(tx, deviceId, 'sleep', ms(night.recordEnd), now);
     return id;

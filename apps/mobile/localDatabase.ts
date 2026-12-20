@@ -1,7 +1,7 @@
 // Local database (ADR 0005): expo-sqlite built with SQLCipher, keyed with a random 256-bit key kept
 // in the Keystore-backed secure store. Never log the key.
 
-import { migrate, type SqlDatabase, type SqlValue } from '@fit-tracker/storage';
+import { migrate, uuid, type SqlDatabase, type SqlValue } from '@fit-tracker/storage';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import { nativeRandomBytes, secureStore } from './modules/huawei-ble';
@@ -76,5 +76,5 @@ export function openLocalDatabase(): Promise<SqlDatabase> {
 /** Local id of a band: random, so the BLE address never travels as an identifier. */
 export async function localDeviceId(db: SqlDatabase, address: string): Promise<string> {
   const [row] = await db.all<{ id: string }>('SELECT id FROM local_devices WHERE address = ?', [address]);
-  return row?.id ?? toHex(nativeRandomBytes(16));
+  return row?.id ?? uuid(nativeRandomBytes);
 }

@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fit-tracker/protocols": "workspace:*"
+    "@fit-tracker/protocols": "workspace:*",
+    "@fit-tracker/contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

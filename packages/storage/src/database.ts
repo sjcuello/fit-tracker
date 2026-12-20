@@ -11,6 +11,11 @@ export interface SqlDatabase {
   transaction<T>(task: (tx: SqlDatabase) => Promise<T>): Promise<T>;
 }
 
+// v1 ids were 32 hex digits; the wire contract uses the dashed UUID form.
+const dashed = (column: string) =>
+  `CASE WHEN length(${column}) = 32 THEN substr(${column}, 1, 8) || '-' || substr(${column}, 9, 4) || '-' ||
+     substr(${column}, 13, 4) || '-' || substr(${column}, 17, 4) || '-' || substr(${column}, 21) ELSE ${column} END`;
+
 /** Applied in order; `user_version` holds how many ran. Never edit a migration that shipped. */
 export const MIGRATIONS: readonly string[] = [
   `
@@ -108,6 +113,25 @@ export const MIGRATIONS: readonly string[] = [
 
   CREATE INDEX minute_metrics_unsynced ON minute_metrics (device_id, bucket_start) WHERE synced_revision IS NOT revision;
   CREATE INDEX sleep_sessions_start ON sleep_sessions (device_id, start_at);
+  `,
+  // ADR 0006: UUID device ids, the contract's source name and the outbox bookkeeping.
+  `
+  PRAGMA defer_foreign_keys = ON;
+  UPDATE local_devices SET id = ${dashed('id')};
+  UPDATE sync_cursors SET device_id = ${dashed('device_id')};
+  UPDATE minute_metrics SET device_id = ${dashed('device_id')}, source = 'huawei_history';
+  UPDATE sleep_sessions SET device_id = ${dashed('device_id')}, source = 'huawei_history';
+  UPDATE sleep_segments SET session_id = (
+    SELECT device_id || ':' || source || ':' || (source_record_start / 1000) FROM sleep_sessions WHERE id = session_id);
+  UPDATE sleep_sessions SET id = device_id || ':' || source || ':' || (source_record_start / 1000);
+
+  -- Last revision put in a batch; synced_revision is the last one the server confirmed.
+  ALTER TABLE minute_metrics ADD COLUMN queued_revision INTEGER;
+  ALTER TABLE sleep_sessions ADD COLUMN queued_revision INTEGER;
+  ALTER TABLE outbox_batches ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
+  DROP INDEX minute_metrics_unsynced;
+  CREATE INDEX minute_metrics_unqueued ON minute_metrics (device_id, bucket_start) WHERE queued_revision IS NOT revision;
+  CREATE INDEX outbox_batches_due ON outbox_batches (status, created_at);
   `,
 ];
 

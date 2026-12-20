@@ -5,3 +5,4 @@ export {
   type SqlValue,
 } from './database.ts';
 export * from './repositories.ts';
+export * from './outbox.ts';
