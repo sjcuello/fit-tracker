@@ -1,74 +1,37 @@
 import {
   AUTOMATIC_HEART_RATE_ID,
   DEVICE_CONFIG_SERVICE_ID,
-  HuaweiLink,
-  authenticate,
-  batteryLevelRequest,
   FITNESS_SERVICE_ID,
   FITNESS_TOTALS_ID,
-  discoverCapabilities,
-  downloadFile,
+  batteryLevelRequest,
   enableAutomaticHeartRate,
-  fetchStepRecords,
   fitnessTotalsRequest,
-  generateDeviceUuid,
-  hasExpandCapability,
-  parseFitnessTotals,
-  parseSequenceFile,
-  parseSleepStages,
-  parseSleepSummary,
-  sleepDetailsFileRequest,
-  sleepStagesStart,
   linkParamsRequest,
   parseBatteryLevel,
+  parseFitnessTotals,
   parseLinkParams,
   setupDevice,
   supportsCommand,
+  type Capabilities,
+  type HuaweiLink,
 } from '@fit-tracker/protocols/huawei';
-import { saveSleepSession, saveStepSamples, upsertDevice } from '@fit-tracker/storage';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Alert, Button, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Button, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import {
-  HuaweiBle,
-  androidBleTransport,
-  nativeCipher,
-  nativeHashes,
-  nativeRandomBytes,
-  secureStore,
-  type ScanResult,
-} from './modules/huawei-ble';
-import { localDeviceId, openLocalDatabase } from './localDatabase';
+import { openSession, readAndStore, requestPermissions, withBand } from './band';
 import { DayScreen } from './DayScreen';
 import type { DayKind } from './syncDay';
+import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
 const SCAN_MS = 10_000;
-const DEVICE_UUID_KEY = 'huawei.deviceUuid';
-const authTokenKey = (address: string) => `huawei.authToken.${address}`;
 const BATTERY_LEVEL_ID = 0x08;
 
 // Identifiers stay out of screenshots: only the last two address bytes, and no name suffix.
 const maskAddress = (address: string) => `**:**:**:**:${address.slice(-5)}`;
 const maskName = (name: string | null) => name?.replace(/-[^-\s]+$/, '-***') ?? '';
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-async function requestPermissions(): Promise<boolean> {
-  const p = PermissionsAndroid.PERMISSIONS;
-  const wanted =
-    Platform.OS === 'android' && Platform.Version >= 31 ? [p.BLUETOOTH_SCAN, p.BLUETOOTH_CONNECT] : [p.ACCESS_FINE_LOCATION];
-  const result = await PermissionsAndroid.requestMultiple(wanted);
-  return wanted.every((permission) => result[permission] === PermissionsAndroid.RESULTS.GRANTED);
-}
-
-async function deviceUuid(): Promise<string> {
-  const stored = await secureStore.get(DEVICE_UUID_KEY);
-  if (stored) return new TextDecoder().decode(stored);
-  const uuid = generateDeviceUuid(nativeRandomBytes);
-  await secureStore.set(DEVICE_UUID_KEY, new TextEncoder().encode(uuid));
-  return uuid;
-}
 
 /**
  * BLE diagnostics: LinkParams (unauthenticated read), bind and reconnect. After authenticating it
@@ -109,21 +72,19 @@ export default function App() {
     }, SCAN_MS);
   }
 
-  /** Connects, runs the step and always disconnects. */
   async function withLink(device: ScanResult, step: (link: HuaweiLink) => Promise<void>) {
     HuaweiBle.stopScan();
     setScanning(false);
     setBusy(true);
-    const link = new HuaweiLink(androidBleTransport, { cipher: nativeCipher, randomBytes: nativeRandomBytes });
+    append(`Conectando a ${maskName(device.name)} (${maskAddress(device.address)})…`);
     try {
-      append(`Conectando a ${maskName(device.name)} (${maskAddress(device.address)})…`);
-      append(`Conectado, MTU ${await HuaweiBle.connect(device.address)}`);
-      await step(link);
+      await withBand(device.address, (link, mtu) => {
+        append(`Conectado, MTU ${mtu}`);
+        return step(link);
+      });
     } catch (error) {
       append(`Error: ${message(error)}`);
     } finally {
-      link.close();
-      HuaweiBle.disconnect();
       setBusy(false);
     }
   }
@@ -142,23 +103,9 @@ export default function App() {
 
   const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate') =>
     withLink(device, async (link) => {
-      const authToken = bind ? undefined : await secureStore.get(authTokenKey(device.address));
-      if (!bind && !authToken) throw new Error('No hay authToken guardado para esta pulsera: primero vincular');
       if (bind) append('Vinculando: aceptá el emparejamiento en la pulsera (30 s)…');
-      const phoneModel = Platform.OS === 'android' ? Platform.constants.Model : 'iPhone';
-      const result = await authenticate(
-        link.exchange,
-        { deviceUuid: await deviceUuid(), phoneModel, ...(authToken ? { authToken } : {}) },
-        { hashes: nativeHashes, cipher: nativeCipher, randomBytes: nativeRandomBytes },
-      );
-      if (result.newAuthToken) {
-        await secureStore.set(authTokenKey(device.address), result.newAuthToken);
-        append('Vinculada: authToken guardado en el Keystore');
-      }
-      append(`Autenticada (${bind ? 'bind + reconexión' : 'reconexión'}), sesión ${result.session.secretKey.length * 8} bits`);
-      link.setSession(result.session, result.link.sliceSize);
-
-      const caps = await discoverCapabilities(link.exchange, result.link.sliceSize);
+      const caps = await openSession(link, device.address, bind);
+      append(bind ? 'Vinculada: authToken guardado en el Keystore' : 'Autenticada');
       const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
       append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`);
       if (write === 'heartRate') {
@@ -185,45 +132,29 @@ export default function App() {
         await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: BATTERY_LEVEL_ID, tlv: batteryLevelRequest(), sliced: true, timeoutMs: 5000 }),
       );
       append(`Batería: ${battery.level ?? battery.multiLevel?.[0] ?? '?'} %`);
-      await readHealthData(link, caps.expandCapabilities, device.address);
+      await readHealthData(link, caps, device.address);
     });
 
-  /** Read-only on the band: today's totals, the last 24 h of per-minute records and, if supported, the sleep file. Saved locally. */
-  async function readHealthData(link: HuaweiLink, expandCapabilities: Uint8Array | undefined, address: string) {
-    const now = Math.floor(Date.now() / 1000);
-    const db = await openLocalDatabase();
-    const deviceId = await localDeviceId(db, address);
-    await upsertDevice(db, { id: deviceId, address, model: 'Huawei Band 10' });
+  /** Read-only on the band: today's totals, and what it recorded since the last reading. Saved locally. */
+  async function readHealthData(link: HuaweiLink, caps: Capabilities, address: string) {
     const totals = parseFitnessTotals(
       await link.exchange({ serviceId: FITNESS_SERVICE_ID, commandId: FITNESS_TOTALS_ID, tlv: fitnessTotalsRequest(), sliced: true, timeoutMs: 5000 }),
     );
     append(`Hoy: ${totals.steps} pasos, ${totals.calories} cal, ${totals.distance} m (unidades sin confirmar)`);
 
-    const samples = (await fetchStepRecords(link.exchange, now - 86_400, now)).flatMap((r) => r.samples);
-    const heartRates = samples.flatMap((s) => (s.heartRate ? [s.heartRate] : []));
+    const reading = await readAndStore(link, address, caps);
     append(
-      `24 h: ${samples.length} minutos, ${samples.reduce((n, s) => n + (s.steps ?? 0), 0)} pasos, ` +
-        (heartRates.length ? `FC ${Math.min(...heartRates)}–${Math.max(...heartRates)} (${heartRates.length} muestras)` : 'sin FC'),
+      `Desde ${new Date(reading.from * 1000).toLocaleString()}: ${reading.minutes} minutos leídos, ` +
+        `${reading.saved} nuevos o cambiados, ${reading.malformed} ilegibles`,
     );
-    append(`Guardado local: ${await saveStepSamples(db, deviceId, samples, now)} minutos nuevos o cambiados`);
-
-    if (!hasExpandCapability(expandCapabilities, 143)) return append('Sueño por diccionario: la pulsera no declara la capacidad 143');
-    const file = parseSequenceFile(await downloadFile(link, sleepDetailsFileRequest(now - 2 * 86_400, now)));
-    append(`Sueño (48 h): ${file.records.length} registros`);
-    for (const record of file.records) {
-      const summary = parseSleepSummary(record);
-      const start = summary && sleepStagesStart(summary, hasExpandCapability(expandCapabilities, 199));
-      const stages = start !== undefined && record.details ? parseSleepStages(record.details, start) : [];
-      const minutes = (stage: string) => stages.filter((s) => s.stage === stage).reduce((n, s) => n + (s.end - s.start) / 60, 0);
+    if (reading.sleepError) append(`Sueño sin leer: ${reading.sleepError}`);
+    else append(`Sueño: ${reading.nights.length} registros`);
+    for (const { recordStart, summary, segments } of reading.nights) {
+      const minutes = (stage: string) => segments.filter((s) => s.stage === stage).reduce((n, s) => n + (s.end - s.start) / 60, 0);
       append(
-        `  ${new Date(record.startTime * 1000).toLocaleString()}: score ${summary?.sleepScore ?? '?'}, HRV ${summary?.avgHrv ?? '?'} ms, ` +
+        `  ${new Date(recordStart * 1000).toLocaleString()}: score ${summary.sleepScore ?? '?'}, HRV ${summary.avgHrv ?? '?'} ms, ` +
           `profundo ${minutes('deep')} / ligero ${minutes('light')} / REM ${minutes('rem')} / despierto ${minutes('awake')} min`,
       );
-      if (summary) {
-        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        await saveSleepSession(db, deviceId, { recordStart: record.startTime, recordEnd: record.endTime, timezone, summary, segments: stages });
-        append('  guardada en la base local');
-      }
     }
   }
 

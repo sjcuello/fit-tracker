@@ -22,15 +22,15 @@ const STOPPED = {
 };
 
 // ponytail: one band per phone; choose by address when there is a second one.
-export async function storedDeviceId(db: SqlDatabase): Promise<string | undefined> {
-  const [device] = await db.all<{ id: string }>('SELECT id FROM local_devices LIMIT 1');
-  return device?.id;
+export async function storedDevice(db: SqlDatabase): Promise<{ id: string; address: string } | undefined> {
+  const [device] = await db.all<{ id: string; address: string }>('SELECT id, address FROM local_devices LIMIT 1');
+  return device;
 }
 
 export async function syncDay(kind: DayKind, session: Session): Promise<SyncSummary> {
   const { database, source, manufacturer, model } = DAY_KINDS[kind];
   const db = await openLocalDatabase(database);
-  const id = await storedDeviceId(db);
+  const id = (await storedDevice(db))?.id;
   if (!id) throw new Error('Todavía no hay datos para enviar');
   const deps = { sha256: (data: Uint8Array) => nativeHashes.sha256(data), randomBytes: nativeRandomBytes };
   const account = { id: session.userId, synthetic: session.synthetic };

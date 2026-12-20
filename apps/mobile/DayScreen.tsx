@@ -8,9 +8,10 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { logout, storedSession, type Session } from './api';
+import { readPairedBand } from './band';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { Login } from './Login';
-import { DAY_KINDS, storedDeviceId, syncDay, type DayKind } from './syncDay';
+import { DAY_KINDS, storedDevice, syncDay, type DayKind } from './syncDay';
 
 const SEED = 1;
 /** Simulated days. Yesterday too: the night that ends today starts there. */
@@ -21,7 +22,7 @@ const NO_DATA = 'Sin datos';
 const TEXTS = {
   band: {
     title: 'Mis datos',
-    notice: 'Leídos de tu pulsera con «Reconectar». Se envían solo si tocás Enviar, y solo a la API de tu Mac.',
+    notice: '«Actualizar» lee la pulsera y, si entraste con tu cuenta, envía a la API de tu Mac. Nada se envía a otro lado.',
     empty: 'Todavía no hay lecturas de la pulsera en este teléfono.',
   },
   simulated: {
@@ -44,7 +45,7 @@ interface Day {
 async function load(kind: DayKind, daysAgo: number): Promise<Day> {
   const { database, source } = DAY_KINDS[kind];
   const db = await openLocalDatabase(database);
-  const deviceId = (await storedDeviceId(db)) ?? '';
+  const deviceId = (await storedDevice(db))?.id ?? '';
   const now = new Date();
   const midnight = (shift: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo + shift).getTime();
   const from = midnight(0);
@@ -126,11 +127,10 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
     }
   };
 
-  const send = async () => {
-    if (!session) return;
+  const send = async (session: Session): Promise<string> => {
     if (kind === 'band' && !session.synthetic) {
       const db = await openLocalDatabase(DAY_KINDS.band.database);
-      if (!(await syncOwner(db)) && !(await confirmOwner(session.name))) return setResult('cancelado, no se envió nada');
+      if (!(await syncOwner(db)) && !(await confirmOwner(session.name))) return 'Envío: cancelado, no se envió nada';
     }
     const r = await syncDay(kind, session);
     const parts = [
@@ -140,7 +140,19 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
       [r.deadLetter, 'lote rechazado', 'lotes rechazados'],
     ] as const;
     const sent = parts.filter(([count]) => count).map(([count, one, many]) => plural(count, one, many));
-    setResult(sent.join(', ') || 'No había nada para enviar');
+    return `Envío: ${sent.join(', ') || 'no había nada para enviar'}`;
+  };
+
+  const update = async () => {
+    const reading = await readPairedBand();
+    const read =
+      `Lectura: ${plural(reading.saved, 'minuto nuevo o corregido', 'minutos nuevos o corregidos')} desde el ` +
+      `${new Date(reading.from * 1000).toLocaleDateString('es-AR')} ${time(reading.from * 1000)}` +
+      (reading.malformed ? `, ${plural(reading.malformed, 'ilegible', 'ilegibles')}` : '') +
+      (reading.sleepError ? `. Sueño sin leer (${reading.sleepError})` : `. Noches: ${reading.nights.length}`);
+    // Shown before sending: without a connection the reading is safe in the phone anyway.
+    setResult(read);
+    if (session) setResult(`${read}\n${await send(session)}`);
   };
 
   useEffect(() => {
@@ -174,7 +186,8 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
       <Text style={kind === 'simulated' ? styles.warning : styles.note}>{texts.notice}</Text>
       <View style={styles.row}>
         <Button title="Volver" onPress={onClose} />
-        <Button title={unsent ? `Enviar (${unsent})` : 'Enviar'} onPress={() => void show(daysAgo, send)} disabled={busy || !session} />
+        <Button title={unsent ? `Enviar (${unsent})` : 'Enviar'} onPress={() => session && void show(daysAgo, async () => setResult(await send(session)))} disabled={busy || !session} />
+        {kind === 'band' && <Button title="Actualizar" onPress={() => void show(daysAgo, update)} disabled={busy} />}
         {kind === 'simulated' && <Button title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />}
       </View>
       <View style={styles.row}>
@@ -191,7 +204,7 @@ export function DayScreen({ kind, onClose }: { kind: DayKind; onClose: () => voi
         <Button title="Día siguiente" onPress={() => void show(daysAgo - 1)} disabled={busy || daysAgo === 0} />
       </View>
       {busy && <ActivityIndicator accessibilityLabel="Trabajando" color="#2370cd" />}
-      {result && <Text>Envío: {result}</Text>}
+      {result && <Text>{result}</Text>}
       {error && <Text style={styles.error}>Error: {error}</Text>}
       {day && <DayDetail day={day} empty={texts.empty} />}
       <StatusBar style="auto" />
