@@ -1,5 +1,7 @@
 import {
   apiErrorSchema,
+  dataDeletionResultSchema,
+  DELETION_PHRASE,
   dailySummarySchema,
   deviceSchema,
   devSessionSchema,
@@ -256,5 +258,17 @@ export function profile(token: string | undefined, change?: Profile) {
       'content-type': 'application/json',
     },
     body: JSON.stringify(change),
+  });
+}
+
+/** Deletes the health data of the account; the phrase is the confirmation the API asks for. */
+export function deleteData(token: string | undefined) {
+  return call(dataDeletionResultSchema, '/v1/me/data/delete', {
+    method: 'POST',
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ confirm: DELETION_PHRASE }),
   });
 }

@@ -22,6 +22,7 @@ import { SleepController } from './sleep/sleep.controller.ts';
 import { SleepService } from './sleep/sleep.service.ts';
 import { SyncController } from './sync/sync.controller.ts';
 import { SyncService } from './sync/sync.service.ts';
+import { DataController } from './users/data.controller.ts';
 import { MeController } from './users/me.controller.ts';
 import { UserProfile } from './users/user-profile.entity.ts';
 import { User } from './users/user.entity.ts';
@@ -48,6 +49,7 @@ export class AppModule {
       controllers: [
         HealthController,
         MeController,
+        DataController,
         DevicesController,
         SyncController,
         MetricsController,

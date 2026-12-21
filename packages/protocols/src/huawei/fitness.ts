@@ -12,6 +12,8 @@ export const FITNESS_TOTALS_ID = 0x03;
 export const STEP_COUNT_ID = 0x0a;
 export const STEP_DATA_ID = 0x0b;
 export const AUTOMATIC_HEART_RATE_ID = 0x17;
+/** Same TLV as the heart rate one (GB `SetAutomaticSpoRequest`); what fills the SpO2 of the per-minute records. */
+export const AUTOMATIC_SPO2_ID = 0x24;
 const TIMEOUT_MS = 5_000;
 
 /** One minute of activity. Absent fields were not reported by the band (Gadgetbridge uses -1). */
@@ -119,23 +121,27 @@ function parseMinute(timestamp: number, data: Uint8Array): StepSample {
 
 export const fitnessTotalsRequest = (): Tlv => [{ tag: 0x01, value: new Uint8Array(0) }];
 
-/**
- * Configuration write: turns on the automatic heart rate measurement, which is what fills the heart
- * rate of the per-minute records. Throws if the band answers with an error status.
- */
-export async function enableAutomaticHeartRate(exchange: AuthExchange): Promise<void> {
+/** Configuration write: turns on one automatic measurement. Throws if the band answers with an error status. */
+async function enableAutomatic(exchange: AuthExchange, commandId: number, name: string): Promise<void> {
   const reply = await exchange({
     serviceId: FITNESS_SERVICE_ID,
-    commandId: AUTOMATIC_HEART_RATE_ID,
+    commandId,
     tlv: [{ tag: 0x01, value: tlvValue.bool(true) }],
     sliced: true,
     timeoutMs: TIMEOUT_MS,
   });
   const status = getUint(reply, 0x7f);
   if (status !== undefined && status !== 100_000) {
-    throw new HuaweiCodecError('COMMAND_REJECTED', `Automatic heart rate rejected with status ${status}`);
+    throw new HuaweiCodecError('COMMAND_REJECTED', `Automatic ${name} rejected with status ${status}`);
   }
 }
+
+/** Turns on the automatic heart rate measurement, which fills the heart rate of the per-minute records. */
+export const enableAutomaticHeartRate = (exchange: AuthExchange) =>
+  enableAutomatic(exchange, AUTOMATIC_HEART_RATE_ID, 'heart rate');
+
+/** Turns on the automatic SpO2 measurement, which fills the SpO2 of the per-minute records. */
+export const enableAutomaticSpo2 = (exchange: AuthExchange) => enableAutomatic(exchange, AUTOMATIC_SPO2_ID, 'SpO2');
 
 /** Today's totals, summed over the 0x83 containers. */
 export function parseFitnessTotals(tlv: Tlv): { steps: number; calories: number; distance: number } {

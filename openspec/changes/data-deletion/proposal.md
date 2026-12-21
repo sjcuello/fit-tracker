@@ -4,10 +4,11 @@ La Fase 4 del maestro pide controles de privacidad además de la exportación (`
 
 ## What Changes
 
-- API: borrar los datos de salud propios (minutos, noches, lotes de sincronización) del actor del token, con confirmación explícita; la cuenta y las pulseras quedan, o se borran también si se pide.
-- Web: botón "Borrar mis datos" en el menú de la cuenta, con confirmación escrita.
+- API: `POST /v1/me/data/delete` borra, en una transacción, los minutos, las noches (con sus etapas), los lotes de sincronización y el perfil del actor del token. Pide en el cuerpo la frase exacta `"borrar mis datos"` y devuelve cuántas filas borró de cada cosa.
+- Quedan la cuenta, las pulseras (el teléfono sigue pudiendo enviar), el tema y la sesión.
+- Web: "Borrar mis datos" en el menú de la cuenta; pide escribir la frase antes de enviar.
 - Ownership: nunca se borra nada de otro usuario (prueba A vs B).
-- Fuera de alcance: borrar en la app del teléfono (la base local queda; se documenta), deshacer.
+- Fuera de alcance: borrar lo guardado en el teléfono (queda; lo ya enviado no vuelve a subir solo, porque el outbox ya lo dio por enviado), borrar la cuenta, deshacer.
 
 ## Capabilities
 
@@ -19,4 +20,4 @@ La Fase 4 del maestro pide controles de privacidad además de la exportación (`
 
 ## Impact
 
-- `apps/api` (endpoint y prueba de integración), `packages/contracts`, `apps/web`. Sin migración si alcanza con `DELETE` filtrado por usuario.
+- `packages/contracts/src/deletion.ts`, `apps/api/src/users/data.controller.ts`, `apps/api/src/app.module.ts`, prueba de integración, `apps/web` (botón en el menú de la cuenta). Sin migración: `DELETE` filtrado por `user_id`; las etapas caen por `ON DELETE CASCADE`.

@@ -14,6 +14,7 @@ import {
 import { decodeZeroIv, encodeZeroIv } from './__fixtures__/zero-iv.ts';
 import {
   enableAutomaticHeartRate,
+  enableAutomaticSpo2,
   fetchStepRecords,
   parseFitnessTotals,
   parseMessageCount,
@@ -133,15 +134,17 @@ describe('step data beyond the vectors', () => {
     assert.deepEqual(asked, [0]);
   });
 
-  it('enables automatic heart rate and reports a rejection', async () => {
-    const band = (status: number) => async (req: AuthRequest): Promise<Tlv> => {
+  it('enables automatic heart rate and SpO2, and reports a rejection', async () => {
+    const band = (commandId: number, status: number) => async (req: AuthRequest): Promise<Tlv> => {
       assert.equal(req.serviceId, 0x07);
-      assert.equal(req.commandId, 0x17);
+      assert.equal(req.commandId, commandId);
       assert.deepEqual(serializeTlv(req.tlv), Uint8Array.of(0x01, 0x01, 0x01));
       return [{ tag: 0x7f, value: tlvValue.u32(status) }];
     };
-    await enableAutomaticHeartRate(band(100_000));
-    await assert.rejects(enableAutomaticHeartRate(band(100_009)), { code: 'COMMAND_REJECTED' });
+    await enableAutomaticHeartRate(band(0x17, 100_000));
+    await assert.rejects(enableAutomaticHeartRate(band(0x17, 100_009)), { code: 'COMMAND_REJECTED' });
+    await enableAutomaticSpo2(band(0x24, 100_000));
+    await assert.rejects(enableAutomaticSpo2(band(0x24, 100_009)), { code: 'COMMAND_REJECTED' });
   });
 
   it('leaves out vital signs the band did not measure', () => {

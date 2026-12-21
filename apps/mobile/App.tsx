@@ -1,9 +1,11 @@
 import {
   AUTOMATIC_HEART_RATE_ID,
+  AUTOMATIC_SPO2_ID,
   DEVICE_CONFIG_SERVICE_ID,
   FITNESS_SERVICE_ID,
   FITNESS_TOTALS_ID,
   enableAutomaticHeartRate,
+  enableAutomaticSpo2,
   fitnessTotalsRequest,
   hasExpandCapability,
   linkParamsRequest,
@@ -104,7 +106,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       );
     });
 
-  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate') =>
+  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate' | 'spo2') =>
     withLink(device, async (link) => {
       if (bind) append('Vinculando: aceptá el emparejamiento en la pulsera (30 s)…');
       const caps = await openSession(link, device.address, bind);
@@ -123,6 +125,15 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           append('FC automática: activada');
         } else {
           append('FC automática: la pulsera no declara el comando, no se escribió nada');
+        }
+      }
+      if (write === 'spo2') {
+        // Configuration write: only from the confirmed button.
+        if (supportsCommand(caps, FITNESS_SERVICE_ID, AUTOMATIC_SPO2_ID)) {
+          await enableAutomaticSpo2(link.exchange);
+          append('SpO2 automático: activado');
+        } else {
+          append('SpO2 automático: la pulsera no declara el comando, no se escribió nada');
         }
       }
       if (write === 'setup') {
@@ -161,6 +172,13 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           `profundo ${minutes('deep')} / ligero ${minutes('light')} / REM ${minutes('rem')} / despierto ${minutes('awake')} min`,
       );
     }
+  }
+
+  function confirmSpo2(device: ScanResult) {
+    Alert.alert('SpO2 automático', 'Activa en la pulsera la medición automática de oxígeno en sangre. Gasta algo más de batería.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Activar', onPress: () => authenticateAndRead(device, false, 'spo2') },
+    ]);
   }
 
   function confirmHeartRate(device: ScanResult) {
@@ -221,6 +239,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           <Button title="Reconectar" onPress={() => authenticateAndRead(selected, false)} disabled={busy} />
           <Button title="Configuración inicial" onPress={() => confirmSetup(selected)} disabled={busy} />
           <Button title="FC automática" onPress={() => confirmHeartRate(selected)} disabled={busy} />
+          <Button title="SpO2 automático" onPress={() => confirmSpo2(selected)} disabled={busy} />
         </View>
       )}
       <Text style={[styles.section, { color: colors.text }]}>Registro en vivo</Text>

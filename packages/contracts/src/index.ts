@@ -9,3 +9,4 @@ export * from './auth.ts';
 export * from './export.ts';
 export * from './preferences.ts';
 export * from './profile.ts';
+export * from './deletion.ts';

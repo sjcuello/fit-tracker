@@ -21,6 +21,7 @@ import {
 import { addDays, dayRange, HOUR, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
 import { deviceLabel } from './devices.ts';
+import { DeleteButton } from './DeleteButton.tsx';
 import { ExportButton } from './ExportButton.tsx';
 import { ProfileSection } from './ProfileSection.tsx';
 import {
@@ -350,6 +351,11 @@ function Dashboard(props: {
             <ExportButton
               token={token}
               onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
+            />
+            <DeleteButton
+              token={token}
+              onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
+              onDeleted={() => setReload(n => n + 1)}
             />
             <button
               onClick={() => {
