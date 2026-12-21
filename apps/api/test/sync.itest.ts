@@ -554,8 +554,8 @@ test('daily cuts days at the local midnight, weighs every minute and leaves empt
   const late = { receivedAt: at(2000) };
   await post(
     batch([
-      minute(0, { stepsDelta: 0, heartRateBpm: 60 }),
-      minute(MIDNIGHT - 1, { stepsDelta: 100 }),
+      minute(0, { stepsDelta: 0, heartRateBpm: 60, caloriesRaw: 1500 }),
+      minute(MIDNIGHT - 1, { stepsDelta: 100, caloriesRaw: 2500 }),
       minute(MIDNIGHT, { stepsDelta: 5, heartRateBpm: 100, ...late }),
       ...[1, 2].map(n =>
         minute(MIDNIGHT + n, {
@@ -590,6 +590,7 @@ test('daily cuts days at the local midnight, weighs every minute and leaves empt
     {
       date: '2026-01-01',
       steps: { total: 100, minutes: 2 },
+      calories: { cal: 4000, minutes: 2 },
       heartRate: {
         averageBpm: 60,
         minBpm: 60,
@@ -601,6 +602,7 @@ test('daily cuts days at the local midnight, weighs every minute and leaves empt
     },
     {
       date: '2026-01-02',
+      // Steps without calories: no calories, not 0.
       steps: { total: 5, minutes: 1 },
       // Three minutes of the same local hour: one hour with heart rate.
       heartRate: {
@@ -617,6 +619,7 @@ test('daily cuts days at the local midnight, weighs every minute and leaves empt
   // 90 from the four minutes, not 80 from the two days.
   assert.deepEqual(total, {
     steps: { total: 105, minutes: 3, days: 2 },
+    calories: { cal: 4000, minutes: 2, days: 1 },
     heartRate: {
       averageBpm: 90,
       minBpm: 60,

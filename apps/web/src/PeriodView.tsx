@@ -1,4 +1,8 @@
-import type { DailySummary, DaySummary } from '@fit-tracker/contracts';
+import {
+  kcal,
+  type DailySummary,
+  type DaySummary,
+} from '@fit-tracker/contracts';
 import type { ReactNode } from 'react';
 
 import { Chart, type Scale } from './Chart.tsx';
@@ -23,7 +27,7 @@ export function PeriodView(props: {
   onOpenDay: (date: string) => void;
 }) {
   const { days, total } = props.data.summary;
-  const { steps, heartRate, sleep } = total;
+  const { steps, calories, heartRate, sleep } = total;
   const passed = days.filter(d => d.date <= props.data.today);
   const of = (withData: number) => `${withData} de ${passed.length} días`;
   const { today, todayHours } = props.data;
@@ -67,6 +71,11 @@ export function PeriodView(props: {
           label="Pasos por día con datos"
           value={steps && number(steps.total / steps.days)}
           detail={steps && `Promedio de ${of(steps.days)}`}
+        />
+        <Tile
+          label="Calorías por día con datos"
+          value={calories && `${number(kcal(calories.cal / calories.days))} kcal`}
+          detail={calories && `Promedio de ${of(calories.days)}, según la pulsera`}
         />
         <Tile
           label="FC promedio"
@@ -201,6 +210,7 @@ export function PeriodView(props: {
                 <th scope="col">Día</th>
                 <th scope="col">Pasos</th>
                 <th scope="col">Minutos con pasos</th>
+                <th scope="col">Calorías</th>
                 <th scope="col">FC promedio</th>
                 <th scope="col">FC mínima y máxima</th>
                 <th scope="col">Horas con FC</th>
@@ -221,6 +231,9 @@ export function PeriodView(props: {
                   </th>
                   <td>{d.steps ? number(d.steps.total) : MISSING}</td>
                   <td>{d.steps?.minutes ?? 0}</td>
+                  <td>
+                    {d.calories ? `${number(kcal(d.calories.cal))} kcal` : MISSING}
+                  </td>
                   <td>
                     {d.heartRate
                       ? `${number(d.heartRate.averageBpm)} lpm`

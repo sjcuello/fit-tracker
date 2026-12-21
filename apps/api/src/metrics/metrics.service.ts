@@ -24,6 +24,8 @@ interface DayRow {
   date: string;
   steps: number | null;
   step_minutes: number | null;
+  cal: number | null;
+  cal_minutes: number | null;
   hr_sum: number | null;
   hr_minutes: number | null;
   hr_min: number | null;
@@ -39,6 +41,9 @@ const toDay = (r: DayRow): DaySummary => ({
   // A day without a measured minute has no steps; a measured 0 does.
   ...(r.step_minutes
     ? { steps: { total: r.steps!, minutes: r.step_minutes } }
+    : {}),
+  ...(r.cal_minutes
+    ? { calories: { cal: r.cal!, minutes: r.cal_minutes } }
     : {}),
   ...(r.hr_minutes
     ? {
@@ -67,6 +72,7 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 /** The range from the sums of its days: every minute weighs the same, whatever its day. */
 function total(rows: DayRow[]): DailySummary['total'] {
   const steps = rows.filter(r => r.step_minutes);
+  const calories = rows.filter(r => r.cal_minutes);
   const heart = rows.filter(r => r.hr_minutes);
   const nights = rows.filter(r => r.sessions);
   const scored = nights.filter(r => r.sleep_score !== null);
@@ -78,6 +84,15 @@ function total(rows: DayRow[]): DailySummary['total'] {
             total: sum(steps.map(r => r.steps!)),
             minutes: sum(steps.map(r => r.step_minutes!)),
             days: steps.length,
+          },
+        }
+      : {}),
+    ...(calories.length
+      ? {
+          calories: {
+            cal: sum(calories.map(r => r.cal!)),
+            minutes: sum(calories.map(r => r.cal_minutes!)),
+            days: calories.length,
           },
         }
       : {}),
@@ -172,6 +187,7 @@ export class MetricsService {
        ), minutes AS (
          SELECT (m.bucket_start AT TIME ZONE $6)::date AS day,
            sum(m.steps_delta)::int AS steps, count(m.steps_delta)::int AS step_minutes,
+           sum(m.calories_raw)::int AS cal, count(m.calories_raw)::int AS cal_minutes,
            sum(m.heart_rate_bpm)::int AS hr_sum, count(m.heart_rate_bpm)::int AS hr_minutes,
            min(m.heart_rate_bpm)::int AS hr_min, max(m.heart_rate_bpm)::int AS hr_max,
            count(DISTINCT date_trunc('hour', m.bucket_start AT TIME ZONE $6))
@@ -192,7 +208,7 @@ export class MetricsService {
          ) x
          ORDER BY day, longest_minutes DESC, end_at
        )
-       SELECT to_char(d, 'YYYY-MM-DD') AS date, m.steps, m.step_minutes, m.hr_sum, m.hr_minutes,
+       SELECT to_char(d, 'YYYY-MM-DD') AS date, m.steps, m.step_minutes, m.cal, m.cal_minutes, m.hr_sum, m.hr_minutes,
          m.hr_min, m.hr_max, m.hr_hours, n.sessions, n.longest_minutes, n.sleep_score
        FROM generate_series($4::date, $5::date - 1, interval '1 day') d
        LEFT JOIN minutes m ON m.day = d::date

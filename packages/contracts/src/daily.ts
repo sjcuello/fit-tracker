@@ -29,6 +29,8 @@ export const dailyQuerySchema = z
 
 /** Deltas of the measured minutes, added up. */
 const stepsSchema = z.strictObject({ total: count, minutes: count });
+/** Small calories, as the band sends them (`kcal()` converts), and the minutes that have them. */
+const caloriesSchema = z.strictObject({ cal: count, minutes: count });
 /** Weighted by minute: the average of every measured minute, not of daily averages. */
 const heartRateSchema = z.strictObject({
   averageBpm: z.number().positive(),
@@ -44,6 +46,7 @@ const scoreSchema = z.number().nonnegative();
 export const daySummarySchema = z.strictObject({
   date: localDate,
   steps: stepsSchema.optional(),
+  calories: caloriesSchema.optional(),
   heartRate: heartRateSchema.optional(),
   /** The sessions that end this day; the longest one stands for it, never their sum. */
   sleep: z
@@ -66,6 +69,7 @@ export const dailySummarySchema = z.strictObject({
   /** The whole range, from the minutes and sessions themselves. Each one says how many days it covers. */
   total: z.strictObject({
     steps: stepsSchema.extend({ days }).optional(),
+    calories: caloriesSchema.extend({ days }).optional(),
     heartRate: heartRateSchema.extend({ days }).optional(),
     sleep: z
       .strictObject({
