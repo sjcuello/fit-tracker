@@ -603,11 +603,12 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
   const heart = hours.filter((h) => h.heartRateMinutes > 0);
   const calories = hours.filter((h) => h.calories !== undefined);
   const stress = hours.filter((h) => h.stressCount > 0);
+  const spo2 = hours.filter((h) => h.spo2Count > 0);
   const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
   const coverage = heartRateCoverage(hours, day.from, day.until);
   const all = Array.from({ length: Math.ceil((day.until - day.from) / HOUR) }, (_, i) => {
     const start = day.from + i * HOUR;
-    return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0 };
+    return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0, spo2Count: 0 };
   });
   return (
     <>
@@ -630,6 +631,16 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
           ? {
               value: range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))),
               detail: `puntaje de la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}`,
+            }
+          : {})}
+      />
+      <Metric
+        title="SpO2"
+        color={colors.heart}
+        {...(spo2.length
+          ? {
+              value: `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %`,
+              detail: `oxígeno en sangre, mínimo y máximo · ${plural(sum(spo2.map((h) => h.spo2Count)), 'medición', 'mediciones')}`,
             }
           : {})}
       />

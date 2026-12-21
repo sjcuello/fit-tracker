@@ -288,6 +288,10 @@ export interface HourSummary {
   stressCount: number;
   stressMin?: number;
   stressMax?: number;
+  /** SpO2 % of the minutes of this hour that have one; absent when none. */
+  spo2Count: number;
+  spo2Min?: number;
+  spo2Max?: number;
 }
 
 /** The hours of [from, to) that have any measured minute. Epoch milliseconds. */
@@ -309,10 +313,14 @@ export async function readHours(
     stress_count: number;
     stress_min: number | null;
     stress_max: number | null;
+    spo2_count: number;
+    spo2_min: number | null;
+    spo2_max: number | null;
   }>(
     `SELECT CAST((bucket_start - ?) / 3600000 AS INTEGER) AS hour, count(steps) AS step_minutes, sum(steps) AS steps, sum(calories_raw) AS calories,
        count(heart_rate) AS hr_minutes, min(heart_rate) AS hr_min, max(heart_rate) AS hr_max,
-       count(stress) AS stress_count, min(stress) AS stress_min, max(stress) AS stress_max
+       count(stress) AS stress_count, min(stress) AS stress_min, max(stress) AS stress_max,
+       count(spo2) AS spo2_count, min(spo2) AS spo2_min, max(spo2) AS spo2_max
      FROM minute_metrics WHERE device_id = ? AND source = ? AND bucket_start >= ? AND bucket_start < ?
      GROUP BY hour ORDER BY hour`,
     [from, deviceId, source, from, to],
@@ -328,6 +336,9 @@ export async function readHours(
     stressCount: r.stress_count,
     stressMin: r.stress_min ?? undefined,
     stressMax: r.stress_max ?? undefined,
+    spo2Count: r.spo2_count,
+    spo2Min: r.spo2_min ?? undefined,
+    spo2Max: r.spo2_max ?? undefined,
   }));
 }
 

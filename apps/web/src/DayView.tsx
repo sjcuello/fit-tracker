@@ -31,6 +31,8 @@ export interface DayData {
   calories: Point[];
   /** The band's stress score, one point per measurement (~every 30 min). */
   stress: Point[];
+  /** SpO2 %, one point per measured minute. */
+  spo2: Point[];
   /** The ones that end this day. */
   nights: SleepNight[];
   /** The local date of the day. */
@@ -48,6 +50,7 @@ export function DayView({ data }: { data: DayData }) {
   const totalSteps = summarize(steps);
   const calories = summarize(data.calories);
   const stress = summarize(data.stress);
+  const spo2 = summarize(data.spo2);
   const heart = summarize(heartRate);
   const night = mainNight(nights);
   const stepHours = hourly(steps, from, to).filter(h => h.start < until);
@@ -117,6 +120,19 @@ export function DayView({ data }: { data: DayData }) {
           detail={
             stress &&
             `Puntaje de la pulsera, mínimo y máximo · ${stress.minutes} ${stress.minutes === 1 ? 'medición' : 'mediciones'}`
+          }
+        />
+        <Tile
+          label="SpO2"
+          value={
+            spo2 &&
+            (spo2.min === spo2.max
+              ? `${spo2.min}\u00a0%`
+              : `${spo2.min}\u00a0– ${spo2.max}\u00a0%`)
+          }
+          detail={
+            spo2 &&
+            `Oxígeno en sangre, mínimo y máximo · ${spo2.minutes} ${spo2.minutes === 1 ? 'medición' : 'mediciones'}`
           }
         />
         <Tile

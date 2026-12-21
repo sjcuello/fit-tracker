@@ -278,11 +278,13 @@ function Dashboard(props: {
           addDays(date, 1 - BASELINE_DAYS),
           me.timezone,
         ).from;
-        const [steps, heartRate, calories, stress, recentNights] = await Promise.all([
+        const [steps, heartRate, calories, stress, spo2, recentNights] =
+          await Promise.all([
           timeseries(token, 'steps', query, range, abort.signal),
           timeseries(token, 'heartRate', query, range, abort.signal),
           timeseries(token, 'calories', query, range, abort.signal),
           timeseries(token, 'stress', query, range, abort.signal),
+          timeseries(token, 'spo2', query, range, abort.signal),
           sleepNights(
             token,
             query,
@@ -301,6 +303,7 @@ function Dashboard(props: {
             heartRate,
             calories,
             stress,
+            spo2,
             nights: recentNights.filter(
               n => Date.parse(n.endAt) >= range.from,
             ),

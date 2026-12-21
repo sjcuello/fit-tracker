@@ -225,6 +225,30 @@ test('readHours sums the calories of the band and leaves them out of an hour wit
   assert.deepEqual(hours.map(h => h.calories), [4000, undefined]);
 });
 
+test('readHours gives the SpO2 range of an hour and leaves it out of an hour without any', async () => {
+  const db = await freshDb();
+  await saveStepSamples(
+    db,
+    'dev-1',
+    [
+      { timestamp: 0, spo2: 98, unknown: [] },
+      { timestamp: 60, spo2: 95, unknown: [] },
+      { timestamp: 120, steps: 3, unknown: [] },
+      { timestamp: 3600, steps: 1, unknown: [] },
+    ],
+    7200,
+    1,
+  );
+  const hours = await readHours(db, 'dev-1', 'huawei_history', 0, 7_200_000);
+  assert.deepEqual(
+    hours.map(h => [h.spo2Count, h.spo2Min, h.spo2Max]),
+    [
+      [2, 95, 98],
+      [0, undefined, undefined],
+    ],
+  );
+});
+
 test('exportLocal writes every record with null for what was not measured, and no band address', async () => {
   const db = await freshDb();
   await saveStepSamples(db, 'dev-1', [{ timestamp: 60, steps: 10, unknown: [] }], 120, 1_000);
