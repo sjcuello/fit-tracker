@@ -1,10 +1,10 @@
 import type { Device } from '@fit-tracker/contracts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ApiFailure, syncStatus } from './api.ts';
 import { syncLines, type SyncLine } from './sync.ts';
 
-/** Read when opened: looking at the page does not wake the database. */
+/** Read when Ajustes opens: the day view does not wake the database for it. */
 export function SyncSection(props: {
   token?: string;
   devices: readonly Device[];
@@ -30,13 +30,12 @@ export function SyncSection(props: {
     );
   };
 
+  // Once per visit to Ajustes; load only sets state.
+  useEffect(load, [token]);
+
   return (
-    <details
-      className="sync"
-      onToggle={e => {
-        if (e.currentTarget.open) load();
-      }}>
-      <summary>Sincronización</summary>
+    <section className="card sync">
+      <h2>Sincronización</h2>
       {lines?.length === 0 && <p>Tu cuenta todavía no tiene pulseras.</p>}
       {lines?.map(line => (
         <div key={line.deviceId}>
@@ -65,6 +64,6 @@ export function SyncSection(props: {
         Es lo que recibió el servidor. Lo que el teléfono todavía no subió no
         figura acá.
       </p>
-    </details>
+    </section>
   );
 }

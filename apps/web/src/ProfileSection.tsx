@@ -60,8 +60,8 @@ export function ProfileSection(props: {
   };
 
   return (
-    <details className="profile">
-      <summary>Perfil</summary>
+    <section className="card profile">
+      <h2>Perfil</h2>
       {form && (
         <form onSubmit={save}>
           {FIELDS.map(({ key, label, mode, ...field }) => (
@@ -100,6 +100,6 @@ export function ProfileSection(props: {
       <p className="note">
         Solo en tu cuenta: no se manda a la pulsera. Lo vacío queda sin dato.
       </p>
-    </details>
+    </section>
   );
 }

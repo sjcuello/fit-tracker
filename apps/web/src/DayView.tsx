@@ -66,7 +66,7 @@ export function DayView({ data }: { data: DayData }) {
   const elapsed = Math.floor((until - from) / MINUTE);
   const heartCoverage = coverage(heartRate, from, to, until);
   const covered = (minutes: number) =>
-    `${number(minutes)} de ${number(elapsed)} min medidos`;
+    `${number(minutes)} de ${number(elapsed)} min`;
   const xTicks = hourly([], from, to).map(h => ({
     at: h.start,
     label: time(h.start),
@@ -95,47 +95,10 @@ export function DayView({ data }: { data: DayData }) {
           detail={totalSteps && covered(totalSteps.minutes)}
         />
         <Tile
-          label="Calorías"
-          value={calories && `${number(kcal(calories.sum))} kcal`}
-          detail={calories && 'Según la pulsera'}
-        />
-        <Tile
-          label="FC promedio"
-          value={heart && `${number(heart.average)} lpm`}
+          label="Frecuencia cardíaca"
+          value={heart && `${number(heart.average)}\u00a0lpm`}
           detail={
-            heart && `FC en ${heartCoverage.hours} de ${heartCoverage.of} horas`
-          }
-        />
-        <Tile
-          label="FC mínima y máxima"
-          // No-break spaces: the line may only break after the dash, never before "lpm".
-          value={heart && `${heart.min}\u00a0– ${heart.max}\u00a0lpm`}
-        />
-        <Tile
-          label="Estrés"
-          // One value when the day has a single measurement.
-          value={
-            stress &&
-            (stress.min === stress.max
-              ? `${stress.min}`
-              : `${stress.min}\u00a0– ${stress.max}`)
-          }
-          detail={
-            stress &&
-            `Puntaje de la pulsera, mínimo y máximo · ${stress.minutes} ${stress.minutes === 1 ? 'medición' : 'mediciones'}`
-          }
-        />
-        <Tile
-          label="SpO2"
-          value={
-            spo2 &&
-            (spo2.min === spo2.max
-              ? `${spo2.min}\u00a0%`
-              : `${spo2.min}\u00a0– ${spo2.max}\u00a0%`)
-          }
-          detail={
-            spo2 &&
-            `Oxígeno en sangre, mínimo y máximo · ${spo2.minutes} ${spo2.minutes === 1 ? 'medición' : 'mediciones'}`
+            heart && `${heart.min}–${heart.max} lpm en el día`
           }
         />
         <Tile
@@ -150,15 +113,50 @@ export function DayView({ data }: { data: DayData }) {
               : `Puntaje ${night.sleepScore}`
           }
         />
+        <Tile
+          label="SpO2"
+          value={
+            spo2 &&
+            (spo2.min === spo2.max
+              ? `${spo2.min}\u00a0%`
+              : `${spo2.min}–${spo2.max}\u00a0%`)
+          }
+          detail={
+            spo2 &&
+            `${spo2.minutes} ${spo2.minutes === 1 ? 'medición' : 'mediciones'}`
+          }
+        />
+        <Tile
+          label="Estrés"
+          // One value when the day has a single measurement.
+          value={
+            stress &&
+            (stress.min === stress.max
+              ? `${stress.min}`
+              : `${stress.min}–${stress.max}`)
+          }
+          detail={
+            stress &&
+            `${stress.minutes} ${stress.minutes === 1 ? 'medición' : 'mediciones'}`
+          }
+        />
+        <Tile
+          label="Calorías"
+          value={calories && `${number(kcal(calories.sum))}\u00a0kcal`}
+          detail={calories && 'Según la pulsera'}
+        />
       </dl>
       {time(last) && (
         <p className="caption">Último dato del día: {time(last)}</p>
       )}
 
+      <div className="charts">
       <section className="card">
         <h2>Frecuencia cardíaca</h2>
         <p className="caption">
-          Latidos por minuto. La línea se corta después de 5 minutos sin datos.{' '}
+          Latidos por minuto
+          {heart && `, medidos en ${heartCoverage.hours} de ${heartCoverage.of} horas`}. La
+          línea se corta después de 5 minutos sin datos.{' '}
           <MissingKey />
         </p>
         {heart ? (
@@ -309,14 +307,17 @@ export function DayView({ data }: { data: DayData }) {
         </details>
       </section>
 
-      <WorkoutsView workouts={data.workouts} timeZone={timeZone} />
+      </div>
 
-      <SleepView
-        nights={nights}
-        recentNights={data.recentNights}
-        date={data.date}
-        timeZone={timeZone}
-      />
+      <div className="split">
+        <SleepView
+          nights={nights}
+          recentNights={data.recentNights}
+          date={data.date}
+          timeZone={timeZone}
+        />
+        <WorkoutsView workouts={data.workouts} timeZone={timeZone} />
+      </div>
     </>
   );
 }

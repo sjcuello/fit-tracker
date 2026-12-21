@@ -28,11 +28,13 @@ import { ProfileSection } from './ProfileSection.tsx';
 import { SyncSection } from './SyncSection.tsx';
 import { SOURCES } from './sync.ts';
 import {
+  longDay,
   periodRange,
   periodTitle,
   shiftPeriod,
   type Period,
 } from './period.ts';
+import { DEV, readRoute, routeHash, type Route, type Section } from './route.ts';
 import { PeriodView, type PeriodData } from './PeriodView.tsx';
 import { BASELINE_DAYS } from './sleep.ts';
 import { applyTheme, localTheme } from './theme.ts';
@@ -44,6 +46,7 @@ type Shown =
   | { view: Period; data: PeriodData };
 
 const LABELS: Record<View, string> = { day: 'Día', week: 'Semana', month: 'Mes' };
+
 const THEME_LABELS: Record<Theme, string> = {
   system: 'Sistema',
   light: 'Claro',
@@ -180,10 +183,10 @@ function Login(props: {
           {error}
         </p>
       )}
-      {ON_THIS_MAC && (
-        <>
-          <h2>Datos simulados</h2>
-          <p>Usuarios inventados de desarrollo, sin contraseña.</p>
+      {DEV && ON_THIS_MAC && (
+        <details className="dev">
+          <summary>Desarrollo: usuarios simulados</summary>
+          <p className="caption">Inventados, sin contraseña.</p>
           <div className="row">
             <button disabled={busy} onClick={() => enterAs('alice')}>
               Entrar como Alice
@@ -192,7 +195,7 @@ function Login(props: {
               Entrar como Bob
             </button>
           </div>
-        </>
+        </details>
       )}
     </main>
   );
@@ -210,15 +213,37 @@ function Dashboard(props: {
 }) {
   const { token, me, devices } = props.session;
   const { onLogout } = props;
-  const latest = devices.toSorted((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  )[0];
+  const expired = () => onLogout('La sesión venció. Volvé a entrar.');
   const today = localDate(Date.now(), me.timezone);
-  const [date, setDate] = useState(today);
-  const [view, setView] = useState<View>('day');
-  const [deviceId, setDeviceId] = useState(latest?.id);
-  const [source, setSource] = useState(sourceOf(latest));
+  const [route, setRoute] = useState(() => readRoute(location.hash));
+  useEffect(() => {
+    const follow = () => setRoute(readRoute(location.hash));
+    addEventListener('hashchange', follow);
+    return () => removeEventListener('hashchange', follow);
+  }, []);
+  const go = (next: Route) => {
+    location.hash = routeHash(next);
+  };
+  const date = route.date && route.date < today ? route.date : today;
+  const view: View = route.section === 'tendencias' ? route.period : 'day';
+  const [deviceId, setDeviceId] = useState(() => {
+    const saved = localStorage.getItem(DEVICE_KEY);
+    return devices.some(d => d.id === saved) ? saved! : defaultDevice(devices)?.id;
+  });
+  const device = devices.find(d => d.id === deviceId);
+  const [source, setSource] = useState(sourceOf(device));
+  const chooseDevice = (id: string) => {
+    localStorage.setItem(DEVICE_KEY, id);
+    setDeviceId(id);
+    setSource(sourceOf(devices.find(d => d.id === id)));
+  };
   const [reload, setReload] = useState(0);
+  // Fresh data when coming back to the tab, instead of a reload button.
+  useEffect(() => {
+    const back = () => document.visibilityState === 'visible' && setReload(n => n + 1);
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   const [shown, setShown] = useState<Shown>();
   const [error, setError] = useState<unknown>();
   const [loading, setLoading] = useState(false);
@@ -245,13 +270,13 @@ function Dashboard(props: {
     setThemeError(undefined);
     preferences(token, { theme: next }).catch((failure: unknown) => {
       if (failure instanceof ApiFailure && failure.kind === 'unauthenticated')
-        return onLogout('La sesión venció. Volvé a entrar.');
+        return expired();
       setThemeError(failure);
     });
   };
 
   useEffect(() => {
-    if (!deviceId) return;
+    if (!deviceId || (route.section !== 'hoy' && route.section !== 'tendencias')) return;
     const abort = new AbortController();
     const load = async () => {
       setLoading(true);
@@ -327,134 +352,141 @@ function Dashboard(props: {
     void load();
     return () => abort.abort();
     // onLogout only sets state of App.
-  }, [token, me.timezone, deviceId, source, date, view, today, reload]);
+  }, [token, me.timezone, deviceId, source, date, view, today, reload, route.section]);
 
   const move = (steps: number) => {
     const next =
       view === 'day' ? addDays(date, steps) : shiftPeriod(view, date, steps);
-    setDate(next < today ? next : today);
+    go({ ...route, date: next < today ? next : undefined });
   };
   const atEnd =
     view === 'day' ? date >= today : periodRange(view, date).to > today;
+  const sections: [Section, string][] = [
+    ['hoy', 'Hoy'],
+    ['tendencias', 'Tendencias'],
+    ['ajustes', 'Ajustes'],
+    ...(DEV ? [['desarrollo', 'Desarrollo'] as [Section, string]] : []),
+  ];
+  const real = devices.filter(d => sourceOf(d) !== 'simulator');
 
   return (
-    <main>
-      <header>
-        <h1>Fit Tracker</h1>
-        <label className="inline">
-          <span className="wide">Tema</span>
-          <select
-            aria-label="Tema"
-            value={theme}
-            onChange={e => chooseTheme(e.target.value as Theme)}>
-            {Object.entries(THEME_LABELS).map(([value, name]) => (
-              <option key={value} value={value}>
+    <>
+      {source === 'simulator' && (
+        <p className="simulated">
+          <span aria-hidden="true">⚠</span> Datos simulados: son inventados, no
+          son mediciones de nadie.
+        </p>
+      )}
+      <header className="bar">
+        <div className="bar-inner">
+          <strong className="brand">Fit Tracker</strong>
+          <nav aria-label="Secciones">
+            {sections.map(([section, name]) => (
+              <a
+                key={section}
+                href={routeHash({ ...route, section })}
+                aria-current={route.section === section ? 'page' : undefined}>
                 {name}
-              </option>
+              </a>
             ))}
-          </select>
-        </label>
-        {/* Name, export and logout fold into one button: one line on a phone. */}
-        <details
-          className="account"
-          // Esc closes the menu and leaves the focus on its button.
-          onKeyDown={e => {
-            const menu = e.currentTarget;
-            if (e.key !== 'Escape' || !menu.open) return;
-            menu.open = false;
-            menu.querySelector('summary')?.focus();
-          }}>
-          <summary>{me.displayName}</summary>
-          <div>
-            <ExportButton
-              token={token}
-              onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
-            />
-            <DeleteButton
-              token={token}
-              onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
-              onDeleted={() => setReload(n => n + 1)}
-            />
-            <button
-              onClick={() => {
-                setLeaveError(undefined);
-                logout(props.session).then(() => onLogout(), setLeaveError);
-              }}>
-              Cerrar sesión
-            </button>
-          </div>
-        </details>
-      </header>
-      {leaveError !== undefined && (
-        <p role="alert" className="error">
-          La sesión sigue abierta. {describe(leaveError)}
-        </p>
-      )}
-      {themeError !== undefined && (
-        <p role="alert" className="error">
-          El tema se aplicó acá pero no se guardó en tu cuenta.{' '}
-          {describe(themeError)}
-        </p>
-      )}
-
-      {!deviceId ? (
-        <p className="empty">
-          {token
-            ? 'Este usuario no tiene pulseras. Para cargar datos simulados: pnpm simulate alice, o bob.'
-            : 'Tu cuenta todavía no tiene pulseras ni datos.'}
-        </p>
-      ) : (
-        <>
-          <div className="row filters">
-            <label>
-              Ver
-              <select
-                value={view}
-                onChange={e => setView(e.target.value as View)}>
-                {Object.entries(LABELS).map(([value, name]) => (
-                  <option key={value} value={value}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="row day">
+          </nav>
+          {/* Name, export and logout fold into one button: one line on a phone. */}
+          <details
+            className="account"
+            // Esc closes the menu and leaves the focus on its button.
+            onKeyDown={e => {
+              const menu = e.currentTarget;
+              if (e.key !== 'Escape' || !menu.open) return;
+              menu.open = false;
+              menu.querySelector('summary')?.focus();
+            }}>
+            <summary aria-label={`Cuenta de ${me.displayName}`}>
+              <span aria-hidden="true" className="avatar">
+                {me.displayName.slice(0, 1).toUpperCase()}
+              </span>
+            </summary>
+            <div>
+              <strong>{me.displayName}</strong>
               <button
-                aria-label={`${LABELS[view]} anterior`}
-                onClick={() => move(-1)}>
-                ‹
-              </button>
-              <label>
-                Fecha
-                <input
-                  type="date"
-                  value={date}
-                  max={today}
-                  onChange={e => {
-                    const { value } = e.target;
-                    if (value && value <= today) setDate(value);
-                  }}
-                />
-              </label>
-              <button
-                aria-label={`${LABELS[view]} siguiente`}
-                disabled={atEnd}
-                onClick={() => move(1)}>
-                ›
+                onClick={() => {
+                  setLeaveError(undefined);
+                  logout(props.session).then(() => onLogout(), setLeaveError);
+                }}>
+                Cerrar sesión
               </button>
             </div>
-            {/* With one device there is nothing to choose: its source follows from it. */}
-            {devices.length > 1 && (
-              <>
+          </details>
+        </div>
+      </header>
+      <main>
+        {leaveError !== undefined && (
+          <p role="alert" className="error">
+            La sesión sigue abierta. {describe(leaveError)}
+          </p>
+        )}
+        {themeError !== undefined && (
+          <p role="alert" className="error">
+            El tema se aplicó acá pero no se guardó en tu cuenta.{' '}
+            {describe(themeError)}
+          </p>
+        )}
+
+        {route.section === 'ajustes' && (
+          <div className="settings">
+            <h1>Ajustes</h1>
+            <section className="card">
+              <h2>Apariencia</h2>
+              <div className="segmented" role="group" aria-label="Tema">
+                {Object.entries(THEME_LABELS).map(([value, name]) => (
+                  <button
+                    key={value}
+                    aria-pressed={theme === value}
+                    onClick={() => chooseTheme(value as Theme)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </section>
+            {real.length > 1 && (
+              <section className="card">
+                <h2>Pulsera</h2>
+                <label>
+                  La que se muestra en Hoy y Tendencias
+                  <select value={deviceId} onChange={e => chooseDevice(e.target.value)}>
+                    {real.map(d => (
+                      <option key={d.id} value={d.id}>
+                        {deviceLabel(d, devices, me.timezone)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </section>
+            )}
+            <SyncSection token={token} devices={devices} timeZone={me.timezone} onExpired={expired} />
+            <ProfileSection token={token} onExpired={expired} />
+            <section className="card">
+              <h2>Tus datos</h2>
+              <div className="row">
+                <ExportButton token={token} onExpired={expired} />
+                <DeleteButton token={token} onExpired={expired} onDeleted={() => setReload(n => n + 1)} />
+              </div>
+            </section>
+          </div>
+        )}
+
+        {route.section === 'desarrollo' && (
+          <div className="settings">
+            <h1>Desarrollo</h1>
+            <p className="caption">
+              Solo en la versión de desarrollo. Lo que elijas acá cambia lo que
+              muestran Hoy y Tendencias.
+            </p>
+            <section className="card">
+              <h2>Pulsera y fuente</h2>
+              <div className="row filters">
                 <label>
                   Pulsera
-                  <select
-                    value={deviceId}
-                    onChange={e => {
-                      const { value } = e.target;
-                      setDeviceId(value);
-                      setSource(sourceOf(devices.find(d => d.id === value)));
-                    }}>
+                  <select value={deviceId} onChange={e => chooseDevice(e.target.value)}>
                     {devices.map(d => (
                       <option key={d.id} value={d.id}>
                         {deviceLabel(d, devices, me.timezone)}
@@ -464,9 +496,7 @@ function Dashboard(props: {
                 </label>
                 <label>
                   Fuente
-                  <select
-                    value={source}
-                    onChange={e => setSource(e.target.value as Source)}>
+                  <select value={source} onChange={e => setSource(e.target.value as Source)}>
                     {Object.entries(SOURCES).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
@@ -474,60 +504,101 @@ function Dashboard(props: {
                     ))}
                   </select>
                 </label>
-              </>
-            )}
-            <button onClick={() => setReload(n => n + 1)}>Actualizar</button>
+                <button onClick={() => setReload(n => n + 1)}>Volver a pedir los datos</button>
+              </div>
+              <p className="caption">
+                Datos simulados: pnpm simulate alice --days 7 (o bob). Para
+                entrar como Alice o Bob, cerrá sesión: los botones están en el
+                login de esta Mac.
+              </p>
+            </section>
           </div>
+        )}
 
-          {source === 'simulator' && (
-            <p className="simulated">
-              <span aria-hidden="true">⚠</span> Datos simulados: son
-              inventados, no son mediciones de nadie.
+        {(route.section === 'hoy' || route.section === 'tendencias') &&
+          (!deviceId ? (
+            <p className="empty">
+              {DEV
+                ? 'Este usuario no tiene pulseras. Para cargar datos simulados: pnpm simulate alice, o bob.'
+                : 'Tu cuenta todavía no tiene pulseras ni datos.'}
             </p>
-          )}
-          <p role="status" className="status">
-            {loading ? 'Cargando…' : ''}
-          </p>
-          {error !== undefined && (
-            <p role="alert" className="error">
-              {describe(error)} {isDown(error) && START_API}
-            </p>
-          )}
-          {shown && (
-            <div className={loading ? 'stale' : undefined} aria-busy={loading}>
-              {shown.view === 'day' ? (
-                <DayView data={shown.data} />
-              ) : (
-                <>
-                  <h2>
-                    {periodTitle(
-                      shown.view,
-                      shown.data.summary.days[0]!.date,
-                    )}
-                  </h2>
-                  <PeriodView
-                    data={shown.data}
-                    onOpenDay={day => {
-                      setView('day');
-                      setDate(day);
+          ) : (
+            <>
+              <div className="pager">
+                <button aria-label={`${LABELS[view]} anterior`} onClick={() => move(-1)}>
+                  ‹
+                </button>
+                <div className="when">
+                  <h1 aria-live="polite">
+                    {view === 'day'
+                      ? date === today
+                        ? `Hoy, ${longDay(date)}`
+                        : capitalize(longDay(date))
+                      : periodTitle(view, date)}
+                  </h1>
+                  <input
+                    type="date"
+                    aria-label="Elegir fecha"
+                    value={date}
+                    max={today}
+                    onChange={e => {
+                      const { value } = e.target;
+                      if (value && value <= today) go({ ...route, date: value < today ? value : undefined });
                     }}
                   />
-                </>
+                </div>
+                <button aria-label={`${LABELS[view]} siguiente`} disabled={atEnd} onClick={() => move(1)}>
+                  ›
+                </button>
+                {view !== 'day' && (
+                  <div className="segmented" role="group" aria-label="Período">
+                    {(['week', 'month'] as const).map(period => (
+                      <button
+                        key={period}
+                        aria-pressed={route.period === period}
+                        onClick={() => go({ ...route, period })}>
+                        {LABELS[period]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {view === 'day' && date !== today && (
+                  <a className="today" href={routeHash({ ...route, date: undefined })}>
+                    Ir a hoy
+                  </a>
+                )}
+              </div>
+              <p role="status" className="status">
+                {loading ? 'Cargando…' : ''}
+              </p>
+              {error !== undefined && (
+                <p role="alert" className="error">
+                  {describe(error)} {isDown(error) && START_API}
+                </p>
               )}
-            </div>
-          )}
-        </>
-      )}
-      <SyncSection
-        token={token}
-        devices={devices}
-        timeZone={me.timezone}
-        onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
-      />
-      <ProfileSection
-        token={token}
-        onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
-      />
-    </main>
+              {shown && shown.view === view && (
+                <div className={loading ? 'stale' : undefined} aria-busy={loading}>
+                  {shown.view === 'day' ? (
+                    <DayView data={shown.data} />
+                  ) : (
+                    <PeriodView
+                      data={shown.data}
+                      onOpenDay={day => go({ section: 'hoy', period: route.period, date: day })}
+                    />
+                  )}
+                </div>
+              )}
+            </>
+          ))}
+      </main>
+    </>
   );
 }
+
+const capitalize = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+const DEVICE_KEY = 'fit-tracker.device';
+/** The real band used last; the simulator only when there is nothing else. */
+const defaultDevice = (devices: readonly Device[]) =>
+  devices
+    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .toSorted((a, b) => Number(sourceOf(a) === 'simulator') - Number(sourceOf(b) === 'simulator'))[0];

@@ -74,20 +74,16 @@ export function PeriodView(props: {
         />
         <Tile
           label="Calorías por día con datos"
-          value={calories && `${number(kcal(calories.cal / calories.days))} kcal`}
+          value={calories && `${number(kcal(calories.cal / calories.days))}\u00a0kcal`}
           detail={calories && `Promedio de ${of(calories.days)}, según la pulsera`}
         />
         <Tile
           label="FC promedio"
-          value={heartRate && `${number(heartRate.averageBpm)} lpm`}
+          value={heartRate && `${number(heartRate.averageBpm)}\u00a0lpm`}
           detail={
             heartRate &&
-            `${number(heartRate.hours)} h con FC en ${of(heartRate.days)}; ${incomplete} ${incomplete === 1 ? 'día incompleto' : 'días incompletos'}`
+            `${heartRate.minBpm}–${heartRate.maxBpm} lpm · ${number(heartRate.hours)} h en ${of(heartRate.days)}; ${incomplete} ${incomplete === 1 ? 'incompleto' : 'incompletos'}`
           }
-        />
-        <Tile
-          label="FC mínima y máxima"
-          value={heartRate && `${heartRate.minBpm} – ${heartRate.maxBpm} lpm`}
         />
         <Tile
           label="Sesión de sueño más larga"
@@ -104,6 +100,7 @@ export function PeriodView(props: {
         />
       </dl>
 
+      <div className="charts">
       <section className="card">
         <h2>Pasos por día</h2>
         <p className="caption">
@@ -199,6 +196,8 @@ export function PeriodView(props: {
           }
         />
       </section>
+
+      </div>
 
       <section className="card">
         <h2>Día por día</h2>

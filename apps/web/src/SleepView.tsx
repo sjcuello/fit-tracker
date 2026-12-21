@@ -42,7 +42,8 @@ export function SleepView(props: {
       {nights.map(night => (
         <Night key={night.id} night={night} timeZone={timeZone} />
       ))}
-      <h3>Línea de base de {BASELINE_DAYS} días</h3>
+      <details>
+      <summary>Línea de base de {BASELINE_DAYS} días</summary>
       <p className="caption">
         Mediana de lo que informa la pulsera en las noches de los últimos{' '}
         {BASELINE_DAYS} días hasta este, una por día (la sesión más larga). Las
@@ -72,6 +73,7 @@ export function SleepView(props: {
           )}
         />
       </dl>
+      </details>
     </section>
   );
 }

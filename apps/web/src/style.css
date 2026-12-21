@@ -39,17 +39,34 @@ body {
   margin: 0;
 }
 main {
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 24px 48px;
 }
 .login {
-  max-width: 480px;
   padding-top: 15vh;
+}
+.login {
+  max-width: 420px;
+}
+.login h1 {
+  margin-bottom: 16px;
+  font-size: 1.75rem;
 }
 .login form {
   display: grid;
   gap: 12px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+/* The one primary action of the page. */
+.login form > button {
+  margin-top: 4px;
+  border: 0;
+  background: var(--action);
+  color: var(--page);
+  font-weight: 600;
 }
 .login h2 {
   margin-top: 40px;
@@ -76,25 +93,66 @@ h3 {
   font-size: 1rem;
   margin: 0;
 }
-header,
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
 }
-/* One line on a phone; at 320 px (or zoomed) the account drops to its own line, on the right. */
-header {
-  justify-content: flex-end;
+/* Top bar: brand, sections and the account, one line also on a phone. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--page) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--grid);
 }
-header h1 {
-  margin-right: auto;
-  white-space: nowrap;
-}
-.inline {
+.bar-inner {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 24px;
+}
+.brand {
+  font-size: 1.0625rem;
+  white-space: nowrap;
+}
+nav {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* A flex item would grow to fit every link and widen the page: it scrolls instead. */
+  min-width: 0;
+}
+nav a {
+  padding: 8px 12px;
+  border-radius: 999px;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+nav a:hover {
+  color: var(--text);
+}
+nav a[aria-current='page'] {
+  color: var(--text);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--page);
+  font-weight: 700;
 }
 .account {
   position: relative;
@@ -103,19 +161,12 @@ header h1 {
   display: flex;
   align-items: center;
   min-height: 40px;
-  padding: 4px 12px;
+  padding: 4px;
   border-radius: 999px;
-  background: var(--surface-2);
   list-style: none;
-  white-space: nowrap;
 }
 .account summary::-webkit-details-marker {
   display: none;
-}
-.account summary::after {
-  content: '▾' / '';
-  margin-left: 6px;
-  color: var(--text-2);
 }
 .account > div {
   position: absolute;
@@ -136,11 +187,61 @@ header h1 {
 }
 .filters {
   align-items: end;
-  margin: 16px 0;
 }
-.day {
-  flex-wrap: nowrap;
-  align-items: end;
+/* The date and how to move through it, above every view of the data. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 24px 0 4px;
+}
+.pager > button {
+  border-radius: 50%;
+  border-color: var(--grid);
+}
+.when {
+  position: relative;
+}
+.when h1 {
+  font-size: 1.5rem;
+}
+/* The native date picker opens by clicking the title: the input covers it, invisible. */
+.when input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.when:has(input:focus-visible) {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.today {
+  color: var(--action);
+}
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.segmented button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+}
+.pager .segmented {
+  margin-left: auto;
 }
 label {
   display: grid;
@@ -171,13 +272,14 @@ button:disabled {
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }
+/* Over every section while the source is the simulator: development only. */
 .simulated {
   margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fbb315;
-  border-left-width: 4px;
-  border-radius: 12px;
-  background: var(--surface);
+  padding: 4px 24px;
+  background: #fbb315;
+  color: #18181a;
+  font-size: 0.8125rem;
+  text-align: center;
 }
 .status {
   min-height: 1.5rem;
@@ -192,9 +294,47 @@ button:disabled {
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 12px;
   margin: 0 0 12px;
+}
+/* Two columns where there is room: the charts side by side, sleep next to the workouts. */
+.charts,
+.split {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.charts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+}
+.split {
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  align-items: start;
+}
+.charts > .card,
+.split > .card {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.settings {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+  margin-top: 24px;
+}
+.settings > .card {
+  margin: 0;
+}
+.settings h2 {
+  margin-bottom: 12px;
+}
+.login .dev {
+  margin-top: 40px;
 }
 /* A tile label that links somewhere still reads as a label. */
 .tile dt a {
@@ -203,7 +343,7 @@ button:disabled {
   text-underline-offset: 3px;
 }
 /* Long device names (with the date they were added) are cut, not widening the row. */
-.filters select {
+.settings select {
   max-width: 16rem;
   text-overflow: ellipsis;
 }
@@ -211,15 +351,32 @@ button:disabled {
 .card,
 .empty {
   background: var(--surface);
-  border-radius: 16px;
+  border-radius: 20px;
   padding: 16px 20px;
+}
+.card h2 {
+  font-size: 1.0625rem;
 }
 .card {
   margin-bottom: 12px;
 }
-/* A tile inside a card: depth from the tone, not from a border. */
+/* Values inside a card: no card within a card, just the number and its label. */
 .card .tile {
-  background: var(--surface-2);
+  padding: 0;
+  background: none;
+}
+.card .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.card dd {
+  font-size: 1.375rem;
+}
+.card .empty {
+  padding: 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
 }
 dt,
 small,
@@ -229,14 +386,29 @@ small,
 }
 /* 32 rather than the 40 of design.md: the unit shares the line with the number. */
 dd {
-  margin: 0;
+  margin: 4px 0 0;
   font-size: 2rem;
-  line-height: 1.2;
-  font-weight: 600;
+  line-height: 1.15;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   /* A long word ("Insuficiente") breaks inside a narrow tile instead of widening the page. */
   overflow-wrap: break-word;
   hyphens: auto;
+}
+dd .value {
+  display: block;
+  white-space: nowrap;
+}
+.unit {
+  margin: 0 0.15em;
+  font-size: 0.55em;
+  font-weight: 500;
+  color: var(--text-2);
+  letter-spacing: 0;
+}
+.unit:last-child {
+  margin-right: 0;
 }
 small {
   display: block;
@@ -331,6 +503,11 @@ details {
 summary {
   cursor: pointer;
   padding: 4px 0;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+summary:hover {
+  color: var(--text);
 }
 .profile form {
   display: grid;
@@ -382,18 +559,50 @@ td {
   dd {
     font-size: 1.5rem;
   }
-  /* The header in one line: the word "Tema" goes, the select keeps its name. */
-  header {
+  .bar-inner {
     gap: 8px;
+    padding: 6px 12px;
   }
-  header h1 {
-    font-size: 1.125rem;
-  }
-  .wide {
+  .brand {
     display: none;
   }
-  header select,
-  .account summary {
-    padding: 4px 8px;
+  nav a {
+    padding: 6px 8px;
   }
+  .pager {
+    margin-top: 16px;
+  }
+  .when h1 {
+    font-size: 1.0625rem;
+  }
+  nav a {
+    font-size: 0.9375rem;
+  }
+  /* ‹ date › on one row however long the title; the period switch below. */
+  .pager {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+  .when h1 {
+    text-align: center;
+  }
+  .pager .segmented,
+  .pager .today {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin: 0;
+  }
+}
+
+.sync strong {
+  display: block;
+  margin-top: 8px;
+}
+.sync p {
+  margin: 0 0 4px;
+}
+.sync ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  color: var(--text-2);
 }
