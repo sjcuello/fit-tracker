@@ -32,6 +32,7 @@ describe('workouts (service 0x17)', () => {
     assert.deepEqual(parseWorkoutCount(reply), [{ number: 7, dataCount: 3, paceCount: 0 }]);
     assert.deepEqual(parseWorkoutCount([nested(0x81, [u16(0x02, 0)])]), []);
     assert.throws(() => parseWorkoutCount([u32(0x7f, 100_009)]), { code: 'COMMAND_REJECTED' });
+    assert.doesNotThrow(() => parseWorkoutCount([u32(0x7f, 100_000), { tag: 0x81, value: tlvValue.nested([{ tag: 0x02, value: tlvValue.u16(0) }]) }]));
   });
 
   it('reads the totals of a walk and leaves out what the band did not send', () => {

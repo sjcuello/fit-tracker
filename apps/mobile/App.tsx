@@ -213,7 +213,10 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       await link.exchange({ serviceId: FITNESS_SERVICE_ID, commandId: FITNESS_TOTALS_ID, tlv: fitnessTotalsRequest(), sliced: true, timeoutMs: 5000 }),
     );
     append(`Hoy: ${totals.steps} pasos, ${totals.calories} cal, ${totals.distance} m (unidades sin confirmar)`);
-    if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) await logWorkouts(link);
+    if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) {
+      // Diagnostic only: a failure here must not stop the reading that gets saved.
+      await logWorkouts(link).catch((error: unknown) => append(`Entrenamientos sin leer: ${errorText(error)}`));
+    }
     await logStress(link);
 
     const reading = await readAndStore(link, address, caps);
@@ -243,6 +246,13 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       hasExpandCapability(caps.expandCapabilities, DATA_SYNC_CONFIG_CAPABILITY_BIT);
     let calibration: ReturnType<typeof stressCalibration>;
     if (on) {
+      // Huawhoop only got RR after the full post-auth init in the same session: run the setup writes first.
+      const setup = await setupDevice(link, caps, {
+        now: Math.floor(Date.now() / 1000),
+        offsetMinutes: -new Date().getTimezoneOffset(),
+        deviceName: 'HUAWEI Band 10',
+      });
+      append(`  configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
       append('Calibrando estrés: 60 s quieto, sentado, con la pulsera ajustada…');
       // Diagnostic while the protocol is unverified: what the band pushes during the test.
       const seen = new Map<string, { n: number; first: string }>();
@@ -256,10 +266,19 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
           const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
           if (permission) {
+            append(`  la pulsera pidió el permiso ${Array.from(permission, hex).join('')}: confirmado`);
             link
               .send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x38, tlv: [{ tag: 0x01, value: permission }, { tag: 0x02, value: Uint8Array.of(0, 0) }], sliced: true })
               .catch(() => undefined);
           }
+        }
+        // Acks GB and Huawhoop send: weather request 0x0F/0x04 (unencrypted) and music status 0x25/0x01.
+        const ok = Uint8Array.of(0x00, 0x01, 0x86, 0xa0);
+        if (m.serviceId === 0x0f && m.commandId === 0x04) {
+          link.send({ serviceId: 0x0f, commandId: 0x04, tlv: [{ tag: 0x01, value: ok }], sliced: true, encrypt: false }).catch(() => undefined);
+        }
+        if (m.serviceId === 0x25 && m.commandId === 0x01) {
+          link.send({ serviceId: 0x25, commandId: 0x01, tlv: [{ tag: 0x7f, value: ok }], sliced: true }).catch(() => undefined);
         }
       });
       const measurement = await measureRri(link);
@@ -293,7 +312,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     Alert.alert(
       on ? 'Calibrar estrés' : 'Desactivar estrés',
       on
-        ? 'Mide 60 s tu frecuencia cardíaca (quieto y sentado) y, si aceptás el resultado, activa la medición automática de estrés en la pulsera.'
+        ? 'Configura la sesión (hora y acuerdos, como Configuración inicial), mide 60 s tu frecuencia cardíaca (quieto y sentado) contestando los pedidos de permiso, clima y música de la pulsera y, si aceptás el resultado, activa la medición automática de estrés.'
         : 'Apaga en la pulsera la medición automática de estrés.',
       [
         { text: 'Cancelar', style: 'cancel' },

@@ -1,5 +1,5 @@
 // The live log of the whole app, shown in Settings → Diagnóstico. In memory only: never keys, tokens, full MACs
-// or health values beyond counts.
+// or names. Health values only in Diagnóstico lines, to compare with the band's screen.
 
 import { useEffect, useState } from 'react';
 

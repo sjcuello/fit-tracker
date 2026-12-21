@@ -11,7 +11,8 @@ export const WORKOUT_TOTALS_ID = 0x08;
 
 const rejected = (tlv: Tlv, what: string) => {
   const status = getUint(tlv, 0x7f);
-  if (status !== undefined) throw new HuaweiCodecError('COMMAND_REJECTED', `${what} rejected with status ${status}`);
+  // 100000 is the band's OK; it may come along with the data.
+  if (status !== undefined && status !== 100_000) throw new HuaweiCodecError('COMMAND_REJECTED', `${what} rejected with status ${status}`);
 };
 
 /** Unlike the step count, the range goes inside 0x81. Unix seconds. */
