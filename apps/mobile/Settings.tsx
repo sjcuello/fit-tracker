@@ -1,4 +1,4 @@
-// Ajustes: account, profile, theme, background task, simulated data and the diagnostic screen with the live log.
+// Ajustes: account, profile, theme, background task, the paired band, simulated data and the diagnostic screen with the live log.
 
 import type { Theme } from '@fit-tracker/contracts';
 import { errorText, exportLocal } from '@fit-tracker/storage';
@@ -7,6 +7,7 @@ import { shareAsync } from 'expo-sharing';
 import { useState } from 'react';
 
 import { logout, type Session } from './api';
+import { BandCard } from './BandCard';
 import { BackgroundControl } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
@@ -100,6 +101,7 @@ export function Settings({
         </Label>
         <BackgroundControl />
       </Card>
+      <BandCard />
       <WeatherCard />
       <Card>
         <Label size="note" muted>

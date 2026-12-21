@@ -86,9 +86,25 @@ export async function readAndStore(link: HuaweiLink, address: string, { expandCa
   return readBand(db, id, link, { expandCapabilities, timezone, now: Math.floor(Date.now() / 1000) });
 }
 
+/** The band this phone can read: stored and with its session key. Unpaired = the key was deleted. */
+export async function pairedBand(): Promise<{ id: string; address: string } | undefined> {
+  const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
+  return device && (await secureStore.get(authTokenKey(device.address))) ? device : undefined;
+}
+
+/**
+ * Local only (change band-unpair): deletes the session key, so the app stops reading the band. The device row stays,
+ * because what was read still uploads with its id; nothing is written to the band.
+ */
+export async function unpairBand(): Promise<void> {
+  const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
+  if (device) await secureStore.delete(authTokenKey(device.address));
+  log('Pulsera desvinculada en este teléfono');
+}
+
 /** One reading of the band already paired with this phone, without scanning for it. `ask` shows the permission dialog. */
 export async function readPairedBand(ask = true): Promise<BandReading> {
-  const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
+  const device = await pairedBand();
   if (!device) throw new Error('Todavía no hay una pulsera vinculada. Vinculala desde el diagnóstico.');
   if (!(await (ask ? requestPermissions() : hasPermissions()))) throw new Error('Falta el permiso de Bluetooth');
   // The forecast is fetched before connecting; undefined when off, not due or unavailable.
