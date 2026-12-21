@@ -63,7 +63,19 @@ adb reverse tcp:3000 tcp:3000                     # el teléfono llega a la API 
 
 La app instalada así abre sin la Mac. Para desarrollar con recarga al guardar: `adb reverse tcp:8081 tcp:8081` y `pnpm --filter @fit-tracker/mobile start`. **No desinstalarla**: se pierden la base cifrada y la vinculación con la pulsera.
 
-Para ver tus datos en la web: en la app, abrir **Mis datos**, entrar con tu cuenta y tocar **Actualizar**: lee la pulsera ya vinculada y envía. Con **Segundo plano** encendido, la app también lee y envía sola cada 15 minutos o más, con red. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
+Para ver tus datos en la web: en la app, **Ajustes → Entrar** con tu cuenta, y en **Hoy** tocar **Actualizar** (o tirar hacia abajo): lee la pulsera ya vinculada y envía enseguida. Con **Segundo plano** encendido (en Ajustes), la app lee sola cada 15 minutos o más y sube cada 1 h, con red. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
+
+Manejar el teléfono desde la Mac, por adb:
+
+```bash
+adb shell uiautomator dump /sdcard/ui.xml && adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"'   # textos en pantalla
+adb shell input tap <x> <y>                                         # tocar (las coordenadas salen de bounds="..." del mismo XML)
+adb exec-out screencap -p > pantalla.png                            # captura
+adb shell dumpsys jobscheduler | grep "JOB .*fittracker"            # id de la tarea de segundo plano
+adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler com.fittracker.mobile <id>   # correrla ya
+```
+
+Chrome del teléfono se inspecciona con `adb forward tcp:9222 localabstract:chrome_devtools_remote` (protocolo DevTools en `http://127.0.0.1:9222`).
 
 ## Usar sin cable (Tailscale)
 
@@ -103,6 +115,14 @@ pnpm test
 pnpm test:integration          # necesita PostgreSQL levantado; usa bases propias
 ```
 
+Las pruebas de integración pueden correr en un PostgreSQL descartable, sin tocar la base de desarrollo:
+
+```bash
+docker run -d --rm --name ft-itest -e POSTGRES_USER=t -e POSTGRES_PASSWORD=t -p 55432:5432 postgres:17
+TEST_DATABASE_SERVER=postgres://t:t@127.0.0.1:55432 pnpm test:integration
+docker stop ft-itest
+```
+
 ## Si algo falla
 
 | Síntoma                     | Causa probable                                             |
@@ -113,3 +133,5 @@ pnpm test:integration          # necesita PostgreSQL levantado; usa bases propia
 | Alice o Bob no existen      | Falta `pnpm db:seed:local`                                 |
 | Demasiados intentos         | Esperar 15 minutos o usar `pnpm user:password`             |
 | `port is already allocated` | Otra API, web o PostgreSQL usa el 3000, 5173 o 5432        |
+| La API o la web no ven un cambio de `packages/contracts` | `docker compose restart api web` (no releen el contrato solas) |
+| Error 500 en todo después de cambiar una entidad | Falta aplicar su migración: `pnpm db:migrate:local` |

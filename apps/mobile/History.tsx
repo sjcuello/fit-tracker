@@ -1,6 +1,7 @@
 // Historial: the last week or month of the band, one row per local day, from this phone's database.
 // Missing days stay "Sin datos", never 0; averages only count days with data.
 
+import { kcal } from '@fit-tracker/contracts';
 import { heartRateCoverage, readHours } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -22,6 +23,8 @@ interface DayRow {
   /** Counted back from today, as Hoy takes it. */
   daysAgo: number;
   steps?: number;
+  /** Small calories, as the band sends them. */
+  calories?: number;
   heartMin?: number;
   heartMax?: number;
   /** Finished day with heart rate in fewer than 12 of its hours. */
@@ -49,12 +52,14 @@ async function loadDays(days: number): Promise<DayRow[]> {
     const inDay = hours.filter((h) => h.start >= start && h.start < end);
     const steps = inDay.filter((h) => h.stepMinutes > 0);
     const heart = inDay.filter((h) => h.heartRateMinutes > 0);
+    const calories = inDay.filter((h) => h.calories !== undefined);
     const sleep = Math.max(0, ...nights.filter((n) => n.end_at >= start && n.end_at < end).map((n) => n.end_at - n.start_at));
     return {
       from: start,
       daysAgo: days - 1 - i,
       incomplete: heartRateCoverage(inDay, start, Math.min(end, now), now >= end).incomplete,
       ...(steps.length ? { steps: steps.reduce((n, h) => n + (h.steps ?? 0), 0) } : {}),
+      ...(calories.length ? { calories: calories.reduce((n, h) => n + h.calories!, 0) } : {}),
       ...(heart.length
         ? { heartMin: Math.min(...heart.map((h) => h.heartRateMin!)), heartMax: Math.max(...heart.map((h) => h.heartRateMax!)) }
         : {}),
@@ -80,6 +85,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
   const measured = rows?.filter((r) => r.steps !== undefined) ?? [];
   const total = measured.reduce((n, r) => n + r.steps!, 0);
   const slept = rows?.filter((r) => r.sleep !== undefined) ?? [];
+  const burned = rows?.filter((r) => r.calories !== undefined) ?? [];
   const highest = Math.max(1, ...measured.map((r) => r.steps!));
   return (
     <Screen title="Historial">
@@ -97,6 +103,17 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
                 {measured.length} de {rows.length} días
               </Label>
             </Card>
+            <Card style={styles.half}>
+              <Label size="note" muted>
+                Calorías por día con datos
+              </Label>
+              <Label size="title">{burned.length ? `${kcal(burned.reduce((n, r) => n + r.calories!, 0) / burned.length).toLocaleString('es-AR')} kcal` : 'Sin datos'}</Label>
+              <Label size="note" muted>
+                {burned.length} de {rows.length} días
+              </Label>
+            </Card>
+          </View>
+          <View style={styles.row}>
             <Card style={styles.half}>
               <Label size="note" muted>
                 Sueño promedio
@@ -117,7 +134,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
                 onPress={() => onOpen(r.daysAgo)}
                 accessibilityLabel={`${new Date(r.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })}: ${
                   r.steps === undefined ? 'pasos sin datos' : `${r.steps} pasos`
-                }${r.heartMin ? `, FC ${r.heartMin} a ${r.heartMax}${r.incomplete ? ', incompleto' : ''}` : ''}${r.sleep ? `, sueño ${hm(r.sleep)}` : ''}`}
+                }${r.calories === undefined ? '' : `, ${kcal(r.calories)} kilocalorías`}${r.heartMin ? `, FC ${r.heartMin} a ${r.heartMax}${r.incomplete ? ', incompleto' : ''}` : ''}${r.sleep ? `, sueño ${hm(r.sleep)}` : ''}`}
               >
                 <Label size="note" muted style={styles.date}>
                   {new Date(r.from).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' })}
@@ -128,6 +145,9 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
                 <Label size="note" style={styles.value}>
                   {r.steps === undefined ? '—' : r.steps.toLocaleString('es-AR')}
                 </Label>
+                <Label size="note" style={[styles.value, styles.kcal]}>
+                  {r.calories === undefined ? '—' : kcal(r.calories)}
+                </Label>
                 <Label size="note" style={[styles.value, styles.heart]}>
                   {r.heartMin === undefined ? '—' : `${r.incomplete ? '!' : ''}${r.heartMin}–${r.heartMax}`}
                 </Label>
@@ -137,7 +157,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
               </Pressable>
             ))}
             <Label size="note" muted>
-              Columnas: día, pasos, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. !: día incompleto, con FC en menos de 12 de sus 24 horas. Tocá un día para verlo.
+              Columnas: día, pasos, kcal, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. !: día incompleto, con FC en menos de 12 de sus 24 horas. Tocá un día para verlo.
             </Label>
           </Card>
           <Label size="note" muted>
@@ -152,11 +172,12 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
-  // Sized for a ~360dp-wide phone: date, bar, steps, heart rate and sleep in one row.
+  // Sized for a ~360dp-wide phone: date, bar, steps, kcal, heart rate and sleep in one row.
   day: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30 },
   date: { width: 52 },
   track: { flex: 1, height: 14, borderRadius: 4, justifyContent: 'center' },
   bar: { height: 14, borderRadius: 4 },
   value: { width: 48, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  kcal: { width: 32 },
   heart: { width: 62 },
 });

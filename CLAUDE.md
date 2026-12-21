@@ -53,6 +53,14 @@ Conectar/escribir a la pulsera más allá de lecturas no destructivas, resetearl
 
 **Ponytail**: antes de escribir código, recorrer su escalera (¿hace falta?, ¿ya existe en el repo?, ¿lo resuelve la stdlib o una dependencia instalada?); al cerrar un change, `/ponytail-review`.
 
+**Una change para cada tarea**: todo trabajo, aunque sea chico o lo haga un subagente, empieza con su change en `openspec/changes/<nombre>/` (decisiones, verificación y pendientes quedan ahí, no solo en el chat). Se archiva después de que Santiago commitea.
+
+**Subagentes en worktree**: el worktree puede arrancar en un commit viejo; el brief pide primero `git switch --detach main`. Para integrar: `git -C <wt> add -N . && git -C <wt> diff > patch && git -C <wt> reset -q`, y en main `git apply patch` (sin `--3way`, que stagea). Después `git worktree remove --force <wt>` y borrar su rama `worktree-agent-*`. Mientras exista un worktree en `.claude/worktrees`, `pnpm lint` falla (no tiene `node_modules`).
+
+**Teléfono y emulador**: Santiago deja que el agente maneje el moto g84 por adb (comandos en el README). Si no está conectado, el emulador sirve para lo que no necesita la pulsera; lo que necesita la Band 10 o la base cifrada real queda `blocked/unverified`, y una prueba en el emulador no cuenta como prueba en el teléfono.
+
+**Entidades y migraciones**: el contenedor `api` recompila al guardar, así que una columna nueva en una entidad sin su migración aplicada da 500 en toda la API de desarrollo (también al segundo plano del teléfono). Correr la migración necesita el OK de Santiago; hasta tenerlo, la columna no entra al árbol de trabajo de main, o va en una tabla nueva que el resto de la API no lee.
+
 ## Comandos de la API local
 `docker compose up -d --build` levanta PostgreSQL, API y web (con recarga al guardar); una base nueva necesita `pnpm db:migrate:local` y `pnpm db:seed:local`. Web en `http://127.0.0.1:5173`, OpenAPI en `http://127.0.0.1:3000/docs`. Config en `apps/api/.env` (copiar `.env.example`). `pnpm simulate alice --days 7` carga datos sintéticos. `pnpm user:create <usuario> "<nombre>"` crea una cuenta con contraseña (ADR 0009; la contraseña la escribe Santiago). `pnpm token:dev alice` da un token de 1 hora (después de compilar). Sin contenedores para la API y la web: `pnpm db:up` y `pnpm --filter @fit-tracker/api start` / `@fit-tracker/web start`. `pnpm lint` revisa todo el monorepo. Los flujos y pruebas de uso de la web se recorren con el **MCP de Playwright**, no con `@playwright/test`. `pnpm test` no necesita Docker; `pnpm test:integration` sí. Nunca `docker compose down -v`: borra la base.
 
