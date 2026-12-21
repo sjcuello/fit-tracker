@@ -31,7 +31,7 @@ IDs pseudonimizados. Nunca MAC, número de serie, ID de cuenta Huawei ni claves 
 | HRV nocturna (`avgHrv`) | unknown | unknown | Huawhoop | — |
 | SpO2 histórica | medición automática **activada** (2026-12-20 22:05, escritura `0x07/0x24` aprobada por Santiago, la pulsera respondió sin error); muestras por minuto todavía sin ver | unknown | Gadgetbridge, Huawhoop | — |
 | Respiración nocturna | unknown | unknown | Huawhoop | — |
-| Estrés | protocolo responde; archivo vacío (BHS); `rrisqi_data.bin` por 0x2C rechazado con status 144001 sin mediciones previas (20/12) | unknown | Gadgetbridge, Huawhoop | — |
+| Estrés | calibración desde la app OK (21/12: 58 RR, puntaje 25) y `0x20/0x09` aceptado; falta ver mediciones automáticas en `rrisqi_data.bin` (antes: 144001, sin mediciones) | experimental | Gadgetbridge, Huawhoop | — |
 | Workouts | el pedido de cantidad (`0x17/0x07`) responde (2026-12-20: 0 en 7 días); totales sin probar hasta tener un entrenamiento | unknown | Gadgetbridge | — |
 | RRI / intervalos ópticos + SQI | unknown | unknown | Huawhoop, fork SAA | — |
 | Acelerómetro RAW | unknown | unknown | fork SAA (Band 9) | — |
@@ -98,3 +98,4 @@ Una fila por prueba. Campos obligatorios (maestro §2.4): fecha, unidad, firmwar
 | 2026-12-20 | `band-s1` | Entrenamientos: cantidad (solo lectura) | `apps/mobile` (Diagnóstico → Reconectar, `workoutCountRequest`, `0x17/0x07`) | 22:12: responde sin error, 0 entrenamientos en los últimos 7 días | registro en vivo | cantidad `supported`; totales sin probar |
 | 2026-12-20 | `band-s1` | Entrenamientos: totales (solo lectura) | `apps/mobile` (Diagnóstico → Reconectar, `0x17/0x08`) | 23:02: 1 entrenamiento (#4, tipo 2) 22:41–22:55, duración 797 s, 441 pasos, 41 (cal o kcal), 280 m, FC 76–108. La pulsera no muestra registros para comparar; un intento de ~5 min antes fue descartado por "demasiado corto" | registro en vivo | totales `experimental`: falta comparar con la pantalla de resumen al terminar |
 | 2026-12-20 | `band-s1` | Estrés: archivo `rrisqi_data.bin` (solo lectura) | `apps/mobile` (Diagnóstico → Reconectar, `rriFileRequest`, 0x2C tipo 0x10) | 22:16: descarga rechazada, status 144001; sin mediciones de estrés hechas en la pulsera | registro en vivo | `unknown`: repetir después de una medición manual |
+| 2026-12-21 | `band-s1` | Estrés: calibración y activación | `apps/mobile` (Diagnóstico → Calibrar estrés: `setupDevice`, `0x19/0x01` tipo 3, 60 s de `0x19/0x05`, cierre tipo 4, `0x20/0x09`) | 00:51: sin `setupDevice` ni acks en la sesión llegaban RR en 0 o status 125002; con ellos, 58 RR válidos, puntaje 25 nivel 1; `0x20/0x09` respondió, emotion `0x37/0x01` sin respuesta | registro en vivo | `experimental`: falta confirmar en la pantalla y que el archivo de estrés se llene |
