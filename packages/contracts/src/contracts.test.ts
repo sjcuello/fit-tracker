@@ -8,6 +8,7 @@ import {
   dataExportSchema,
   preferencesSchema,
   profileSchema,
+  kcal,
   profileForm,
   parseProfileForm,
   EMPTY_PROFILE,
@@ -257,4 +258,9 @@ test('a profile form turns empty text into null and reads a decimal comma', () =
   assert.deepEqual(profileForm(parsed), { heightCm: '178', weightKg: '74,5', birthYear: '', sex: '' });
   assert.equal(parseProfileForm({ ...form, heightCm: 'alto' }), undefined);
   assert.equal(parseProfileForm({ ...form, heightCm: '30' }), undefined);
+});
+
+test('the small calories of the band become the kilocalories it shows', () => {
+  assert.equal(kcal(207_909), 208);
+  assert.equal(kcal(0), 0);
 });

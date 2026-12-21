@@ -8,13 +8,17 @@ export const MAX_RANGE_DAYS = 31;
 /** One day of minutes. */
 export const MAX_TIMESERIES_POINTS = 1440;
 
-/** Calories and distance are left out until their units are confirmed. */
+/** Distance is left out: its minutes add up to 3 % more than the band shows (DEVICE_CAPABILITIES.md). */
 export const metricSchema = z.enum([
   'steps',
   'heartRate',
   'restingHeartRate',
   'spo2',
+  'calories',
 ]);
+
+/** The band sends small calories per minute; it shows kilocalories (checked against its screen, 2026-12-20). */
+export const kcal = (cal: number) => Math.round(cal / 1000);
 
 /** No query returns a lifetime of data. */
 export const isBoundedRange = (q: { from: string; to: string }): boolean => {
@@ -50,7 +54,7 @@ export const timeseriesSchema = z.strictObject({
   deviceId: z.guid(),
   metric: metricSchema,
   source: sourceSchema,
-  unit: z.enum(['count', 'bpm', 'percent']),
+  unit: z.enum(['count', 'bpm', 'percent', 'cal']),
   points: z.array(
     z.strictObject({
       startAt: z.iso.datetime({ offset: true }),

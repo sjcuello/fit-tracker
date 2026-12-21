@@ -1,4 +1,4 @@
-import type { SleepNight } from '@fit-tracker/contracts';
+import { kcal, type SleepNight } from '@fit-tracker/contracts';
 
 import { Chart } from './Chart.tsx';
 import {
@@ -27,6 +27,8 @@ export interface DayData {
   readAt: number;
   steps: Point[];
   heartRate: Point[];
+  /** Small calories per minute, as the band sends them. */
+  calories: Point[];
   /** The ones that end this day. */
   nights: SleepNight[];
   /** The local date of the day. */
@@ -42,6 +44,7 @@ export function DayView({ data }: { data: DayData }) {
   const hourLabel = (at: number) => `${time(at)} a ${time(at + HOUR)}`;
 
   const totalSteps = summarize(steps);
+  const calories = summarize(data.calories);
   const heart = summarize(heartRate);
   const night = mainNight(nights);
   const stepHours = hourly(steps, from, to).filter(h => h.start < until);
@@ -81,6 +84,11 @@ export function DayView({ data }: { data: DayData }) {
           label="Pasos"
           value={totalSteps && number(totalSteps.sum)}
           detail={totalSteps && covered(totalSteps.minutes)}
+        />
+        <Tile
+          label="Calorías"
+          value={calories && `${number(kcal(calories.sum))} kcal`}
+          detail={calories && 'Según la pulsera'}
         />
         <Tile
           label="FC promedio"

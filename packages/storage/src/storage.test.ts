@@ -7,6 +7,7 @@ import {
   claimSyncOwner,
   getCursor,
   readHeartRate,
+  readHours,
   saveSleepSession,
   saveStepSamples,
   syncOwner,
@@ -203,4 +204,22 @@ test('readHeartRate gives min and max per span and leaves out spans without hear
     { start: 0, min: 70, max: 90 },
     { start: 30 * 60_000, min: 60, max: 60 },
   ]);
+});
+
+test('readHours sums the calories of the band and leaves them out of an hour without any', async () => {
+  const db = await freshDb();
+  // Hour 0: 1500 + 2500 small calories; hour 1: steps only.
+  await saveStepSamples(
+    db,
+    'dev-1',
+    [
+      { timestamp: 0, steps: 1, calories: 1500, unknown: [] },
+      { timestamp: 60, steps: 1, calories: 2500, unknown: [] },
+      { timestamp: 3600, steps: 1, unknown: [] },
+    ],
+    7200,
+    1,
+  );
+  const hours = await readHours(db, 'dev-1', 'huawei_history', 0, 7_200_000);
+  assert.deepEqual(hours.map(h => h.calories), [4000, undefined]);
 });

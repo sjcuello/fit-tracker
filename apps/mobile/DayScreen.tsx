@@ -1,6 +1,7 @@
 // One day as it is stored on this phone: the readings of the band, or the ones the simulator invents.
 // Each kind has its own database.
 
+import { kcal } from '@fit-tracker/contracts';
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import {
   errorText,
@@ -597,6 +598,7 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
 
   const steps = hours.filter((h) => h.stepMinutes > 0);
   const heart = hours.filter((h) => h.heartRateMinutes > 0);
+  const calories = hours.filter((h) => h.calories !== undefined);
   const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
   const coverage = heartRateCoverage(hours, day.from, day.until);
   const all = Array.from({ length: Math.ceil((day.until - day.from) / HOUR) }, (_, i) => {
@@ -612,6 +614,11 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
       >
         {steps.length > 0 && <StepsChart day={day} measured={steps} highest={highest} />}
       </Metric>
+      <Metric
+        title="Calorías"
+        color={colors.steps}
+        {...(calories.length ? { value: kcal(sum(calories.map((h) => h.calories!))).toLocaleString('es-AR'), detail: 'kcal, según la pulsera' } : {})}
+      />
       <Metric
         title="Frecuencia cardíaca"
         color={colors.heart}
