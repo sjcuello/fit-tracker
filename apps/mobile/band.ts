@@ -424,6 +424,8 @@ const emotionCapable = (caps: Capabilities) =>
   hasExpandCapability(caps.expandCapabilities, EMOTION_CAPABILITY_BIT) && hasExpandCapability(caps.expandCapabilities, DATA_SYNC_CONFIG_CAPABILITY_BIT);
 const answer = (a?: boolean) => (a === undefined ? 'no enviado' : a ? 'respondió' : 'sin respuesta');
 
+const RRI_REOPEN_MS = 180_000;
+
 /** What the RR stream gave in one window (raw-signals-lab R1/R2). */
 const describeRri = (samples: { rri: number; sqi: number; at: number }[], pushes: number[], from: number, until: number) => {
   const valid = samples.filter((s) => s.sqi > 0);
@@ -467,15 +469,22 @@ export async function rriTest(link: HuaweiLink, caps: Capabilities, ms: number, 
   });
   const from = Date.now();
   onPhase('Prueba RRI: midiendo', from + ms);
+  let opens = 0;
   try {
-    await measureRri(link, ms);
+    // The band ends the stream by itself after ~3 min 20 s (R1, 21/12): reopen it every 3 min.
+    while (Date.now() - from < ms) {
+      opens++;
+      await measureRri(link, Math.min(RRI_REOPEN_MS, ms - (Date.now() - from)));
+    }
   } finally {
     stopRri();
     stop();
   }
   const until = Date.now();
   describeRri(samples, pushes, from, until);
-  log(`Otros paquetes de la pulsera: ${[...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`).map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`);
+  log(`Aperturas: ${opens}. Otros paquetes de la pulsera: ${[...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`).map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`, {
+    detail: [...seen].filter(([k]) => k.startsWith(`${hex(RRI_TEST_SERVICE_ID)}/`)).map(([k, { first }]) => `${k} primero: ${first}`),
+  });
   await battery('después del stream');
   if (!baselineMs) return;
   onPhase('Prueba RRI: línea base sin stream', Date.now() + baselineMs);
