@@ -224,7 +224,8 @@ export function PeriodView(props: {
                 <tr key={d.date}>
                   <th scope="row">
                     <button
-                      aria-label={`Ver el ${longDay(d.date)}`}
+                      // Starts with the visible text, so voice control finds it.
+                      aria-label={`${shortDay(d.date)}: ver el ${longDay(d.date)}`}
                       onClick={() => props.onOpenDay(d.date)}>
                       {shortDay(d.date)}
                     </button>

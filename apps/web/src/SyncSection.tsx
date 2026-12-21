@@ -40,7 +40,8 @@ export function SyncSection(props: {
       {lines?.length === 0 && <p>Tu cuenta todavía no tiene pulseras.</p>}
       {lines?.map(line => (
         <div key={line.deviceId}>
-          <h3>{line.name}</h3>
+          {/* Not a heading: without one for the section it would nest under the last h2 of the page. */}
+          <strong>{line.name}</strong>
           <p className={line.late ? 'error' : undefined}>
             {line.upload}
             {line.late &&

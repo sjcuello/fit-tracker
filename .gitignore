@@ -6,6 +6,12 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 
+# Subagent worktrees (temporary copies of the repo)
+.claude/worktrees/
+
+# Database dumps (health data): pnpm db:backup:local
+backups/
+
 # Environment variables
 .env*
 !.env.example

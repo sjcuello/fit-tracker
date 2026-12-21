@@ -153,9 +153,9 @@ function Login(props: {
             title="De 3 a 32 letras sin acento, números, punto, guion o guion bajo"
           />
         </label>
-        <label>
-          Contraseña
-          <span className="password">
+        <div className="password">
+          <label>
+            Contraseña
             <input
               name="password"
               type={shown ? 'text' : 'password'}
@@ -163,14 +163,14 @@ function Login(props: {
               required
               maxLength={128}
             />
-            <button
-              type="button"
-              aria-pressed={shown}
-              onClick={() => setShown(!shown)}>
-              {shown ? 'Ocultar' : 'Mostrar'}
-            </button>
-          </span>
-        </label>
+          </label>
+          <button
+            type="button"
+            aria-pressed={shown}
+            onClick={() => setShown(!shown)}>
+            {shown ? 'Ocultar' : 'Mostrar'}
+          </button>
+        </div>
         <button disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
       </form>
       {error && (
@@ -346,7 +346,15 @@ function Dashboard(props: {
           </select>
         </label>
         {/* Name, export and logout fold into one button: one line on a phone. */}
-        <details className="account">
+        <details
+          className="account"
+          // Esc closes the menu and leaves the focus on its button.
+          onKeyDown={e => {
+            const menu = e.currentTarget;
+            if (e.key !== 'Escape' || !menu.open) return;
+            menu.open = false;
+            menu.querySelector('summary')?.focus();
+          }}>
           <summary>{me.displayName}</summary>
           <div>
             <ExportButton

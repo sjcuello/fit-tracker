@@ -28,13 +28,13 @@ IDs pseudonimizados. Nunca MAC, número de serie, ID de cuenta Huawei ni claves 
 | FC histórica | **verificado** (2026-12-20, una muestra: 72 lpm a las 21:10 igual en la pulsera y en la app); muestras cada 5–10 min | unknown | Gadgetbridge, Band Health Sync | — |
 | Pasos / actividad / calorías | pasos **verificados** (2026-12-20: 5.570 en la pulsera y en la app, día completo); calorías **verificadas** (minutos en cal, total del día en kcal: 208 en la pantalla, el total y la suma de minutos); distancia en metros, total del día igual a la pantalla (3.274 m, 3,27 km) pero la suma de minutos da 3 % más (3.379 m), así que unverified; el total del día de pasos (`0x07/0x03`) da 5.384 contra 5.570 de la pantalla y los minutos | unknown | Gadgetbridge | — |
 | Sueño (sesión + etapas) | **verificado** (2026-12-20): una noche con resumen, puntaje y 24 tramos, sin escribir TruSleep | unknown | Gadgetbridge, Huawhoop | — |
-| HRV nocturna (`avgHrv`) | unknown | unknown | Huawhoop | — |
+| HRV nocturna (`avgHrv`) | llega en el resumen de la noche (2026-12-20: 78 ms; las líneas de base min/max no vinieron); sin comparar con la pantalla de la pulsera | experimental | Huawhoop | — |
 | SpO2 histórica | medición automática **activada** (2026-12-20 22:05, escritura `0x07/0x24` aprobada por Santiago, la pulsera respondió sin error); muestras por minuto todavía sin ver | unknown | Gadgetbridge, Huawhoop | — |
-| Respiración nocturna | unknown | unknown | Huawhoop | — |
+| Respiración nocturna | llega en el resumen de la noche (2026-12-20: 14 por minuto); sin comparar con la pantalla de la pulsera | experimental | Huawhoop | — |
 | Estrés | calibración desde la app (21/12: 58 RR, puntaje 25) y `0x20/0x09` aceptados; mediciones automáticas cada ~30 min en `rrisqi_data.bin`, iguales a la pantalla de la pulsera | supported | Gadgetbridge, Huawhoop | — |
 | Clima (escritura) | `0x0F`: inicio `0x09` (aunque no se declara), unidad, soporte, actual y pronóstico aceptados (21/12 09:53); la pulsera muestra lo mismo que Open-Meteo, salida y puesta del sol incluidas | supported | Gadgetbridge, Huawhoop | — |
-| Workouts | el pedido de cantidad (`0x17/0x07`) responde (2026-12-20: 0 en 7 días); totales sin probar hasta tener un entrenamiento | unknown | Gadgetbridge | — |
-| RRI / intervalos ópticos + SQI | unknown | unknown | Huawhoop, fork SAA | — |
+| Workouts | cantidad (`0x17/0x07`) y totales leídos: el #4 (2026-12-21, 22:41–22:55: 797 s, 441 pasos, 280 m, FC 76–108, calorías 41 sin unidad confirmada); no se ve en la pulsera, falta comparar con una pantalla de resumen (`workout-screens` 0.1) | experimental | Gadgetbridge | — |
+| RRI / intervalos ópticos + SQI | `rrisqi_data.bin` (`0x2C` tipo 0x10) trae las mediciones automáticas de estrés (~cada 30 min, algoritmo 8021) y la calibración recibe RR en vivo por `0x19/0x05` (58 válidos en 60 s); RRI continuo sin probar | experimental | Huawhoop, fork SAA | — |
 | Acelerómetro RAW | unknown | unknown | fork SAA (Band 9) | — |
 | Giroscopio / magnetómetro RAW | unknown | unknown | sin evidencia | — |
 | PPG RAW | unknown | unknown | sin evidencia | — |

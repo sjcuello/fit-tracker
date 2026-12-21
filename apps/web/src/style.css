@@ -56,9 +56,11 @@ main {
 }
 .password {
   display: flex;
+  align-items: end;
   gap: 8px;
 }
-.password input {
+/* The toggle stays outside the label: the name of the field is only "Contraseña". */
+.password label {
   flex: 1;
   min-width: 0;
 }
@@ -81,8 +83,9 @@ header,
   align-items: center;
   gap: 8px 12px;
 }
+/* One line on a phone; at 320 px (or zoomed) the account drops to its own line, on the right. */
 header {
-  flex-wrap: nowrap;
+  justify-content: flex-end;
 }
 header h1 {
   margin-right: auto;
@@ -110,7 +113,7 @@ header h1 {
   display: none;
 }
 .account summary::after {
-  content: '▾';
+  content: '▾' / '';
   margin-left: 6px;
   color: var(--text-2);
 }
@@ -231,6 +234,9 @@ dd {
   line-height: 1.2;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  /* A long word ("Insuficiente") breaks inside a narrow tile instead of widening the page. */
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 small {
   display: block;
@@ -367,7 +373,7 @@ td {
     padding: 12px;
   }
   .tiles {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .tile {

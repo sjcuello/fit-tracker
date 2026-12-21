@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -63,6 +64,16 @@ export function Chart(props: {
   const active =
     cursor !== undefined && cursor < stops.length ? cursor : undefined;
   const reading = active === undefined ? undefined : props.read(active);
+  // Esc hides the reading that covers the chart, under the pointer or the focus (WCAG 1.4.13).
+  const shown = active !== undefined;
+  useEffect(() => {
+    if (!shown) return;
+    const hide = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setCursor(undefined);
+    };
+    window.addEventListener('keydown', hide);
+    return () => window.removeEventListener('keydown', hide);
+  }, [shown]);
 
   const move = (clientX: number) => {
     const frameLeft = frame.current!.getBoundingClientRect().left;

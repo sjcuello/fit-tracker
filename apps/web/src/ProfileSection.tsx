@@ -10,7 +10,7 @@ import { ApiFailure, profile } from './api.ts';
 const FIELDS = [
   { key: 'heightCm', label: 'Altura (cm)', mode: 'numeric' },
   { key: 'weightKg', label: 'Peso (kg)', mode: 'decimal' },
-  { key: 'birthYear', label: 'Año de nacimiento', mode: 'numeric' },
+  { key: 'birthYear', label: 'Año de nacimiento', mode: 'numeric', autoComplete: 'bday-year' },
 ] as const;
 
 /** Each person's own data, kept in the account only: nothing goes to the band. */
@@ -64,11 +64,13 @@ export function ProfileSection(props: {
       <summary>Perfil</summary>
       {form && (
         <form onSubmit={save}>
-          {FIELDS.map(({ key, label, mode }) => (
+          {FIELDS.map(({ key, label, mode, ...field }) => (
             <label key={key}>
               {label}
               <input
                 inputMode={mode}
+                // The purpose of the field, for autofill (WCAG 1.3.5); height and weight have none.
+                autoComplete={'autoComplete' in field ? field.autoComplete : undefined}
                 value={form[key]}
                 onChange={e => setForm({ ...form, [key]: e.target.value })}
               />
@@ -77,6 +79,7 @@ export function ProfileSection(props: {
           <label>
             Sexo
             <select
+              autoComplete="sex"
               value={form.sex}
               onChange={e =>
                 setForm({ ...form, sex: e.target.value as ProfileForm['sex'] })
