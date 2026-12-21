@@ -17,10 +17,17 @@ export const deviceRegistrationSchema = z.strictObject({
   firmware: label.optional(),
 });
 
+const nickname = label.max(40);
+
 export const deviceSchema = deviceRegistrationSchema.extend({
+  /** The name the person gave the band; absent = none. */
+  nickname: nickname.optional(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });
+
+/** PATCH /v1/devices/:id: only the nickname is editable (master §7.3); null removes it. */
+export const deviceUpdateSchema = z.strictObject({ nickname: nickname.nullable() });
 
 export const meSchema = z.strictObject({
   id: z.guid(),
@@ -40,5 +47,6 @@ export const apiErrorSchema = z.strictObject({
 
 export type DeviceRegistration = z.infer<typeof deviceRegistrationSchema>;
 export type Device = z.infer<typeof deviceSchema>;
+export type DeviceUpdate = z.infer<typeof deviceUpdateSchema>;
 export type Me = z.infer<typeof meSchema>;
 export type ApiError = z.infer<typeof apiErrorSchema>;

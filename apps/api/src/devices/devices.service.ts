@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Device, DeviceRegistration } from '@fit-tracker/contracts';
+import type { Device, DeviceRegistration, DeviceUpdate } from '@fit-tracker/contracts';
 import { Repository } from 'typeorm';
 
 import { DeviceConflictError, DeviceNotFoundError } from '../libs/errors.ts';
@@ -11,6 +11,7 @@ const toDevice = (d: DeviceEntity): Device => ({
   manufacturer: d.manufacturer,
   model: d.model,
   ...(d.firmware === null ? {} : { firmware: d.firmware }),
+  ...(d.nickname === null ? {} : { nickname: d.nickname }),
   createdAt: d.createdAt.toISOString(),
   updatedAt: d.updatedAt.toISOString(),
 });
@@ -62,6 +63,20 @@ export class DevicesService {
     const row = await this.devices.findOneBy({ id: deviceId, userId });
     if (!row) throw new DeviceNotFoundError();
     return toDevice(row);
+  }
+
+  /** Only the owner's device; another one is the same 404 as none. */
+  public async update(
+    userId: string,
+    deviceId: string,
+    change: DeviceUpdate,
+  ): Promise<Device> {
+    const { affected } = await this.devices.update(
+      { id: deviceId, userId },
+      { nickname: change.nickname, updatedAt: () => 'now()' },
+    );
+    if (!affected) throw new DeviceNotFoundError();
+    return this.get(userId, deviceId);
   }
 
   public async list(userId: string): Promise<Device[]> {

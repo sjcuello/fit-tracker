@@ -44,9 +44,9 @@ export async function startApi(name: string, env: NodeJS.ProcessEnv = {}) {
   const base = await app.getUrl();
 
   /** GET without a body, POST with one. Every error must match the contract. */
-  async function call(path: string, token?: string, body?: unknown) {
+  async function call(path: string, token?: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(base + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         'content-type': 'application/json',

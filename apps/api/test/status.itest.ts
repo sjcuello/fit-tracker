@@ -84,6 +84,22 @@ test('a device is read only by its owner; another one gets the same 404 as none'
   assert.equal((await call(`/v1/devices/${id}`)).status, 401);
 });
 
+test('only the owner renames a device; null removes the name', async () => {
+  const id = await newDevice();
+  const path = `/v1/devices/${id}`;
+  const named = await call(path, alice, { nickname: '  Band de Santi ' }, 'PATCH');
+  assert.equal(named.status, 200);
+  assert.equal(deviceSchema.parse(named.json).nickname, 'Band de Santi');
+  assert.equal(deviceSchema.parse((await call(path, alice)).json).nickname, 'Band de Santi');
+  assert.deepEqual(code(await call(path, bob, { nickname: 'mía' }, 'PATCH')), [404, 'DEVICE_NOT_FOUND']);
+  assert.equal((await call(path, alice, { nickname: '' }, 'PATCH')).status, 400);
+  assert.equal((await call(path, alice, { nickname: 'x'.repeat(41) }, 'PATCH')).status, 400);
+  assert.equal((await call(path, alice, { manufacturer: 'Otra' }, 'PATCH')).status, 400);
+  assert.equal((await call(path, undefined, { nickname: 'x' }, 'PATCH')).status, 401);
+  const cleared = await call(path, alice, { nickname: null }, 'PATCH');
+  assert.equal(deviceSchema.parse(cleared.json).nickname, undefined);
+});
+
 test('a night by id is the one of the list, with its stages, and only for its owner', async () => {
   const deviceId = await newDevice();
   assert.equal((await post(batch(deviceId, [night]))).status, 200);

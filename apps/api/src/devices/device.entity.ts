@@ -18,6 +18,10 @@ export class DeviceEntity {
   @Column('text', { nullable: true })
   public firmware!: string | null;
 
+  /** null = no name (migration 0006). */
+  @Column('text', { nullable: true })
+  public nickname!: string | null;
+
   @Column('timestamptz', { name: 'created_at' })
   public createdAt!: Date;
 

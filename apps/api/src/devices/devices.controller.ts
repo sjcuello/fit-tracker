@@ -1,10 +1,12 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import {
   deviceRegistrationSchema,
   deviceSchema,
+  deviceUpdateSchema,
   type Device,
   type DeviceRegistration,
+  type DeviceUpdate,
 } from '@fit-tracker/contracts';
 
 import { CurrentUser } from '../auth/auth.guard.ts';
@@ -42,5 +44,16 @@ export class DevicesController {
     @Param('id', new ZodPipe(deviceSchema.shape.id)) id: string,
   ): Promise<Device> {
     return this.devices.get(user.id, id);
+  }
+
+  @Patch(':id')
+  @ApiBody({ schema: openApi(deviceUpdateSchema) })
+  @ApiOkResponse({ schema: openApi(deviceSchema) })
+  public update(
+    @CurrentUser() user: User,
+    @Param('id', new ZodPipe(deviceSchema.shape.id)) id: string,
+    @Body(new ZodPipe(deviceUpdateSchema)) change: DeviceUpdate,
+  ): Promise<Device> {
+    return this.devices.update(user.id, id, change);
   }
 }
