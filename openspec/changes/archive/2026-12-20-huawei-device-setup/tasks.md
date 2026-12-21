@@ -9,7 +9,7 @@
 - [x] 2.1 Botón "Configuración inicial" con confirmación
 - [x] 2.2 Band 10 (23:07): los 7 pasos con respuesta dieron `ok` y `0x01/0x3E` se envió; la pulsera siguió en la pantalla de enlazar
 - [x] 2.3 Band 10 (23:12): con la lectura de información de producto al principio (como GB), la pulsera muestra la esfera y el historial ya trae minutos. Sin aislar si fue `0x07` o la segunda corrida
-- [ ] 2.5 **blocked/unverified** — pasos/FC reales comparados con la pantalla de la pulsera (paso 8)
+- [x] 2.5 Pasos y FC reales comparados con la pantalla de la pulsera (2026-12-20): coinciden (5.570 pasos; 72 lpm), ver `huawei-steps-heart-rate` 3.3
 - [x] 2.4 Perfil de usuario (altura, peso, año de nacimiento, sexo): decidido el 2026-12-20 guardarlo solo en la cuenta, sin escribirlo en la pulsera; hecho en el change `user-profile`
 
 ## 3. Cierre

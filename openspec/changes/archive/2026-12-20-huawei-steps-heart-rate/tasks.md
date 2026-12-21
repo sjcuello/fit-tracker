@@ -12,4 +12,4 @@
 
 - [x] 3.1 `pnpm typecheck` y `pnpm test` en verde, con la salida real reportada
 - [x] 3.2 Actualizar `docs/PROGRESS.md` y `docs/REUSE_MATRIX.md`
-- [ ] 3.3 **blocked/unverified** — valores contra la Band 10: **requiere hardware** (paso 8: 15–30 min de uso, comparar con la pantalla, captura redactada)
+- [x] 3.3 Valores contra la Band 10 (2026-12-20, 21:14): pasos del día 5.570 en la pulsera y en la app; FC 72 lpm en la pulsera y última muestra guardada 72 lpm (21:10). Ver `docs/DEVICE_CAPABILITIES.md`
