@@ -93,6 +93,7 @@ function Login(props: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [shown, setShown] = useState(false);
   /** `missing`: what a 404 means, when the route exists only in some modes. */
   const enter = async (
     open: () => Promise<Session>,
@@ -151,13 +152,21 @@ function Login(props: {
         </label>
         <label>
           Contraseña
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            maxLength={128}
-          />
+          <span className="password">
+            <input
+              name="password"
+              type={shown ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              maxLength={128}
+            />
+            <button
+              type="button"
+              aria-pressed={shown}
+              onClick={() => setShown(!shown)}>
+              {shown ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </span>
         </label>
         <button disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
       </form>

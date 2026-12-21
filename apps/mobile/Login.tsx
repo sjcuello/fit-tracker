@@ -1,6 +1,6 @@
 import { errorText } from '@fit-tracker/storage';
 import { useState } from 'react';
-import { StyleSheet, TextInput } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { login, loginAsAlice, type Session } from './api';
 import { log } from './log';
@@ -11,6 +11,7 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
   const { colors } = useTheme();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -50,17 +51,28 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
         <Label size="note" muted style={styles.gap}>
           Contraseña
         </Label>
-        <TextInput
-          style={input}
-          accessibilityLabel="Contraseña"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete="current-password"
-          maxLength={128}
-          onSubmitEditing={submit}
-        />
+        <View style={styles.row}>
+          <TextInput
+            style={[input, styles.grow]}
+            accessibilityLabel="Contraseña"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!shown}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            maxLength={128}
+            onSubmitEditing={submit}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: shown }}
+            onPress={() => setShown(!shown)}
+            style={styles.toggle}
+          >
+            <Label>{shown ? 'Ocultar' : 'Mostrar'}</Label>
+          </Pressable>
+        </View>
       </Card>
       <Action title={busy ? 'Entrando…' : 'Entrar'} onPress={submit} disabled={busy || !username || !password} />
       {error && (
@@ -80,4 +92,7 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
 const styles = StyleSheet.create({
   input: { borderRadius: 12, paddingHorizontal: 14, minHeight: 48, fontSize: 16 },
   gap: { marginTop: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  grow: { flex: 1 },
+  toggle: { minHeight: 48, paddingHorizontal: 8, justifyContent: 'center' },
 });

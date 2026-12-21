@@ -90,7 +90,7 @@ export function PeriodView(props: {
           value={sleep?.sleepScore && number(sleep.sleepScore.average)}
           detail={
             sleep?.sleepScore &&
-            `Promedio de ${sleep.sleepScore.days} noches con puntaje`
+            `Promedio de ${sleep.sleepScore.days} ${sleep.sleepScore.days === 1 ? 'noche' : 'noches'} con puntaje`
           }
         />
       </dl>

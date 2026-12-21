@@ -54,6 +54,14 @@ main {
 .login h2 {
   margin-top: 40px;
 }
+.password {
+  display: flex;
+  gap: 8px;
+}
+.password input {
+  flex: 1;
+  min-width: 0;
+}
 h1 {
   font-size: 1.375rem;
   margin: 0;
