@@ -202,6 +202,7 @@ test('the export names every absent value with null and refuses what it does not
         heartRateBpm: 72,
         restingHeartRateBpm: null,
         spo2Percent: null,
+        stressScore: null,
         receivedAt: at,
         ingestedAt: at,
       },

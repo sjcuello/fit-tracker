@@ -11,6 +11,7 @@ import { hasPermissions, readPairedBand } from './band';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, syncDay } from './syncDay';
+import { readSetting, writeSetting } from './weather';
 
 const TASK = 'band-background-sync';
 const LAST_RUN_KEY = 'background.lastRun';
@@ -44,17 +45,8 @@ TaskManager.defineTask(TASK, async () => {
   return run.ok ? BackgroundTask.BackgroundTaskResult.Success : BackgroundTask.BackgroundTaskResult.Failed;
 });
 
-async function saveLastRun(run: BackgroundRun): Promise<void> {
-  await (await bandDatabase()).run(
-    'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-    [LAST_RUN_KEY, JSON.stringify(run)],
-  );
-}
-
-export async function lastRun(): Promise<BackgroundRun | undefined> {
-  const [row] = await (await bandDatabase()).all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [LAST_RUN_KEY]);
-  return row && (JSON.parse(row.value) as BackgroundRun);
-}
+const saveLastRun = (run: BackgroundRun) => writeSetting(LAST_RUN_KEY, run);
+export const lastRun = () => readSetting<BackgroundRun>(LAST_RUN_KEY);
 
 export const isOn = () => TaskManager.isTaskRegisteredAsync(TASK);
 

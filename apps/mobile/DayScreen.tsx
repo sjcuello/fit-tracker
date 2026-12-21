@@ -35,6 +35,9 @@ import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syn
 import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
 
+/** One value when both ends are equal. */
+const range = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`);
+
 const SEED = 1;
 /** Simulated days. Yesterday too: the night that ends today starts there. */
 const DAYS = 2;
@@ -599,11 +602,12 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
   const steps = hours.filter((h) => h.stepMinutes > 0);
   const heart = hours.filter((h) => h.heartRateMinutes > 0);
   const calories = hours.filter((h) => h.calories !== undefined);
+  const stress = hours.filter((h) => h.stressCount > 0);
   const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
   const coverage = heartRateCoverage(hours, day.from, day.until);
   const all = Array.from({ length: Math.ceil((day.until - day.from) / HOUR) }, (_, i) => {
     const start = day.from + i * HOUR;
-    return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0 };
+    return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0 };
   });
   return (
     <>
@@ -618,6 +622,16 @@ function DayDetail({ day, empty }: { day: Day; empty: string }) {
         title="Calorías"
         color={colors.steps}
         {...(calories.length ? { value: kcal(sum(calories.map((h) => h.calories!))).toLocaleString('es-AR'), detail: 'kcal, según la pulsera' } : {})}
+      />
+      <Metric
+        title="Estrés"
+        color={colors.sleep}
+        {...(stress.length
+          ? {
+              value: range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))),
+              detail: `puntaje de la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}`,
+            }
+          : {})}
       />
       <Metric
         title="Frecuencia cardíaca"

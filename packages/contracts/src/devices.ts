@@ -22,12 +22,19 @@ const nickname = label.max(40);
 export const deviceSchema = deviceRegistrationSchema.extend({
   /** The name the person gave the band; absent = none. */
   nickname: nickname.optional(),
+  /** When the person unpaired it from the app; absent = paired. Its data stays. */
+  unpairedAt: z.iso.datetime({ offset: true }).optional(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });
 
-/** PATCH /v1/devices/:id: only the nickname is editable (master §7.3); null removes it. */
-export const deviceUpdateSchema = z.strictObject({ nickname: nickname.nullable() });
+/**
+ * PATCH /v1/devices/:id: the nickname (master §7.3; null removes it) and the logical unpairing (master §9), at least one.
+ * `paired: false` keeps the first unpairing time; `paired: true` clears it.
+ */
+export const deviceUpdateSchema = z
+  .strictObject({ nickname: nickname.nullable().optional(), paired: z.boolean().optional() })
+  .refine(change => Object.keys(change).length > 0, { message: 'nothing to change' });
 
 export const meSchema = z.strictObject({
   id: z.guid(),

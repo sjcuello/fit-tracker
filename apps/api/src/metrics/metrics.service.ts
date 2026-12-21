@@ -18,6 +18,7 @@ const COLUMNS: Record<Metric, { column: string; unit: Timeseries['unit'] }> = {
   restingHeartRate: { column: 'resting_heart_rate_bpm', unit: 'bpm' },
   spo2: { column: 'spo2_percent', unit: 'percent' },
   calories: { column: 'calories_raw', unit: 'cal' },
+  stress: { column: 'stress_score', unit: 'score' },
 };
 
 interface DayRow {

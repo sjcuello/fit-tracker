@@ -222,7 +222,7 @@ test('timeseries returns only measured minutes of one source, in pages', async (
       minute(1, { stepsDelta: 0 }),
       minute(2, { stepsDelta: undefined, heartRateBpm: 60 }),
       minute(3),
-      minute(4, { caloriesRaw: 1500 }),
+      minute(4, { caloriesRaw: 1500, stressScore: 42 }),
       minute(60),
     ]),
   );
@@ -259,6 +259,10 @@ test('timeseries returns only measured minutes of one source, in pages', async (
   const calories = await get('calories', at(0));
   assert.equal(calories.unit, 'cal');
   assert.deepEqual(calories.points, [{ startAt: at(4), value: 1500 }]);
+  // The band's stress score, only where it was measured.
+  const stress = await get('stress', at(0));
+  assert.equal(stress.unit, 'score');
+  assert.deepEqual(stress.points, [{ startAt: at(4), value: 42 }]);
   const year0 = `deviceId=${deviceId}&metric=steps&source=simulator&from=0000-01-01T00:00:00Z&to=0000-01-02T00:00:00Z`;
   for (const query of ['metric=steps', year0])
     assert.equal(

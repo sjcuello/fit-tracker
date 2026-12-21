@@ -8,9 +8,8 @@ image="$(docker compose config --images postgres)"
 name="fit-tracker-restore-check-$$"
 docker run -d --rm --name "$name" -e POSTGRES_USER=check -e POSTGRES_PASSWORD=check -e POSTGRES_DB=check "$image" >/dev/null
 trap 'docker stop "$name" >/dev/null' EXIT
-until docker exec "$name" pg_isready -U check -d check >/dev/null 2>&1; do sleep 1; done
-sleep 2 # the image restarts once after init
-until docker exec "$name" pg_isready -U check -d check >/dev/null 2>&1; do sleep 1; done
+# Over TCP: the server that runs the init scripts only listens on the socket, so this waits for the real one.
+until docker exec "$name" pg_isready -h 127.0.0.1 -U check -d check >/dev/null 2>&1; do sleep 1; done
 docker exec -i "$name" pg_restore -U check -d check --no-owner --exit-on-error < "$file"
 
 # Exact counts of every table in public, as "table count" lines.

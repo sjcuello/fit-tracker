@@ -76,6 +76,7 @@ export class ExportService {
                steps_delta AS "stepsDelta", calories_raw AS "caloriesRaw",
                distance_raw AS "distanceRaw", heart_rate_bpm AS "heartRateBpm",
                resting_heart_rate_bpm AS "restingHeartRateBpm", spo2_percent AS "spo2Percent",
+               stress_score AS "stressScore",
                received_at, ingested_at
              FROM minute_metrics
              WHERE device_id = $1 AND user_id = $2
@@ -96,6 +97,7 @@ export class ExportService {
               heartRateBpm: r.heartRateBpm,
               restingHeartRateBpm: r.restingHeartRateBpm,
               spo2Percent: r.spo2Percent,
+              stressScore: r.stressScore,
               receivedAt: iso(r.received_at),
               ingestedAt: iso(r.ingested_at),
             };

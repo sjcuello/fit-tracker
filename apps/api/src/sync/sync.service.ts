@@ -77,7 +77,7 @@ const WINDOW_MS = 60_000;
 const MINUTES = `jsonb_to_recordset($1::jsonb) AS r(
   "startAt" timestamptz, "source" text, "revision" integer, "receivedAt" timestamptz,
   "stepsDelta" integer, "caloriesRaw" integer, "distanceRaw" integer,
-  "heartRateBpm" smallint, "restingHeartRateBpm" smallint, "spo2Percent" smallint)`;
+  "heartRateBpm" smallint, "restingHeartRateBpm" smallint, "spo2Percent" smallint, "stressScore" smallint)`;
 
 @Injectable()
 export class SyncService {
@@ -241,9 +241,9 @@ export class SyncService {
       `SELECT 1 FROM ${MINUTES}
        JOIN minute_metrics m ON m.device_id = $2 AND m.bucket_start = r."startAt" AND m.source = r."source"
        WHERE m.revision = r."revision" AND
-         (m.steps_delta, m.calories_raw, m.distance_raw, m.heart_rate_bpm, m.resting_heart_rate_bpm, m.spo2_percent)
+         (m.steps_delta, m.calories_raw, m.distance_raw, m.heart_rate_bpm, m.resting_heart_rate_bpm, m.spo2_percent, m.stress_score)
          IS DISTINCT FROM
-         (r."stepsDelta", r."caloriesRaw", r."distanceRaw", r."heartRateBpm", r."restingHeartRateBpm", r."spo2Percent")
+         (r."stepsDelta", r."caloriesRaw", r."distanceRaw", r."heartRateBpm", r."restingHeartRateBpm", r."spo2Percent", r."stressScore")
        LIMIT 1`,
       [json, deviceId],
     );
@@ -252,15 +252,16 @@ export class SyncService {
     // xmax is 0 only in a row this statement inserted.
     const written: { inserted: boolean }[] = await tx.query(
       `INSERT INTO minute_metrics AS m (device_id, user_id, bucket_start, source, revision, received_at,
-         steps_delta, calories_raw, distance_raw, heart_rate_bpm, resting_heart_rate_bpm, spo2_percent)
+         steps_delta, calories_raw, distance_raw, heart_rate_bpm, resting_heart_rate_bpm, spo2_percent, stress_score)
        SELECT $2, $3, r."startAt", r."source", r."revision", r."receivedAt",
-         r."stepsDelta", r."caloriesRaw", r."distanceRaw", r."heartRateBpm", r."restingHeartRateBpm", r."spo2Percent"
+         r."stepsDelta", r."caloriesRaw", r."distanceRaw", r."heartRateBpm", r."restingHeartRateBpm", r."spo2Percent", r."stressScore"
        FROM ${MINUTES}
        ON CONFLICT (device_id, bucket_start, source) DO UPDATE SET
          revision = excluded.revision, received_at = excluded.received_at, ingested_at = now(),
          steps_delta = excluded.steps_delta, calories_raw = excluded.calories_raw,
          distance_raw = excluded.distance_raw, heart_rate_bpm = excluded.heart_rate_bpm,
-         resting_heart_rate_bpm = excluded.resting_heart_rate_bpm, spo2_percent = excluded.spo2_percent
+         resting_heart_rate_bpm = excluded.resting_heart_rate_bpm, spo2_percent = excluded.spo2_percent,
+         stress_score = excluded.stress_score
        WHERE m.revision < excluded.revision
        RETURNING (xmax = 0) AS inserted`,
       [json, deviceId, userId],

@@ -70,6 +70,7 @@ export interface MinuteRow {
   heart_rate: number | null;
   spo2: number | null;
   resting_heart_rate: number | null;
+  stress: number | null;
   received_at: number;
   revision: number;
 }
@@ -103,6 +104,7 @@ export const minuteRecord = (r: MinuteRow) => ({
   heartRateBpm: present(r.heart_rate),
   restingHeartRateBpm: present(r.resting_heart_rate),
   spo2Percent: present(r.spo2),
+  stressScore: present(r.stress),
 });
 
 export async function sleepRecord(tx: SqlDatabase, r: SleepRow) {

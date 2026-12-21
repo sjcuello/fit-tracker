@@ -133,6 +133,10 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX minute_metrics_unqueued ON minute_metrics (device_id, bucket_start) WHERE queued_revision IS NOT revision;
   CREATE INDEX outbox_batches_due ON outbox_batches (status, created_at);
   `,
+  // Change stress-storage: the band's stress score, in the minute its measurement ended. NULL = not measured.
+  `
+  ALTER TABLE minute_metrics ADD COLUMN stress INTEGER CHECK (stress BETWEEN 1 AND 100);
+  `,
 ];
 
 /** WAL, foreign keys and pending migrations, each in its own transaction. Returns the schema version. */

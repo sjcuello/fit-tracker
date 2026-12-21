@@ -5,4 +5,4 @@
 - [ ] 1.3 SpO2: activación enviada y aceptada (2026-12-20 22:05, con OK de Santiago); falta ver llegar las muestras automáticas y compararlas con la pulsera
 - [ ] 1.4 Entrenamientos (solo lectura): cantidad y totales portados con prueba y leídos en Diagnóstico. El 21/12 se leyó el entrenamiento #4 (22:41–22:55, 797 s, 441 pasos, 280 m, FC 76–108), queda `experimental`: falta un entrenamiento con su pantalla de resumen anotada para confirmar las unidades (calorías)
 - [x] 1.5 Estrés: resuelto en `stress-calibration` (archivado): calibración desde la app, mediciones automáticas cada ~30 min en `rrisqi_data.bin`, coinciden con la pulsera; `supported`
-- [ ] 1.6 Guardar y mostrar lo que haya (SpO2, estrés y entrenamientos; hoy solo se leen en Diagnóstico), y registrar cada métrica en `DEVICE_CAPABILITIES.md`
+- [ ] 1.6 Guardar y mostrar lo que haya (estrés: hecho en `stress-storage`; faltan SpO2 y entrenamientos, que solo se leen en Diagnóstico), y registrar cada métrica en `DEVICE_CAPABILITIES.md`

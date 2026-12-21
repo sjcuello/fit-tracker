@@ -83,12 +83,12 @@ async function readNew(links: string[], source: AlertSource, point: [number, num
 }
 
 /** Due every 30 min; `force` from "Buscar alertas". Never throws: a failure must not cost the band reading. */
-export async function checkAlerts(force = false): Promise<AlertState | undefined> {
+export async function checkAlerts(force = false): Promise<void> {
   try {
     const previous = await alertState();
-    if (!force && previous && Date.now() - previous.checkedAt < ALERT_INTERVAL_MS) return previous;
+    if (!force && previous && Date.now() - previous.checkedAt < ALERT_INTERVAL_MS) return;
     const location = await storedLocation();
-    if (!(await weatherEnabled()) || !location) return previous;
+    if (!(await weatherEnabled()) || !location) return;
 
     const point: [number, number] = [location.latitude, location.longitude];
     const where = point.join(',');
@@ -132,9 +132,7 @@ export async function checkAlerts(force = false): Promise<AlertState | undefined
     }
     await writeSetting(STATE_KEY, state);
     log(`Alertas: ${state.alerts.length} vigente(s) en la ubicación`);
-    return state;
   } catch (failure) {
     log(`Alertas sin consultar: ${errorText(failure)}`, { error: true });
-    return undefined;
   }
 }

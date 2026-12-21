@@ -150,6 +150,7 @@ test('the export is what PostgreSQL stores, absent values as null', async () => 
       heartRateBpm: 70,
       restingHeartRateBpm: null,
       spo2Percent: null,
+      stressScore: null,
       receivedAt: at(60),
       ingestedAt: exported.minuteMetrics[0]!.ingestedAt,
     },

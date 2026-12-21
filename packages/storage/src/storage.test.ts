@@ -255,3 +255,15 @@ test('exportLocal writes every record with null for what was not measured, and n
   assert.equal(night!['avgSpo2Percent'], null);
   assert.equal((night!['segments'] as unknown[]).length, 1);
 });
+
+test('a reading without the firmware keeps the known one', async () => {
+  const db = await freshDb();
+  const id = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
+  await upsertDevice(db, { id, address: 'AA', firmware: '5.0.0.167', capabilities: { services: 26 } }, 2);
+  await upsertDevice(db, { id, address: 'AA' }, 3);
+  const [row] = await db.all<{ firmware: string; capabilities_json: string; last_seen_at: number }>(
+    'SELECT firmware, capabilities_json, last_seen_at FROM local_devices WHERE id = ?',
+    [id],
+  );
+  assert.deepEqual({ ...row }, { firmware: '5.0.0.167', capabilities_json: '{"services":26}', last_seen_at: 3 });
+});

@@ -6,6 +6,7 @@ import type {
   SleepSegment,
   SleepSummary,
   StepSample,
+  StressEntry,
 } from '@fit-tracker/protocols/huawei';
 
 import type { SqlDatabase } from './database.ts';
@@ -14,7 +15,7 @@ export const HUAWEI_SOURCE = 'huawei_history';
 /** Generated data: never stored under the source of the band. */
 export const SIMULATOR_SOURCE = 'simulator';
 export type Source = typeof HUAWEI_SOURCE | typeof SIMULATOR_SOURCE;
-export type CursorKind = 'steps' | 'sleep';
+export type CursorKind = 'steps' | 'sleep' | 'stress';
 
 const ms = (seconds: number) => seconds * 1000;
 const orNull = (value: number | undefined) => value ?? null;
@@ -62,7 +63,9 @@ export async function upsertDevice(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        address = excluded.address, name = excluded.name, model = excluded.model,
-       firmware = excluded.firmware, capabilities_json = excluded.capabilities_json, last_seen_at = excluded.last_seen_at`,
+       -- Absent keeps what was known: a reading that could not ask the firmware does not erase it.
+       firmware = coalesce(excluded.firmware, firmware),
+       capabilities_json = coalesce(excluded.capabilities_json, capabilities_json), last_seen_at = excluded.last_seen_at`,
     [
       device.id,
       device.address,
@@ -143,6 +146,37 @@ export async function saveStepSamples(
       written += changes;
     }
     await setCursor(tx, deviceId, 'steps', ms(readUntil), now);
+    return written;
+  });
+}
+
+/**
+ * Stores the band's automatic stress measurements (RRI file), each in the minute it ended, and moves the `stress`
+ * cursor to `readUntil` (Unix seconds). Only the stress column changes; a new score is a new revision. A score outside
+ * 1–100 is not a measurement and is skipped. Returns rows written.
+ */
+export async function saveStressEntries(
+  db: SqlDatabase,
+  deviceId: string,
+  entries: readonly StressEntry[],
+  readUntil: number,
+  now = Date.now(),
+  source: Source = HUAWEI_SOURCE,
+): Promise<number> {
+  return db.transaction(async tx => {
+    let written = 0;
+    for (const e of entries) {
+      if (e.score < 1 || e.score > 100) continue;
+      const { changes } = await tx.run(
+        `INSERT INTO minute_metrics (device_id, bucket_start, source, stress, received_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (device_id, bucket_start, source) DO UPDATE SET
+           stress = excluded.stress, received_at = excluded.received_at, revision = revision + 1
+         WHERE stress IS NOT excluded.stress`,
+        [deviceId, ms(Math.floor(e.endTime / 60) * 60), source, e.score, now],
+      );
+      written += changes;
+    }
+    await setCursor(tx, deviceId, 'stress', ms(readUntil), now);
     return written;
   });
 }
@@ -250,6 +284,10 @@ export interface HourSummary {
   heartRateMinutes: number;
   heartRateMin?: number;
   heartRateMax?: number;
+  /** The band's stress scores that ended in this hour; absent when none. */
+  stressCount: number;
+  stressMin?: number;
+  stressMax?: number;
 }
 
 /** The hours of [from, to) that have any measured minute. Epoch milliseconds. */
@@ -268,9 +306,13 @@ export async function readHours(
     hr_minutes: number;
     hr_min: number | null;
     hr_max: number | null;
+    stress_count: number;
+    stress_min: number | null;
+    stress_max: number | null;
   }>(
     `SELECT CAST((bucket_start - ?) / 3600000 AS INTEGER) AS hour, count(steps) AS step_minutes, sum(steps) AS steps, sum(calories_raw) AS calories,
-       count(heart_rate) AS hr_minutes, min(heart_rate) AS hr_min, max(heart_rate) AS hr_max
+       count(heart_rate) AS hr_minutes, min(heart_rate) AS hr_min, max(heart_rate) AS hr_max,
+       count(stress) AS stress_count, min(stress) AS stress_min, max(stress) AS stress_max
      FROM minute_metrics WHERE device_id = ? AND source = ? AND bucket_start >= ? AND bucket_start < ?
      GROUP BY hour ORDER BY hour`,
     [from, deviceId, source, from, to],
@@ -283,6 +325,9 @@ export async function readHours(
     heartRateMinutes: r.hr_minutes,
     heartRateMin: r.hr_min ?? undefined,
     heartRateMax: r.hr_max ?? undefined,
+    stressCount: r.stress_count,
+    stressMin: r.stress_min ?? undefined,
+    stressMax: r.stress_max ?? undefined,
   }));
 }
 

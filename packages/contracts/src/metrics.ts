@@ -15,6 +15,7 @@ export const metricSchema = z.enum([
   'restingHeartRate',
   'spo2',
   'calories',
+  'stress',
 ]);
 
 /** The band sends small calories per minute; it shows kilocalories (checked against its screen, 2026-12-20). */
@@ -54,7 +55,7 @@ export const timeseriesSchema = z.strictObject({
   deviceId: z.guid(),
   metric: metricSchema,
   source: sourceSchema,
-  unit: z.enum(['count', 'bpm', 'percent', 'cal']),
+  unit: z.enum(['count', 'bpm', 'percent', 'cal', 'score']),
   points: z.array(
     z.strictObject({
       startAt: z.iso.datetime({ offset: true }),

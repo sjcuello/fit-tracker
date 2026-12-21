@@ -29,6 +29,8 @@ export interface DayData {
   heartRate: Point[];
   /** Small calories per minute, as the band sends them. */
   calories: Point[];
+  /** The band's stress score, one point per measurement (~every 30 min). */
+  stress: Point[];
   /** The ones that end this day. */
   nights: SleepNight[];
   /** The local date of the day. */
@@ -45,6 +47,7 @@ export function DayView({ data }: { data: DayData }) {
 
   const totalSteps = summarize(steps);
   const calories = summarize(data.calories);
+  const stress = summarize(data.stress);
   const heart = summarize(heartRate);
   const night = mainNight(nights);
   const stepHours = hourly(steps, from, to).filter(h => h.start < until);
@@ -101,6 +104,20 @@ export function DayView({ data }: { data: DayData }) {
           label="FC mínima y máxima"
           // No-break spaces: the line may only break after the dash, never before "lpm".
           value={heart && `${heart.min}\u00a0– ${heart.max}\u00a0lpm`}
+        />
+        <Tile
+          label="Estrés"
+          // One value when the day has a single measurement.
+          value={
+            stress &&
+            (stress.min === stress.max
+              ? `${stress.min}`
+              : `${stress.min}\u00a0– ${stress.max}`)
+          }
+          detail={
+            stress &&
+            `Puntaje de la pulsera, mínimo y máximo · ${stress.minutes} ${stress.minutes === 1 ? 'medición' : 'mediciones'}`
+          }
         />
         <Tile
           label={<a href="#sueno">Sueño</a>}

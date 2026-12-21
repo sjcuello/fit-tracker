@@ -46,6 +46,7 @@ export const dataExportSchema = z.strictObject({
       heartRateBpm: measured(minute.heartRateBpm),
       restingHeartRateBpm: measured(minute.restingHeartRateBpm),
       spo2Percent: measured(minute.spo2Percent),
+      stressScore: measured(minute.stressScore),
       /** When the phone received it. */
       receivedAt: instant,
       /** When the server stored this revision. */

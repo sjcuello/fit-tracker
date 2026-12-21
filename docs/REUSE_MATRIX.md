@@ -36,7 +36,7 @@ Decisiones: **usar** (tal cual) · **adaptar** · **portar** (a TS, `packages/pr
 | HRV diccionario 500044 | GB `S/p2p/dictionarysync/HuaweiDictionarySyncHRV.java` (gate expandCap 235) | HW: **falló** (`186a4`, bit 235 en false) | Band 10 (HW) | AGPLv3 | investigar en nuestro firmware | capability bit |
 | Estrés | GB 0x20/0x09 (setting) + archivos; HW: contradictorio entre FINDINGS y AUDIT | Código | dudoso | AGPLv3 | investigar | — |
 | Workouts | GB servicio 0x17, `D/packets/Workout.java` | Código + `TestWorkout` | genérico | AGPLv3 | portar (Fase 4) | test |
-| RRI + SQI | GB `D/packets/HrRriTest.java` (0x19/0x01 tipo 3/4, datos 0x19/0x05); SAA opt-in | HW: 10 intentos con 0 muestras; SAA: Band 9. Mantiene la pantalla encendida | Band 9 | AGPLv3 | investigar (Fase 6) | prueba física opt-in |
+| RRI + SQI | GB `D/packets/HrRriTest.java` (0x19/0x01 tipo 3/4, datos 0x19/0x05); SAA opt-in | HW: 0 muestras antes del reset y 81 RR en ~62 s después (Band 10, `FINDINGS.md:44,56`); nuestra calibración: 58 RR en 60 s (2026-12-21); SAA: Band 9. Mantiene la pantalla encendida | Band 9 | AGPLv3 | investigar (Fase 6) | prueba física opt-in |
 | Acelerómetro RAW (DvLite) | SAA `DvLiteSensor.java`, `SendDvLiteSensorControlRequest.java`: servicio 0x30, int16 LE, 0.0023928226 m/s²/LSB, ~100 Hz | Código + releases | Band 9 (Band 10 sin evidencia, opt-in) | AGPLv3 | investigar (Fase 6) | prueba física opt-in |
 | ECG | HW: no existe servicio 0x23 | — | Band 10 | — | excluido | — |
 

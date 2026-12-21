@@ -3,19 +3,27 @@
 import {
   HuaweiLink,
   authenticate,
+  DEVICE_CONFIG_SERVICE_ID,
   discoverCapabilities,
+  downloadFile,
   generateDeviceUuid,
+  PRODUCT_INFO_COMMAND_ID,
+  parseProductInfo,
+  parseRri,
+  productInfoRequest,
   readBatteryPercent,
+  rriFileRequest,
   type Capabilities,
   type WeatherReport,
 } from '@fit-tracker/protocols/huawei';
-import { errorText, readBand, upsertDevice, type BandReading } from '@fit-tracker/storage';
+import { errorText, getCursor, readBand, saveStressEntries, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
-import { pushWeather, weatherIfDue } from './weather';
+import { pushWeather, readSetting, weatherIfDue, writeSetting } from './weather';
 import { checkAlerts } from './weatherAlerts';
+import { setDevicePaired, storedSession } from './api';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeHashes, nativeRandomBytes, secureStore } from './modules/huawei-ble';
 import { DAY_KINDS, storedDevice } from './syncDay';
 
@@ -73,22 +81,73 @@ export async function openSession(link: HuaweiLink, address: string, bind = fals
     { hashes: nativeHashes, cipher: nativeCipher, randomBytes: nativeRandomBytes },
   );
   if (result.newAuthToken) await secureStore.set(authTokenKey(address), result.newAuthToken);
+  if (bind) void reportPairing(true);
   link.setSession(result.session, result.link.sliceSize);
   return discoverCapabilities(link.exchange, result.link.sliceSize);
 }
 
 /** Stores what the band recorded since the last reading. Read-only on the band. */
-export async function readAndStore(link: HuaweiLink, address: string, { expandCapabilities }: Capabilities): Promise<BandReading> {
+export async function readAndStore(link: HuaweiLink, address: string, caps: Capabilities): Promise<BandReading> {
+  const { expandCapabilities } = caps;
   const db = await openLocalDatabase();
   const id = await localDeviceId(db, address);
-  await upsertDevice(db, { id, address, model: 'Huawei Band 10' });
+  // Read-only (0x01/0x07): the firmware for Settings. The serial number it also carries is not kept.
+  const firmware = await link
+    .exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: PRODUCT_INFO_COMMAND_ID, tlv: productInfoRequest(), sliced: true, timeoutMs: 5000 })
+    .then((tlv) => parseProductInfo(tlv).softwareVersion, () => undefined);
+  const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
+  await upsertDevice(db, { id, address, model: 'Huawei Band 10', firmware, capabilities: { services: caps.services.length, commands } });
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return readBand(db, id, link, { expandCapabilities, timezone, now: Math.floor(Date.now() / 1000) });
+  const now = Math.floor(Date.now() / 1000);
+  const reading = await readBand(db, id, link, { expandCapabilities, timezone, now });
+  await readStress(link, db, id, now);
+  return reading;
 }
+
+/**
+ * The band's automatic stress measurements (change stress-storage), after the rest is stored: a failure only skips
+ * them until the next reading. The last day is always read again, since a measurement can arrive late.
+ */
+async function readStress(link: HuaweiLink, db: Awaited<ReturnType<typeof openLocalDatabase>>, id: string, now: number) {
+  const cursor = await getCursor(db, id, 'stress');
+  const from = Math.max(now - 7 * 86_400, Math.min(now - 86_400, cursor === undefined ? 0 : Math.floor(cursor / 1000)));
+  try {
+    const file = parseRri(await downloadFile(link, rriFileRequest(from, now)));
+    const saved = await saveStressEntries(db, id, file?.entries ?? [], now);
+    log(`Estrés: ${file?.entries.length ?? 0} mediciones en el archivo, ${saved} nuevas o cambiadas`);
+  } catch (failure) {
+    log(`Estrés sin leer: ${errorText(failure)}`);
+  }
+}
+
+export interface BandDetails {
+  firmware?: string;
+  /** Epoch milliseconds of the last reading that reached the band. */
+  lastSeenAt?: number;
+  capabilities?: { services: number; commands: number };
+}
+
+/** What Settings shows about the band, as the last reading left it. */
+export async function bandDetails(): Promise<BandDetails | undefined> {
+  const [row] = await (await openLocalDatabase(DAY_KINDS.band.database)).all<{
+    firmware: string | null;
+    last_seen_at: number | null;
+    capabilities_json: string | null;
+  }>('SELECT firmware, last_seen_at, capabilities_json FROM local_devices LIMIT 1');
+  return (
+    row && {
+      ...(row.firmware ? { firmware: row.firmware } : {}),
+      ...(row.last_seen_at ? { lastSeenAt: row.last_seen_at } : {}),
+      ...(row.capabilities_json ? { capabilities: JSON.parse(row.capabilities_json) as BandDetails['capabilities'] } : {}),
+    }
+  );
+}
+
+const bandDevice = async () => storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
 
 /** The band this phone can read: stored and with its session key. Unpaired = the key was deleted. */
 export async function pairedBand(): Promise<{ id: string; address: string } | undefined> {
-  const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
+  const device = await bandDevice();
   return device && (await secureStore.get(authTokenKey(device.address))) ? device : undefined;
 }
 
@@ -97,9 +156,24 @@ export async function pairedBand(): Promise<{ id: string; address: string } | un
  * because what was read still uploads with its id; nothing is written to the band.
  */
 export async function unpairBand(): Promise<void> {
-  const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
+  const device = await bandDevice();
   if (device) await secureStore.delete(authTokenKey(device.address));
   log('Pulsera desvinculada en este teléfono');
+  await reportPairing(false);
+}
+
+/**
+ * Best effort: the API shows the band as unpaired (or paired again). Without an account or a connection it is only
+ * logged; the band works the same.
+ */
+async function reportPairing(paired: boolean): Promise<void> {
+  // ponytail: not retried; a queued PATCH if the web must always match while offline.
+  const [session, device] = await Promise.all([storedSession(), bandDevice()]);
+  if (!session || session.synthetic || !device) return;
+  await setDevicePaired(session, device.id, paired).then(
+    () => log(`La API sabe que la pulsera está ${paired ? 'vinculada' : 'desvinculada'}`),
+    (failure: unknown) => log(`La API no se enteró de que la pulsera está ${paired ? 'vinculada' : 'desvinculada'}: ${errorText(failure)}`),
+  );
 }
 
 /** One reading of the band already paired with this phone, without scanning for it. `ask` shows the permission dialog. */
@@ -142,18 +216,8 @@ export interface BatteryReading {
 
 async function saveBattery(percent: number | undefined): Promise<void> {
   if (percent === undefined) return;
-  const value: BatteryReading = { percent, at: Date.now() };
-  await (await openLocalDatabase(DAY_KINDS.band.database)).run(
-    'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-    [BATTERY_KEY, JSON.stringify(value)],
-  );
+  await writeSetting(BATTERY_KEY, { percent, at: Date.now() } satisfies BatteryReading);
 }
 
 /** The last battery level read from the band, if any. */
-export async function storedBattery(): Promise<BatteryReading | undefined> {
-  const [row] = await (await openLocalDatabase(DAY_KINDS.band.database)).all<{ value: string }>(
-    'SELECT value FROM local_settings WHERE key = ?',
-    [BATTERY_KEY],
-  );
-  return row && (JSON.parse(row.value) as BatteryReading);
-}
+export const storedBattery = () => readSetting<BatteryReading>(BATTERY_KEY);

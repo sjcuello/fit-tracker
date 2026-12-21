@@ -12,6 +12,7 @@ const toDevice = (d: DeviceEntity): Device => ({
   model: d.model,
   ...(d.firmware === null ? {} : { firmware: d.firmware }),
   ...(d.nickname === null ? {} : { nickname: d.nickname }),
+  ...(d.unpairedAt === null ? {} : { unpairedAt: d.unpairedAt.toISOString() }),
   createdAt: d.createdAt.toISOString(),
   updatedAt: d.updatedAt.toISOString(),
 });
@@ -73,7 +74,13 @@ export class DevicesService {
   ): Promise<Device> {
     const { affected } = await this.devices.update(
       { id: deviceId, userId },
-      { nickname: change.nickname, updatedAt: () => 'now()' },
+      {
+        ...('nickname' in change ? { nickname: change.nickname } : {}),
+        ...(change.paired === undefined
+          ? {}
+          : { unpairedAt: change.paired ? null : () => 'coalesce(unpaired_at, now())' }),
+        updatedAt: () => 'now()',
+      },
     );
     if (!affected) throw new DeviceNotFoundError();
     return this.get(userId, deviceId);

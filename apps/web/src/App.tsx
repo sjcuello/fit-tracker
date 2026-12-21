@@ -25,6 +25,7 @@ import { DeleteButton } from './DeleteButton.tsx';
 import { ExportButton } from './ExportButton.tsx';
 import { ProfileSection } from './ProfileSection.tsx';
 import { SyncSection } from './SyncSection.tsx';
+import { SOURCES } from './sync.ts';
 import {
   periodRange,
   periodTitle,
@@ -277,10 +278,11 @@ function Dashboard(props: {
           addDays(date, 1 - BASELINE_DAYS),
           me.timezone,
         ).from;
-        const [steps, heartRate, calories, recentNights] = await Promise.all([
+        const [steps, heartRate, calories, stress, recentNights] = await Promise.all([
           timeseries(token, 'steps', query, range, abort.signal),
           timeseries(token, 'heartRate', query, range, abort.signal),
           timeseries(token, 'calories', query, range, abort.signal),
+          timeseries(token, 'stress', query, range, abort.signal),
           sleepNights(
             token,
             query,
@@ -298,6 +300,7 @@ function Dashboard(props: {
             steps,
             heartRate,
             calories,
+            stress,
             nights: recentNights.filter(
               n => Date.parse(n.endAt) >= range.from,
             ),
@@ -458,10 +461,11 @@ function Dashboard(props: {
                   <select
                     value={source}
                     onChange={e => setSource(e.target.value as Source)}>
-                    <option value="huawei_history">
-                      Medido por la pulsera
-                    </option>
-                    <option value="simulator">Simulado</option>
+                    {Object.entries(SOURCES).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </>

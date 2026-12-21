@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { heartRateCoverage } from './coverage.ts';
 
 const HOUR = 3_600_000;
-const hour = (i: number, heartRateMinutes: number) => ({ start: i * HOUR, stepMinutes: 10, heartRateMinutes });
+const hour = (i: number, heartRateMinutes: number) => ({ start: i * HOUR, stepMinutes: 10, heartRateMinutes, stressCount: 0 });
 
 test('counts hours with heart rate, not hours with only steps', () => {
   const hours = [hour(0, 3), hour(1, 0), hour(2, 1), hour(30, 5)];

@@ -6,7 +6,8 @@ import { deviceLabel } from './devices.ts';
 /** The phone uploads every 2 h when the OS lets it; three missed rounds deserve a look. */
 export const LATE_AFTER = 6 * HOUR;
 
-const SOURCES = {
+/** How each source is named in the page. */
+export const SOURCES = {
   huawei_history: 'Medido por la pulsera',
   simulator: 'Simulado',
 } as const;

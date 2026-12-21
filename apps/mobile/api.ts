@@ -30,7 +30,7 @@ export interface Session {
   synthetic: boolean;
 }
 
-async function request(path: string, init: { body?: string; token?: string; method?: 'PUT' }) {
+async function request(path: string, init: { body?: string; token?: string; method?: 'PUT' | 'PATCH' }) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
@@ -116,6 +116,15 @@ export async function preferences(session: Session, change?: Preferences): Promi
   });
   if (answer.status !== 200) throw new Error(explain(answer));
   return preferencesSchema.parse(answer.body);
+}
+
+/**
+ * Tells the API the band was unpaired or paired again on this phone (change device-unpaired-state). Throws without a
+ * connection or on any answer but 200.
+ */
+export async function setDevicePaired(session: Session, deviceId: string, paired: boolean): Promise<void> {
+  const answer = await request(`/v1/devices/${deviceId}`, { token: session.token, method: 'PATCH', body: JSON.stringify({ paired }) });
+  if (answer.status !== 200) throw new Error(explain(answer));
 }
 
 /** The profile of this account. Throws without a connection or on any answer but 200: nothing is kept here. */

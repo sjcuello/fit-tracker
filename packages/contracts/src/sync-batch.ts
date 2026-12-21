@@ -35,6 +35,8 @@ export const minuteMetricsSchema = z.strictObject({
   heartRateBpm: bpm.optional(),
   restingHeartRateBpm: bpm.optional(),
   spo2Percent: z.int().min(1).max(100).optional(),
+  /** The band's stress score, in the minute its ~30-minute measurement ended. */
+  stressScore: z.int().min(1).max(100).optional(),
 });
 
 const metric = z.number().nonnegative().optional();

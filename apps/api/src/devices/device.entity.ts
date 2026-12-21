@@ -22,6 +22,10 @@ export class DeviceEntity {
   @Column('text', { nullable: true })
   public nickname!: string | null;
 
+  /** null = paired (migration 0008). */
+  @Column('timestamptz', { name: 'unpaired_at', nullable: true })
+  public unpairedAt!: Date | null;
+
   @Column('timestamptz', { name: 'created_at' })
   public createdAt!: Date;
 

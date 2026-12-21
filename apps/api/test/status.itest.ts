@@ -100,6 +100,19 @@ test('only the owner renames a device; null removes the name', async () => {
   assert.equal(deviceSchema.parse(cleared.json).nickname, undefined);
 });
 
+test('unpairing is logical: the time stays until paired again, and data still arrives', async () => {
+  const id = await newDevice();
+  const path = `/v1/devices/${id}`;
+  const patch = async (body: unknown) => deviceSchema.parse((await call(path, alice, body, 'PATCH')).json);
+  const first = (await patch({ paired: false })).unpairedAt;
+  assert.ok(first);
+  assert.equal((await patch({ paired: false })).unpairedAt, first, 'the first time is kept');
+  assert.equal((await post(batch(id, [minute(1)]))).status, 200);
+  assert.equal((await patch({ paired: true })).unpairedAt, undefined);
+  assert.equal((await call(path, alice, {}, 'PATCH')).status, 400);
+  assert.deepEqual(code(await call(path, bob, { paired: false }, 'PATCH')), [404, 'DEVICE_NOT_FOUND']);
+});
+
 test('a night by id is the one of the list, with its stages, and only for its owner', async () => {
   const deviceId = await newDevice();
   assert.equal((await post(batch(deviceId, [night]))).status, 200);
