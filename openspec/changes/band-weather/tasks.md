@@ -14,5 +14,6 @@
 ## 3. Verificación
 
 - [x] 3.1 lint, typecheck, tests
-- [ ] 3.2 Con OK de Santiago para escribir: primer envío desde Diagnóstico; registrar las respuestas de soporte y si paran los `0x0F/0x04`
-- [ ] 3.3 Comparar lo que muestra la pulsera con Open-Meteo (actual y pronóstico); registrar en `DEVICE_CAPABILITIES.md` y `third-party.md`
+- [x] 3.2 Con OK de Santiago para escribir: primer envío desde Diagnóstico; registrar las respuestas de soporte y si paran los `0x0F/0x04`
+  - 21/12 09:53: ubicación aproximada con permiso "mientras la app está en uso"; envío: start ok (100000; `0x0F/0x09` funciona aunque la pulsera no lo declare), unit, support, extended-support, sun-moon-support, current y forecast ok. Open-Meteo (centro de Córdoba) a las 09:45: 30,3 °C, código 2, UV 5,2; hoy máx. 37,1 / mín. 22,3, sale 06:08 y se pone 20:21. Falta mirar si paran los `0x0F/0x04` (solo se ven durante la calibración)
+- [x] 3.3 (21/12: Santiago confirmó que todo coincide; envío cada 30 min activado en Ajustes) Comparar lo que muestra la pulsera con Open-Meteo (actual y pronóstico); registrar en `DEVICE_CAPABILITIES.md` y `third-party.md`
