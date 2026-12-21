@@ -46,6 +46,7 @@ import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
 import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
+import { fetchWeather, pushWeather } from './weather';
 
 const SCAN_MS = 10_000;
 // Identifiers stay out of screenshots: only the last two address bytes, and no name suffix.
@@ -341,6 +342,26 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
+  /** Configuration write, only from the confirmed button: the forecast is fetched first, then written to the band. */
+  async function sendWeatherNow(device: ScanResult) {
+    const report = await fetchWeather();
+    if (!report) return;
+    await withLink(device, 'Enviar clima', async (link) => {
+      await pushWeather(link, await openSession(link, device.address), report);
+    });
+  }
+
+  function confirmWeather(device: ScanResult) {
+    Alert.alert(
+      'Enviar clima',
+      'Pide el pronóstico a Open-Meteo con tu ubicación aproximada y lo escribe en la pulsera (unidad °C, estado actual y pronóstico). No manda la ubicación a la pulsera.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Enviar', onPress: () => void sendWeatherNow(device) },
+      ],
+    );
+  }
+
   function confirmSpo2(device: ScanResult) {
     Alert.alert('SpO2 automático', 'Activa en la pulsera la medición automática de oxígeno en sangre. Gasta algo más de batería.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -466,6 +487,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         <Pill tone="error">escribe en la pulsera</Pill>
       </View>
       <Card>
+        {write('Enviar clima ahora', confirmWeather)}
         {write('FC automática', confirmHeartRate)}
         {write('SpO2 automático', confirmSpo2)}
         {write('Calibrar estrés', (d) => confirmStress(d, true))}

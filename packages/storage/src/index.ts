@@ -13,3 +13,4 @@ export * from './readable-error.ts';
 export * from './sleep-stages.ts';
 export * from './coverage.ts';
 export * from './local-export.ts';
+export * from './weather.ts';

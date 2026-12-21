@@ -12,5 +12,6 @@ Procedencia, licencia, decisión de uso y atribución (maestro §2.1). Las copia
 ## Notas
 
 - **Licencia del producto**: si se porta código de Gadgetbridge, el paquete que lo contenga (previsiblemente `packages/protocols`) queda bajo AGPLv3 y conserva avisos y atribución. Pendiente de ADR junto con la decisión de protocolo; el maestro permite adoptar una licencia compatible porque el proyecto es personal.
+- **Datos de terceros (change `band-weather`)**: el pronóstico viene de Open-Meteo (https://open-meteo.com), gratis para uso no comercial y con datos bajo CC BY 4.0. La app muestra el crédito "Datos del clima: Open-Meteo.com" en Ajustes. Recibe solo la ubicación redondeada a 2 decimales (unos 1 km): no recibe datos de salud ni la identidad.
 - **Material excluido**: el repo de Huawhoop incluye `Huawei-Health-Decompiled/` (APK decompilada de Huawei Health). No se lee, no se usa y no se distribuye (maestro §2.1).
 - **Atribución**: todo archivo portado lleva en su encabezado el origen (proyecto, ruta, commit) y la licencia original.

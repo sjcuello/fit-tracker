@@ -13,6 +13,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
+import { pushWeather, weatherIfDue } from './weather';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeHashes, nativeRandomBytes, secureStore } from './modules/huawei-ble';
 import { DAY_KINDS, storedDevice } from './syncDay';
 
@@ -88,8 +89,13 @@ export async function readPairedBand(ask = true): Promise<BandReading> {
   const device = await storedDevice(await openLocalDatabase(DAY_KINDS.band.database));
   if (!device) throw new Error('Todavía no hay una pulsera vinculada. Vinculala desde el diagnóstico.');
   if (!(await (ask ? requestPermissions() : hasPermissions()))) throw new Error('Falta el permiso de Bluetooth');
+  // The forecast is fetched before connecting; undefined when off, not due or unavailable.
+  const weather = await weatherIfDue();
   return withBand(device.address, async (link) => {
-    const reading = await readAndStore(link, device.address, await openSession(link, device.address));
+    const caps = await openSession(link, device.address);
+    const reading = await readAndStore(link, device.address, caps);
+    // After the reading is stored: a weather failure must not cost the data.
+    if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`, { error: true }));
     // The data is already stored: a battery that does not answer keeps its last known value.
     await readBatteryPercent(link.exchange).then(saveBattery, (failure: unknown) =>
       log(`Batería: no se pudo leer (${errorText(failure)})`),

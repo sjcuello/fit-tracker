@@ -158,3 +158,15 @@ export {
   type RriMeasurement,
   type StressCalibration,
 } from './stress-calibration.ts';
+export {
+  WEATHER_SERVICE_ID,
+  WEATHER_UV_CAPABILITY_BIT,
+  beaufort,
+  currentWeatherRequest,
+  huaweiIcon,
+  sendWeather,
+  weatherForecastRequest,
+  type WeatherReport,
+  type WeatherSettings,
+  type WeatherStep,
+} from './weather.ts';

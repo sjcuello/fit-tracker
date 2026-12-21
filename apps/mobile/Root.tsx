@@ -15,6 +15,7 @@ import { log } from './log';
 import { Login } from './Login';
 import { Settings } from './Settings';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
+import { refreshLocation, weatherEnabled } from './weather';
 
 type Tab = 'today' | 'history' | 'settings';
 type Screen = Tab | 'login' | 'simulated' | 'diagnostic';
@@ -53,6 +54,16 @@ export default function Root() {
     const sub = AppState.addEventListener('change', (state) => state === 'active' && pullTheme(session));
     return () => sub.remove();
   }, [session]);
+  useEffect(() => {
+    // The weather location follows the phone each time the app opens; never prompts from here.
+    const locate = () =>
+      void weatherEnabled()
+        .then((on) => (on ? refreshLocation(false) : undefined))
+        .catch((failure: unknown) => log(`Ubicación sin actualizar: ${errorText(failure)}`));
+    locate();
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && locate());
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       const to = screen === 'today' && opened !== undefined ? 'history' : screen && BACK[screen];

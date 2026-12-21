@@ -14,6 +14,7 @@ import { ProfileCard } from './Profile';
 import { DAY_KINDS } from './syncDay';
 import { useTheme } from './theme';
 import { Action, Card, Label, Screen, Segmented } from './ui';
+import { WeatherCard } from './WeatherCard';
 
 const THEMES: readonly { value: Theme; label: string }[] = [
   { value: 'system', label: 'Sistema' },
@@ -99,6 +100,7 @@ export function Settings({
         </Label>
         <BackgroundControl />
       </Card>
+      <WeatherCard />
       <Card>
         <Label size="note" muted>
           Más
