@@ -1,6 +1,15 @@
 // The API and the session of this phone. The token lives in the Keystore-backed store: never log it.
 
-import { apiErrorSchema, devSessionSchema, loginResultSchema, meSchema, preferencesSchema, type Preferences } from '@fit-tracker/contracts';
+import {
+  apiErrorSchema,
+  devSessionSchema,
+  loginResultSchema,
+  meSchema,
+  preferencesSchema,
+  profileSchema,
+  type Preferences,
+  type Profile,
+} from '@fit-tracker/contracts';
 
 import { secureStore } from './modules/huawei-ble';
 
@@ -107,4 +116,14 @@ export async function preferences(session: Session, change?: Preferences): Promi
   });
   if (answer.status !== 200) throw new Error(explain(answer));
   return preferencesSchema.parse(answer.body);
+}
+
+/** The profile of this account. Throws without a connection or on any answer but 200: nothing is kept here. */
+export async function profile(session: Session, change?: Profile): Promise<Profile> {
+  const answer = await request('/v1/me/profile', {
+    token: session.token,
+    ...(change ? { method: 'PUT' as const, body: JSON.stringify(change) } : {}),
+  });
+  if (answer.status !== 200) throw new Error(explain(answer));
+  return profileSchema.parse(answer.body);
 }

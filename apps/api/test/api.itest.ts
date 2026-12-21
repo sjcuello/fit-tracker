@@ -208,6 +208,7 @@ test('OpenAPI documents the routes with the shared contract', async () => {
     '/v1/export',
     '/v1/me',
     '/v1/me/preferences',
+    '/v1/me/profile',
     '/v1/metrics/daily',
     '/v1/metrics/timeseries',
     '/v1/sleep/sessions',

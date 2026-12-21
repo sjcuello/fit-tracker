@@ -23,12 +23,13 @@ import { SleepService } from './sleep/sleep.service.ts';
 import { SyncController } from './sync/sync.controller.ts';
 import { SyncService } from './sync/sync.service.ts';
 import { MeController } from './users/me.controller.ts';
+import { UserProfile } from './users/user-profile.entity.ts';
 import { User } from './users/user.entity.ts';
 
 @Module({})
 export class AppModule {
   public static register(config: Config): DynamicModule {
-    const entities = [User, DeviceEntity];
+    const entities = [User, DeviceEntity, UserProfile];
     return {
       module: AppModule,
       imports: [

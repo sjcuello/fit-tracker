@@ -7,6 +7,10 @@ import {
   dailySummarySchema,
   dataExportSchema,
   preferencesSchema,
+  profileSchema,
+  profileForm,
+  parseProfileForm,
+  EMPTY_PROFILE,
   sleepNightsSchema,
   sleepQuerySchema,
   syncBatchSchema,
@@ -226,4 +230,31 @@ test('preferences accept only the three themes and nothing else', () => {
   assert.ok(
     !preferencesSchema.safeParse({ theme: 'dark', userId: 'x' }).success,
   );
+});
+
+test('a profile takes null for what was not given and refuses what is out of range', () => {
+  const valid = (change: object) =>
+    profileSchema.safeParse({ ...EMPTY_PROFILE, ...change }).success;
+  assert.ok(valid({}));
+  assert.ok(valid({ heightCm: 178, weightKg: 74.3, birthYear: 1990, sex: 'male' }));
+  for (const change of [
+    { heightCm: 30 },
+    { heightCm: 178.5 },
+    { weightKg: 0 },
+    { weightKg: 74.25 },
+    { birthYear: new Date().getFullYear() + 1 },
+    { sex: 'other' },
+    { userId: 'x' },
+  ])
+    assert.ok(!valid(change), JSON.stringify(change));
+  assert.ok(!profileSchema.safeParse({ heightCm: 178 }).success);
+});
+
+test('a profile form turns empty text into null and reads a decimal comma', () => {
+  const form = { heightCm: ' 178 ', weightKg: '74,5', birthYear: '', sex: '' } as const;
+  const parsed = { ...EMPTY_PROFILE, heightCm: 178, weightKg: 74.5 };
+  assert.deepEqual(parseProfileForm(form), parsed);
+  assert.deepEqual(profileForm(parsed), { heightCm: '178', weightKg: '74,5', birthYear: '', sex: '' });
+  assert.equal(parseProfileForm({ ...form, heightCm: 'alto' }), undefined);
+  assert.equal(parseProfileForm({ ...form, heightCm: '30' }), undefined);
 });

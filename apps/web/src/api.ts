@@ -6,11 +6,13 @@ import {
   loginResultSchema,
   meSchema,
   preferencesSchema,
+  profileSchema,
   sleepNightsSchema,
   timeseriesSchema,
   type DevUser,
   type Metric,
   type Preferences,
+  type Profile,
   type SleepNight,
   type TimeseriesQuery,
 } from '@fit-tracker/contracts';
@@ -242,4 +244,17 @@ export async function exportData(token: string | undefined): Promise<Blob> {
     );
   }
   throw refusal(response, await response.json().catch(() => undefined));
+}
+
+/** Reads the profile, or replaces it when given and returns what the API kept. */
+export function profile(token: string | undefined, change?: Profile) {
+  if (!change) return get(profileSchema, '/v1/me/profile', token);
+  return call(profileSchema, '/v1/me/profile', {
+    method: 'PUT',
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(change),
+  });
 }

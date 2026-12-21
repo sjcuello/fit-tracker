@@ -1,4 +1,4 @@
-// Ajustes: account, theme, background task, simulated data and the diagnostic screen with the live log.
+// Ajustes: account, profile, theme, background task, simulated data and the diagnostic screen with the live log.
 
 import type { Theme } from '@fit-tracker/contracts';
 import { errorText } from '@fit-tracker/storage';
@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { logout, type Session } from './api';
 import { BackgroundControl } from './DayScreen';
 import { log } from './log';
+import { ProfileCard } from './Profile';
 import { useTheme } from './theme';
 import { Action, Card, Label, Screen, Segmented } from './ui';
 
@@ -57,6 +58,7 @@ export function Settings({
         )}
         {error && <Label color={colors.error}>{error}</Label>}
       </Card>
+      {session && <ProfileCard session={session} />}
       <Card>
         <Label size="note" muted>
           Tema

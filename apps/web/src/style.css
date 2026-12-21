@@ -326,6 +326,14 @@ summary {
   cursor: pointer;
   padding: 4px 0;
 }
+.profile form {
+  display: grid;
+  gap: 8px;
+  max-width: 320px;
+}
+.profile .note {
+  color: var(--text-2);
+}
 .scroll {
   overflow-x: auto;
 }

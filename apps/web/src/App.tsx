@@ -22,6 +22,7 @@ import { addDays, dayRange, HOUR, localDate } from './day.ts';
 import { DayView, type DayData } from './DayView.tsx';
 import { deviceLabel } from './devices.ts';
 import { ExportButton } from './ExportButton.tsx';
+import { ProfileSection } from './ProfileSection.tsx';
 import {
   periodRange,
   periodTitle,
@@ -490,6 +491,10 @@ function Dashboard(props: {
           )}
         </>
       )}
+      <ProfileSection
+        token={token}
+        onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
+      />
     </main>
   );
 }
