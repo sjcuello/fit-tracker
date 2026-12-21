@@ -1,0 +1,18 @@
+## 1. Protocolo y cálculo
+
+- [x] 1.1 Portar `HuaweiStressHRVCalculation` y `HuaweiStressScoreCalculation` a `stress-hrv.ts` con tests
+- [x] 1.2 Paquetes: abrir/cerrar prueba RR (`0x19/0x01`), parsear RR (`0x19/0x05`), activar/desactivar (`0x20/0x09`), emotion (`0x37/0x01`), con tests de bytes
+- [x] 1.3 Flujo `calibrateStress(link)`: abrir, juntar RR 60 s, cerrar, calcular
+
+## 2. App
+
+- [x] 2.1 Diagnóstico: botón "Calibrar estrés" (60 s, quieto), diálogo con puntaje y ajuste, confirmación antes de escribir
+- [x] 2.2 Botón "Desactivar estrés" con confirmación
+
+## 3. Verificación
+
+- [x] 3.1 lint, typecheck, tests
+- [ ] 3.2 En el teléfono con la pulsera: calibrar, activar, comprobar en la pulsera que el estrés queda habilitado
+  - 20/12 22:38: 6 RR válidos en 60 s; 22:42: 0 RR. La pulsera acepta abrir y cerrar (`0x19/0x01` → 100000) pero manda un solo `0x19/0x05` con status 125002 (`0x0001e84a`). No se escribió nada. Después, en la misma sesión, las lecturas vuelven vacías (batería sin dato, totales 0, entrenamientos 100004): la calibración ya no lee en la misma sesión.
+  - Huawhoop vio lo mismo en la Band 10 (status `0x0001ec38`) hasta un reset de fábrica y reconexión; después juntó 81 RR y activó el estrés con `0x20/0x09`. El protocolo anda en este modelo; el bloqueo es de estado de la pulsera.
+- [ ] 3.3 Al otro día: leer `rrisqi_data.bin` y comparar con la pantalla de la pulsera; registrar en `DEVICE_CAPABILITIES.md` y `third-party.md`

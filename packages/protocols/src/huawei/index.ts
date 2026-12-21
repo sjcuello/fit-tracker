@@ -146,3 +146,15 @@ export {
   type WorkoutTotals,
 } from './workout.ts';
 export { parseRri, rriFileRequest, type RriFile, type StressEntry } from './stress.ts';
+export {
+  AUTOMATIC_STRESS_ID,
+  DATA_SYNC_CONFIG_CAPABILITY_BIT,
+  EMOTION_CAPABILITY_BIT,
+  RRI_TEST_SERVICE_ID,
+  STRESS_SERVICE_ID,
+  measureRri,
+  setAutomaticStress,
+  stressCalibration,
+  type RriMeasurement,
+  type StressCalibration,
+} from './stress-calibration.ts';

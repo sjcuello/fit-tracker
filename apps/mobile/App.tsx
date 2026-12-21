@@ -25,6 +25,14 @@ import {
   type HuaweiLink,
   type Tlv,
   downloadFile,
+  AUTOMATIC_STRESS_ID,
+  DATA_SYNC_CONFIG_CAPABILITY_BIT,
+  EMOTION_CAPABILITY_BIT,
+  RRI_TEST_SERVICE_ID,
+  STRESS_SERVICE_ID,
+  measureRri,
+  setAutomaticStress,
+  stressCalibration,
   parseRri,
   rriFileRequest,
 } from '@fit-tracker/protocols/huawei';
@@ -117,7 +125,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       );
     });
 
-  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate' | 'spo2') =>
+  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate' | 'spo2' | 'stress' | 'stressOff') =>
     withLink(device, async (link) => {
       if (bind) append('Vinculando: aceptá el emparejamiento en la pulsera (30 s)…');
       const caps = await openSession(link, device.address, bind);
@@ -146,6 +154,11 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         } else {
           append('SpO2 automático: la pulsera no declara el comando, no se escribió nada');
         }
+      }
+      if (write === 'stress' || write === 'stressOff') {
+        // After the RR test the band answered reads with empty or rejected replies (20/12): no reading in the same session.
+        await writeStress(link, caps, write === 'stress');
+        return;
       }
       if (write === 'setup') {
         // Configuration writes (time, agreements, setup status...): only from the confirmed button.
@@ -219,6 +232,67 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     }
   }
 
+  /** Configuration write, only from the confirmed buttons: calibrates (60 s of live RR) and turns automatic stress on, or off. */
+  async function writeStress(link: HuaweiLink, caps: Capabilities, on: boolean) {
+    if (!supportsCommand(caps, STRESS_SERVICE_ID, AUTOMATIC_STRESS_ID) || (on && !supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01))) {
+      append('Estrés: la pulsera no declara los comandos, no se escribió nada');
+      return;
+    }
+    const emotion =
+      hasExpandCapability(caps.expandCapabilities, EMOTION_CAPABILITY_BIT) &&
+      hasExpandCapability(caps.expandCapabilities, DATA_SYNC_CONFIG_CAPABILITY_BIT);
+    let calibration: ReturnType<typeof stressCalibration>;
+    if (on) {
+      append('Calibrando estrés: 60 s quieto, sentado, con la pulsera ajustada…');
+      // Diagnostic while the protocol is unverified: what the band pushes during the test.
+      const seen = new Map<string, { n: number; first: string }>();
+      const stop = link.onUnsolicited((m) => {
+        const key = `${hex(m.serviceId)}/${hex(m.commandId)}`;
+        const body = m.kind === 'tlv' ? m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') : `raw ${m.payload.length}`;
+        const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
+        entry.n++;
+        seen.set(key, entry);
+      });
+      const measurement = await measureRri(link);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      stop();
+      for (const [key, { n, first }] of seen) append(`  ${key} ×${n}: ${first}`);
+      append(`  ${measurement.rri.length} intervalos RR válidos: ${measurement.rri.slice(0, 12).join(' ')}`);
+      calibration = stressCalibration(measurement);
+      if (!calibration) {
+        append('Estrés: muy poca señal para calibrar, no se escribió nada');
+        return;
+      }
+      append(`  puntaje ${calibration.score}, nivel ${calibration.level} (1 relajado a 4 alto)`);
+      const accepted = await new Promise<boolean>((resolve) =>
+        Alert.alert('Activar estrés', `Puntaje medido: ${calibration!.score} (nivel ${calibration!.level}). ¿Lo escribo en la pulsera como calibración?`, [
+          { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Activar', onPress: () => resolve(true) },
+        ], { cancelable: false }),
+      );
+      if (!accepted) {
+        append('Estrés: cancelado, no se escribió nada');
+        return;
+      }
+    }
+    const result = await setAutomaticStress(link, calibration, emotion);
+    const answer = (a?: boolean) => (a === undefined ? 'no enviado' : a ? 'respondió' : 'sin respuesta');
+    append(`Estrés automático ${on ? 'activado' : 'desactivado'}: emotion ${answer(result.emotionAnswered)}, estrés ${answer(result.stressAnswered)}`);
+  }
+
+  function confirmStress(device: ScanResult, on: boolean) {
+    Alert.alert(
+      on ? 'Calibrar estrés' : 'Desactivar estrés',
+      on
+        ? 'Mide 60 s tu frecuencia cardíaca (quieto y sentado) y, si aceptás el resultado, activa la medición automática de estrés en la pulsera.'
+        : 'Apaga en la pulsera la medición automática de estrés.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: on ? 'Calibrar' : 'Desactivar', onPress: () => authenticateAndRead(device, false, on ? 'stress' : 'stressOff') },
+      ],
+    );
+  }
+
   function confirmSpo2(device: ScanResult) {
     Alert.alert('SpO2 automático', 'Activa en la pulsera la medición automática de oxígeno en sangre. Gasta algo más de batería.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -285,6 +359,8 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           <Button title="Configuración inicial" onPress={() => confirmSetup(selected)} disabled={busy} />
           <Button title="FC automática" onPress={() => confirmHeartRate(selected)} disabled={busy} />
           <Button title="SpO2 automático" onPress={() => confirmSpo2(selected)} disabled={busy} />
+          <Button title="Calibrar estrés" onPress={() => confirmStress(selected, true)} disabled={busy} />
+          <Button title="Desactivar estrés" onPress={() => confirmStress(selected, false)} disabled={busy} />
         </View>
       )}
       <Text style={[styles.section, { color: colors.text }]}>Registro en vivo</Text>
