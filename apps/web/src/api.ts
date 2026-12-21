@@ -12,6 +12,7 @@ import {
   sleepNightsSchema,
   syncStatusSchema,
   timeseriesSchema,
+  workoutsSchema,
   type DevUser,
   type Metric,
   type Preferences,
@@ -190,6 +191,24 @@ export async function timeseries(
 }
 
 /** All the nights that end in [from, to). */
+/** The workouts that start in the range; the API caps it at 31 days, so one page is enough. */
+export const workouts = (
+  token: string | undefined,
+  query: Pick<TimeseriesQuery, 'deviceId' | 'source'>,
+  range: { from: number; to: number },
+  signal: AbortSignal,
+) =>
+  get(
+    workoutsSchema,
+    `/v1/workouts?${new URLSearchParams({
+      ...query,
+      from: new Date(range.from).toISOString(),
+      to: new Date(range.to).toISOString(),
+    })}`,
+    token,
+    signal,
+  ).then(page => page.workouts);
+
 export async function sleepNights(
   token: string | undefined,
   query: Pick<TimeseriesQuery, 'deviceId' | 'source'>,

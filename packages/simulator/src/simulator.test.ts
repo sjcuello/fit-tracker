@@ -58,6 +58,20 @@ test('a month has nights over midnight, missing nights, gaps and runs', () => {
   assert.ok(samples.every(s => s.heartRate! > 40 && s.heartRate! < 180));
 });
 
+test('a run every third day is a workout, without calories or distance, the same in a later window', () => {
+  const { samples, workouts } = simulate({ ...week, days: 30 });
+  assert.ok(workouts.length >= 9 && workouts.length <= 11);
+  for (const w of workouts) {
+    const minutes = samples.filter(s => s.timestamp >= w.startTime && s.timestamp < w.endTime);
+    assert.equal(w.duration, w.endTime - w.startTime);
+    assert.equal(w.steps, minutes.reduce((sum, s) => sum + s.steps!, 0));
+    assert.ok(w.minHeartRate! > 120 && w.maxHeartRate! < 180);
+    assert.deepEqual([w.calories, w.distance], [undefined, undefined]);
+  }
+  const later = simulate({ ...week, until: until + 86_400, days: 31 }).workouts;
+  for (const w of workouts) assert.deepEqual(later.find(x => x.startTime === w.startTime), w);
+});
+
 test('a firmware without HRV leaves it absent', () => {
   const { nights } = simulate({ ...week, hrv: false });
   assert.ok(nights.length > 0);
@@ -81,6 +95,10 @@ test('is stored as simulator, also out of order and repeated', async () => {
   assert.deepEqual(
     await db.all('SELECT DISTINCT source, revision FROM sleep_sessions'),
     [{ source: 'simulator', revision: 1 }],
+  );
+  assert.deepEqual(
+    await db.all('SELECT source, max(revision) revision, count(*) n FROM workouts GROUP BY source'),
+    data.workouts.length ? [{ source: 'simulator', revision: 1, n: data.workouts.length }] : [],
   );
   db.close();
 });

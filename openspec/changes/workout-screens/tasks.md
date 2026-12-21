@@ -11,10 +11,10 @@
 
 ## 2. Pantallas
 
-- [ ] 2.1 App: entrenamientos en Historial
-- [ ] 2.2 Web: lista y detalle
+- [x] 2.1 App: tarjeta "Entrenamientos" en Historial (fecha y horario, duración, pasos, FC mínima–máxima; "sin dato" por campo). Moto g84: se ve "No hay entrenamientos en este período." Con un entrenamiento real: `blocked/unverified` (pulsera desvinculada)
+- [x] 2.2 Web: sección "Entrenamientos" en Día, con una tabla por entrenamiento. El simulador ahora genera la corrida de cada tercer día como entrenamiento (sin calorías ni distancia). Playwright, Alice, Simulator 1: 18/12 "18:17 a 19:01, 44 min, 7.016 pasos, 138 – 150 lpm"; 19/12, mensaje sin entrenamientos. La fila ya trae todo lo que se mide, así que no hay pantalla de detalle aparte (el endpoint `/:id` queda para cuando haga falta)
 
 ## 3. Verificación
 
-- [ ] 3.1 lint, typecheck, tests
+- [x] 3.1 lint, typecheck, tests (simulador 8, storage 66) y 80 pruebas de integración
 - [ ] 3.2 El entrenamiento de 0.1 se ve igual en la pulsera, la app y la web

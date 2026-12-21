@@ -33,7 +33,17 @@ interface DayRow {
   sleep?: number;
 }
 
-async function loadDays(days: number): Promise<DayRow[]> {
+/** A workout as the band reported it; NULL = not measured. Calories and distance wait for workout-screens 0.1. */
+interface WorkoutRow {
+  start_at: number;
+  end_at: number;
+  duration_seconds: number | null;
+  steps: number | null;
+  min_heart_rate: number | null;
+  max_heart_rate: number | null;
+}
+
+async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: WorkoutRow[] }> {
   const { database, source } = DAY_KINDS.band;
   const db = await openLocalDatabase(database);
   const deviceId = (await storedDevice(db))?.id ?? '';
@@ -46,7 +56,12 @@ async function loadDays(days: number): Promise<DayRow[]> {
     'SELECT start_at, end_at FROM sleep_sessions WHERE device_id = ? AND end_at >= ?',
     [deviceId, from],
   );
-  return Array.from({ length: days }, (_, i) => {
+  const workouts = await db.all<WorkoutRow>(
+    `SELECT start_at, end_at, duration_seconds, steps, min_heart_rate, max_heart_rate FROM workouts
+     WHERE device_id = ? AND source = ? AND start_at >= ? ORDER BY start_at DESC`,
+    [deviceId, source, from],
+  );
+  const rows = Array.from({ length: days }, (_, i) => {
     const start = midnight(1 - days + i);
     const end = midnight(2 - days + i);
     const inDay = hours.filter((h) => h.start >= start && h.start < end);
@@ -66,6 +81,20 @@ async function loadDays(days: number): Promise<DayRow[]> {
       ...(sleep ? { sleep } : {}),
     };
   }).reverse();
+  return { rows, workouts };
+}
+
+/** "44 min", "1 h 05": the band's duration, without the pauses. */
+const minutes = (seconds: number) => (seconds >= 3600 ? hm(seconds * 1000) : `${Math.round(seconds / 60)} min`);
+
+function workoutText(w: WorkoutRow): string {
+  const day = new Date(w.start_at).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' });
+  return [
+    `${day}, ${time(w.start_at)} a ${time(w.end_at)}`,
+    w.duration_seconds === null ? 'duración sin dato' : minutes(w.duration_seconds),
+    w.steps === null ? 'pasos sin dato' : `${w.steps.toLocaleString('es-AR')} pasos`,
+    w.min_heart_rate === null || w.max_heart_rate === null ? 'FC sin dato' : `FC ${w.min_heart_rate}–${w.max_heart_rate} lpm`,
+  ].join(' · ');
 }
 
 const hm = (ms: number) => `${Math.floor(ms / 3_600_000)} h ${String(Math.round((ms % 3_600_000) / 60_000)).padStart(2, '0')}`;
@@ -75,11 +104,18 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
   const { colors } = useTheme();
   const [period, setPeriod] = useState<Period>('week');
   const [rows, setRows] = useState<DayRow[]>();
+  const [workouts, setWorkouts] = useState<WorkoutRow[]>([]);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
     setRows(undefined);
-    loadDays(PERIODS.find((p) => p.value === period)!.days).then(setRows, (failure: unknown) => setError(String(failure)));
+    loadDays(PERIODS.find((p) => p.value === period)!.days).then(
+      (loaded) => {
+        setRows(loaded.rows);
+        setWorkouts(loaded.workouts);
+      },
+      (failure: unknown) => setError(String(failure)),
+    );
   }, [period]);
 
   const measured = rows?.filter((r) => r.steps !== undefined) ?? [];
@@ -158,6 +194,18 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
             ))}
             <Label size="note" muted>
               Columnas: día, pasos, kcal, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. !: día incompleto, con FC en menos de 12 de sus 24 horas. Tocá un día para verlo.
+            </Label>
+          </Card>
+          <Card>
+            <Label size="note" muted>
+              Entrenamientos
+            </Label>
+            {workouts.length === 0 && <Label muted>No hay entrenamientos en este período.</Label>}
+            {workouts.map((w) => (
+              <Label key={w.start_at}>{workoutText(w)}</Label>
+            ))}
+            <Label size="note" muted>
+              Lo que informa la pulsera. Las calorías y la distancia se van a mostrar cuando se confirme su unidad contra la pantalla de la pulsera.
             </Label>
           </Card>
           <Label size="note" muted>

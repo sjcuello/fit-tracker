@@ -115,7 +115,7 @@ db.close();
 
 console.log(`Device ${deviceId} (${model}) of ${user}, source=simulator`);
 console.log(
-  `${data.samples.length} minutes and ${data.nights.length} nights in ${summary.acked} batches`,
+  `${data.samples.length} minutes, ${data.nights.length} nights and ${data.workouts.length} workouts in ${summary.acked} batches`,
 );
 if (pending.length > 0) {
   // http_409: the generator changed since this band was uploaded. Use another seed.

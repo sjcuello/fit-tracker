@@ -4,10 +4,15 @@
 // Every day depends only on the seed and its date, never on the window asked for. Asking again
 // later returns the same minutes plus the new ones, so a repeated upload adds no duplicates.
 
-import type { SleepStage, StepSample } from '@fit-tracker/protocols/huawei';
+import type {
+  SleepStage,
+  StepSample,
+  WorkoutTotals,
+} from '@fit-tracker/protocols/huawei';
 import {
   saveSleepSession,
   saveStepSamples,
+  saveWorkouts,
   SIMULATOR_SOURCE,
   type SleepSessionInput,
   type SqlDatabase,
@@ -34,6 +39,8 @@ export interface SimulatorOptions {
 export interface Simulation {
   samples: StepSample[];
   nights: SleepSessionInput[];
+  /** The runs, as the band reports a workout: without calories or distance, to show them absent. */
+  workouts: WorkoutTotals[];
 }
 
 type Random = () => number;
@@ -147,6 +154,7 @@ export function simulate({
   const today = Math.floor((until + UTC_OFFSET) / DAY);
   const samples: StepSample[] = [];
   const nights: SleepSessionInput[] = [];
+  const workouts: WorkoutTotals[] = [];
   for (let day = today - days + 1; day <= today; day++) {
     const last = night(seed, day, hrv);
     const next = night(seed, day + 1, hrv);
@@ -192,19 +200,36 @@ export function simulate({
         unknown: [],
       });
     }
+
+    const run = active[3];
+    if (run && midnight + run.to * MINUTE <= until) {
+      const [startTime, endTime] = [run.from, run.to].map(m => midnight + m * MINUTE) as [number, number];
+      const minutes = samples.filter(s => s.timestamp >= startTime && s.timestamp < endTime);
+      const heart = minutes.map(s => s.heartRate!);
+      workouts.push({
+        number: day, // stable whatever the window
+        startTime,
+        endTime,
+        duration: endTime - startTime,
+        steps: minutes.reduce((sum, s) => sum + s.steps!, 0),
+        minHeartRate: Math.min(...heart),
+        maxHeartRate: Math.max(...heart),
+      });
+    }
   }
-  return { samples, nights };
+  return { samples, nights, workouts };
 }
 
 /** Stores it as the app stores a band reading, but always under the `simulator` source. */
 export async function saveSimulation(
   db: SqlDatabase,
   deviceId: string,
-  { samples, nights }: Simulation,
+  { samples, nights, workouts }: Simulation,
   until: number,
   now = until * 1000,
 ): Promise<void> {
   await saveStepSamples(db, deviceId, samples, until, now, SIMULATOR_SOURCE);
   for (const n of nights)
     await saveSleepSession(db, deviceId, n, now, SIMULATOR_SOURCE);
+  await saveWorkouts(db, deviceId, workouts, until, now, SIMULATOR_SOURCE);
 }

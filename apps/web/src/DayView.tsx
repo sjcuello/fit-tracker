@@ -1,4 +1,4 @@
-import { kcal, type SleepNight } from '@fit-tracker/contracts';
+import { kcal, type SleepNight, type WorkoutItem } from '@fit-tracker/contracts';
 
 import { Chart } from './Chart.tsx';
 import {
@@ -15,6 +15,7 @@ import {
 } from './day.ts';
 import { MISSING, MissingKey, Tile } from './parts.tsx';
 import { SleepView } from './SleepView.tsx';
+import { WorkoutsView } from './WorkoutsView.tsx';
 import { duration, mainNight } from './sleep.ts';
 
 const number = (value: number) => Math.round(value).toLocaleString('es-AR');
@@ -33,6 +34,8 @@ export interface DayData {
   stress: Point[];
   /** SpO2 %, one point per measured minute. */
   spo2: Point[];
+  /** The ones that start this day. */
+  workouts: WorkoutItem[];
   /** The ones that end this day. */
   nights: SleepNight[];
   /** The local date of the day. */
@@ -305,6 +308,8 @@ export function DayView({ data }: { data: DayData }) {
           </div>
         </details>
       </section>
+
+      <WorkoutsView workouts={data.workouts} timeZone={timeZone} />
 
       <SleepView
         nights={nights}
