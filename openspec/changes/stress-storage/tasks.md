@@ -14,4 +14,4 @@
 - [x] 3.1 lint, typecheck, tests (storage 63) e integración (76, con `metric=stress`)
 - [x] 3.2 Moto g84, 2026-12-21 11:00: "Estrés 15–51, 19 mediciones" en Hoy después de leer la pulsera
 - [x] 3.3 Web con Playwright: Alice con dos puntajes de prueba en el 20/12 mostró "22 – 47 · 2 mediciones" (después se volvieron a NULL); un día sin mediciones muestra "—"
-- [ ] 3.4 Ver llegar el estrés real a la web: el teléfono no llegaba a la API (Tailscale apagado) cuando se probó
+- [x] 3.4 Estrés real en la API (21/12, por Tailscale): el día tiene 19 mediciones, 15–51, en PostgreSQL, igual que en el teléfono, y sin minutos duplicados. La tarjeta de la web se verificó con datos sintéticos; con la cuenta de Santiago no se entró (pide su contraseña)

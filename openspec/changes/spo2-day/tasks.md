@@ -7,4 +7,4 @@
 ## 2. Verificación
 
 - [x] 2.1 Web con Playwright sobre datos sintéticos (Alice, Simulator 1): 18/12 "94 – 98 %, 13 mediciones"; 20/12, con datos pero sin SpO2, "— Sin datos"
-- [ ] 2.2 Moto g84: "Leer ahora" con la pulsera real y ver la tarjeta con valores reales. **blocked/unverified** (21/12): app instalada, pero el teléfono estaba bloqueado con PIN
+- [x] 2.2 Moto g84 (21/12): después de "Actualizar", Hoy muestra "SpO2 95–99 %, 56 mediciones"; los mismos valores llegaron a PostgreSQL

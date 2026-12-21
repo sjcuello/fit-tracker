@@ -6,4 +6,4 @@
 ## 2. Verificación
 
 - [x] 2.1 lint, typecheck, tests
-- [ ] 2.2 En el teléfono: cancelar no cambia nada (visto en el moto g84 el 2026-12-21: diálogo con las consecuencias, "Cancelar" y la pulsera sigue vinculada). Falta confirmar, solo con OK de Santiago, porque volver a vincular pide resetear la pulsera
+- [x] 2.2 En el teléfono: cancelar no cambia nada (visto en el moto g84 el 2026-12-21: diálogo con las consecuencias, "Cancelar" y la pulsera sigue vinculada). Confirmado con OK de Santiago (21/12 11:35): Ajustes pasa a "No hay una pulsera vinculada. Se vincula desde Diagnóstico." Para volver a vincularla hay que resetear la pulsera
