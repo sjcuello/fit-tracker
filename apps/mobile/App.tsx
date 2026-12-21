@@ -252,6 +252,15 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
         entry.n++;
         seen.set(key, entry);
+        // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
+        if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
+          const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
+          if (permission) {
+            link
+              .send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x38, tlv: [{ tag: 0x01, value: permission }, { tag: 0x02, value: Uint8Array.of(0, 0) }], sliced: true })
+              .catch(() => undefined);
+          }
+        }
       });
       const measurement = await measureRri(link);
       await new Promise((resolve) => setTimeout(resolve, 3000));
