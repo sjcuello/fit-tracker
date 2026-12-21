@@ -27,7 +27,7 @@ import { errorText, noDataYet, readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, withBand } from './band';
+import { calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, rriTest, withBand } from './band';
 import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
 import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
@@ -242,6 +242,27 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
+  /** Raw-signals lab (R1/R2), opt-in: the RR stream keeps the band's measuring screen on. */
+  function confirmRri(device: ScanResult, minutes: number, baselineMinutes: number) {
+    const title = `Prueba RRI ${minutes} min`;
+    Alert.alert(
+      title,
+      `Abre ${minutes} min la medición de RR de la pulsera (la misma de Calibrar estrés: pantalla encendida, quieto y sentado)` +
+        `${baselineMinutes ? ` y después queda ${baselineMinutes} min conectada sin medir, para comparar la batería` : ''}. No cambia ningún ajuste.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Empezar',
+          onPress: () =>
+            void withLink(device, title, async (link) => {
+              const caps = await openSession(link, device.address);
+              await rriTest(link, caps, minutes * 60_000, baselineMinutes * 60_000, (phase, until) => setRunning({ title: phase, until }));
+            }),
+        },
+      ],
+    );
+  }
+
   /** Configuration write, only from the confirmed button: the forecast is fetched first, then written to the band. */
   async function sendWeatherNow(device: ScanResult) {
     const report = await fetchWeather();
@@ -392,6 +413,8 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('SpO2 automático', confirmSpo2)}
         {write('Calibrar estrés', (d) => confirmStress(d, true))}
         {write('Desactivar estrés', (d) => confirmStress(d, false))}
+        {write('Prueba RRI 5 min', (d) => confirmRri(d, 5, 0))}
+        {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
         {write('Configuración inicial', confirmSetup)}
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>

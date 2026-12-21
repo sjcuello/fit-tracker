@@ -10,7 +10,7 @@ import { getNested, getUint, parseTlv, tlvValue, type Tlv } from './tlv.ts';
 
 export const RRI_TEST_SERVICE_ID = 0x19;
 const RRI_OPEN_CLOSE_ID = 0x01;
-const RRI_DATA_ID = 0x05;
+export const RRI_DATA_ID = 0x05;
 export const STRESS_SERVICE_ID = 0x20;
 export const AUTOMATIC_STRESS_ID = 0x09;
 const DATA_SYNC_SERVICE_ID = 0x37;

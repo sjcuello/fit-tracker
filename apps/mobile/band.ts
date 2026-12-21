@@ -12,6 +12,8 @@ import {
   FITNESS_SERVICE_ID,
   hasExpandCapability,
   measureRri,
+  parseRriData,
+  RRI_DATA_ID,
   RRI_TEST_SERVICE_ID,
   setAutomaticStress,
   setupDevice,
@@ -327,29 +329,11 @@ export async function configureSteps(
   }
 }
 
-export type StressOutcome = 'activated' | 'skipped' | 'lowSignal' | 'unsupported';
-
-const hex = (n: number) => n.toString(16).padStart(2, '0');
-
 /**
- * Configuration write: 60 s of live RR (the person still and seated), then, if `confirm` accepts the score, the
- * calibration and automatic stress. After the RR test the band answers reads badly: read in another session.
+ * During an RR test the band asks for permission, weather and music and waits for an answer; this answers them as
+ * Huawhoop does. `seen` counts every push by service/command: a diagnostic while the protocol is unverified.
  */
-export async function calibrateStress(
-  link: HuaweiLink,
-  caps: Capabilities,
-  hooks: { onMeasuring: (until: number) => void; confirm: (score: number, level: number) => Promise<boolean> },
-): Promise<StressOutcome> {
-  if (!supportsCommand(caps, STRESS_SERVICE_ID, AUTOMATIC_STRESS_ID) || !supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01)) {
-    log('Estrés: la pulsera no declara los comandos, no se escribió nada');
-    return 'unsupported';
-  }
-  // Huawhoop only got RR after the full post-auth init in the same session: run the setup writes first.
-  const setup = await setupNow(link, caps);
-  log(`Configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
-  log('Midiendo: 60 s quieto, sentado, con la pulsera ajustada…');
-  hooks.onMeasuring(Date.now() + 60_000);
-  // Diagnostic while the protocol is unverified: what the band pushes during the test.
+function answerBandRequests(link: HuaweiLink) {
   const seen = new Map<string, { n: number; first: string }>();
   const stop = link.onUnsolicited((m) => {
     const key = `${hex(m.serviceId)}/${hex(m.commandId)}`;
@@ -376,6 +360,32 @@ export async function calibrateStress(
       link.send({ serviceId: 0x25, commandId: 0x01, tlv: [{ tag: 0x7f, value: ok }], sliced: true }).catch(() => undefined);
     }
   });
+  return { seen, stop };
+}
+
+export type StressOutcome = 'activated' | 'skipped' | 'lowSignal' | 'unsupported';
+
+const hex = (n: number) => n.toString(16).padStart(2, '0');
+
+/**
+ * Configuration write: 60 s of live RR (the person still and seated), then, if `confirm` accepts the score, the
+ * calibration and automatic stress. After the RR test the band answers reads badly: read in another session.
+ */
+export async function calibrateStress(
+  link: HuaweiLink,
+  caps: Capabilities,
+  hooks: { onMeasuring: (until: number) => void; confirm: (score: number, level: number) => Promise<boolean> },
+): Promise<StressOutcome> {
+  if (!supportsCommand(caps, STRESS_SERVICE_ID, AUTOMATIC_STRESS_ID) || !supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01)) {
+    log('Estrés: la pulsera no declara los comandos, no se escribió nada');
+    return 'unsupported';
+  }
+  // Huawhoop only got RR after the full post-auth init in the same session: run the setup writes first.
+  const setup = await setupNow(link, caps);
+  log(`Configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
+  log('Midiendo: 60 s quieto, sentado, con la pulsera ajustada…');
+  hooks.onMeasuring(Date.now() + 60_000);
+  const { seen, stop } = answerBandRequests(link);
   const measurement = await measureRri(link);
   await new Promise((resolve) => setTimeout(resolve, 3000));
   stop();
@@ -413,3 +423,62 @@ export async function disableStress(link: HuaweiLink, caps: Capabilities): Promi
 const emotionCapable = (caps: Capabilities) =>
   hasExpandCapability(caps.expandCapabilities, EMOTION_CAPABILITY_BIT) && hasExpandCapability(caps.expandCapabilities, DATA_SYNC_CONFIG_CAPABILITY_BIT);
 const answer = (a?: boolean) => (a === undefined ? 'no enviado' : a ? 'respondió' : 'sin respuesta');
+
+/** What the RR stream gave in one window (raw-signals-lab R1/R2). */
+const describeRri = (samples: { rri: number; sqi: number; at: number }[], pushes: number[], from: number, until: number) => {
+  const valid = samples.filter((s) => s.sqi > 0);
+  const minutes = Math.ceil((until - from) / 60_000);
+  const perMinute = Array.from({ length: minutes }, (_, i) => valid.filter((s) => Math.floor((s.at - from) / 60_000) === i).length);
+  const sqi = new Map<number, number>();
+  for (const s of samples) sqi.set(s.sqi, (sqi.get(s.sqi) ?? 0) + 1);
+  const edges = [from, ...pushes, until];
+  const gaps = edges.slice(1).map((t, i) => t - edges[i]).filter((g) => g > 3000);
+  const clock = (t: number) => new Date(t).toLocaleTimeString('es-AR');
+  log(`RR: ${valid.length} válidos de ${samples.length}, en ${pushes.length} paquetes`, {
+    detail: [
+      `por minuto: ${perMinute.join(' ')}`,
+      `SQI: ${[...sqi].sort(([a], [b]) => a - b).map(([q, n]) => `${q}×${n}`).join(' ')}`,
+      `huecos de más de 3 s: ${gaps.length}${gaps.length ? `, el mayor ${Math.round(Math.max(...gaps) / 1000)} s` : ''}`,
+      `primer paquete ${pushes[0] ? clock(pushes[0]) : '—'}, último ${pushes.at(-1) ? clock(pushes.at(-1)!) : '—'}, cierre ${clock(until)}`,
+      `RR (ms) primeros: ${valid.slice(0, 12).map((s) => s.rri).join(' ')}`,
+    ],
+  });
+};
+
+/**
+ * Raw-signals lab, opt-in (R1/R2): opens the RR stream for `ms` (the same write as the stress calibration) and logs
+ * coverage, SQI, gaps and battery; with `baselineMs`, then stays connected without the stream to compare the battery.
+ */
+export async function rriTest(link: HuaweiLink, caps: Capabilities, ms: number, baselineMs: number, onPhase: (title: string, until: number) => void) {
+  if (!supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01)) return log('RRI: la pulsera no declara el comando, no se envió nada');
+  const battery = async (when: string) =>
+    log(`Batería ${when}: ${await readBatteryPercent(link.exchange).then((p) => `${p ?? '?'} %`, (e: unknown) => `sin leer (${errorText(e)})`)}`);
+  const setup = await setupNow(link, caps);
+  log(`Configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
+  await battery('antes');
+  const samples: { rri: number; sqi: number; at: number }[] = [];
+  const pushes: number[] = [];
+  const { seen, stop } = answerBandRequests(link);
+  const stopRri = link.onUnsolicited((m) => {
+    if (m.serviceId !== RRI_TEST_SERVICE_ID || m.commandId !== RRI_DATA_ID || m.kind !== 'tlv') return;
+    const at = Date.now();
+    pushes.push(at);
+    samples.push(...parseRriData(m.tlv).map((s) => ({ ...s, at })));
+  });
+  const from = Date.now();
+  onPhase('Prueba RRI: midiendo', from + ms);
+  try {
+    await measureRri(link, ms);
+  } finally {
+    stopRri();
+    stop();
+  }
+  const until = Date.now();
+  describeRri(samples, pushes, from, until);
+  log(`Otros paquetes de la pulsera: ${[...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`).map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`);
+  await battery('después del stream');
+  if (!baselineMs) return;
+  onPhase('Prueba RRI: línea base sin stream', Date.now() + baselineMs);
+  await new Promise((resolve) => setTimeout(resolve, baselineMs));
+  await battery('después de la línea base');
+}
