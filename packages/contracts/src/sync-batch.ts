@@ -82,9 +82,35 @@ export const sleepSessionSchema = z
     message: 'endAt must not be before startAt',
   });
 
+/**
+ * One workout recorded on the band. Identity: device + type + source + startAt.
+ * The *Raw fields are in band units, not confirmed against its summary screen yet.
+ */
+export const workoutSchema = z
+  .strictObject({
+    type: z.literal('workout'),
+    source: sourceSchema,
+    startAt: instant,
+    endAt: instant,
+    revision,
+    receivedAt: instant,
+    /** The band's activity type, as it sends it: not mapped to a name yet. */
+    activityCode: z.int32().nonnegative().optional(),
+    durationSeconds: count.optional(),
+    steps: count.optional(),
+    caloriesRaw: count.optional(),
+    distanceRaw: count.optional(),
+    minHeartRateBpm: bpm.optional(),
+    maxHeartRateBpm: bpm.optional(),
+  })
+  .refine(w => Date.parse(w.endAt) >= Date.parse(w.startAt), {
+    message: 'endAt must not be before startAt',
+  });
+
 export const syncRecordSchema = z.discriminatedUnion('type', [
   minuteMetricsSchema,
   sleepSessionSchema,
+  workoutSchema,
 ]);
 
 /** The owner comes from the verified token, never from the payload. */
@@ -144,6 +170,7 @@ export const syncStatusSchema = z.strictObject({
 
 export type MinuteMetricsRecord = z.infer<typeof minuteMetricsSchema>;
 export type SleepSessionRecord = z.infer<typeof sleepSessionSchema>;
+export type WorkoutRecord = z.infer<typeof workoutSchema>;
 export type SyncRecord = z.infer<typeof syncRecordSchema>;
 export type SyncBatch = z.infer<typeof syncBatchSchema>;
 export type SyncBatchAck = z.infer<typeof syncBatchAckSchema>;

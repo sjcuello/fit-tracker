@@ -81,6 +81,16 @@ const aliceDevice = await deviceWithData(alice, [
     receivedAt: at(60),
     segments: [],
   },
+  {
+    type: 'workout',
+    source: 'simulator',
+    startAt: at(-90),
+    endAt: at(-76),
+    revision: 1,
+    receivedAt: at(60),
+    durationSeconds: 797,
+    caloriesRaw: 0,
+  },
 ]);
 // More minutes than one page of the export, written straight to the table.
 await sql(
@@ -178,6 +188,28 @@ test('the export is what PostgreSQL stores, absent values as null', async () => 
     [corrected!.startAt, corrected!.revision, corrected!.segments],
     [at(-2000), 2, []],
   );
+  // A workout: measured zero stays 0, the rest is null.
+  const [workout] = exported.workouts;
+  assert.deepEqual(
+    { ...workout, id: undefined, ingestedAt: undefined },
+    {
+      id: undefined,
+      deviceId: aliceDevice,
+      source: 'simulator',
+      startAt: at(-90),
+      endAt: at(-76),
+      revision: 1,
+      activityCode: null,
+      durationSeconds: 797,
+      steps: null,
+      caloriesRaw: 0,
+      distanceRaw: null,
+      minHeartRateBpm: null,
+      maxHeartRateBpm: null,
+      receivedAt: at(60),
+      ingestedAt: undefined,
+    },
+  );
   // Internal and account data stay out.
   for (const hidden of ['content_hash', 'contentHash', 'password', 'auth', 'batch'])
     assert.ok(!text.includes(hidden), hidden);
@@ -196,6 +228,7 @@ test('a user exports only their own data, whatever the query says', async () => 
     [[bobDevice, 12]],
   );
   assert.deepEqual(exported.sleepSessions, []);
+  assert.deepEqual(exported.workouts, []);
   assert.ok(!text.includes(aliceDevice));
   assert.ok(!text.includes('Alice'));
 });

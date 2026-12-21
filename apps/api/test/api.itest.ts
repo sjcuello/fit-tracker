@@ -218,6 +218,8 @@ test('OpenAPI documents the routes with the shared contract', async () => {
     '/v1/sync/batches',
     '/v1/sync/batches/{id}',
     '/v1/sync/status',
+    '/v1/workouts',
+    '/v1/workouts/{id}',
   ]);
   const post = JSON.stringify(paths['/v1/devices']!.post);
   assert.ok(

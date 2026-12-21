@@ -47,6 +47,18 @@ const night = {
     },
   ],
 } as const;
+const workout = {
+  type: 'workout',
+  source: 'simulator',
+  startAt: '2026-01-01T18:00:00Z',
+  endAt: '2026-01-01T18:14:00Z',
+  revision: 1,
+  receivedAt: '2026-01-01T19:00:00Z',
+  durationSeconds: 797,
+  steps: 441,
+  minHeartRateBpm: 76,
+  maxHeartRateBpm: 108,
+} as const;
 const batch = (...records: unknown[]) => ({
   schemaVersion: 1,
   batchId: '4b6abf75-84be-46d3-ac33-62be0f44d99a',
@@ -182,6 +194,15 @@ test('daily queries take local dates of at most a month, and an absent day is no
   assert.ok(!valid({ sleep: { sessions: 0, longestMinutes: 0 } }));
 });
 
+test('a workout is a record of the batch; it may not end before it starts', () => {
+  assert.ok(valid(batch(minute, workout)));
+  assert.ok(!valid(batch({ ...workout, endAt: '2026-01-01T17:59:00Z' })));
+  assert.ok(!valid(batch({ ...workout, maxHeartRateBpm: 0 })));
+  assert.ok(!valid(batch({ ...workout, calories: 41 })));
+  // The same workout twice in one batch.
+  assert.ok(!valid(batch(workout, { ...workout, revision: 2 })));
+});
+
 test('the export names every absent value with null and refuses what it does not define', () => {
   const at = '2026-01-01T10:00:00.000Z';
   const id = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
@@ -208,6 +229,7 @@ test('the export names every absent value with null and refuses what it does not
       },
     ],
     sleepSessions: [],
+    workouts: [],
   };
   assert.equal(
     dataExportSchema.parse(exported).minuteMetrics[0]!.stepsDelta,

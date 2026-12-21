@@ -15,6 +15,7 @@ const rows = z.int().nonnegative();
 export const dataDeletionResultSchema = z.strictObject({
   minuteMetrics: rows,
   sleepSessions: rows,
+  workouts: rows,
   syncBatches: rows,
   profiles: rows,
 });

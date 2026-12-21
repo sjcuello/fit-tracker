@@ -13,10 +13,19 @@ import {
   productInfoRequest,
   readBatteryPercent,
   rriFileRequest,
+  parseWorkoutCount,
+  parseWorkoutTotals,
+  supportsCommand,
+  WORKOUT_COUNT_ID,
+  WORKOUT_SERVICE_ID,
+  WORKOUT_TOTALS_ID,
+  workoutCountRequest,
+  workoutTotalsRequest,
   type Capabilities,
+  type Tlv,
   type WeatherReport,
 } from '@fit-tracker/protocols/huawei';
-import { errorText, getCursor, readBand, saveStressEntries, upsertDevice, type BandReading } from '@fit-tracker/storage';
+import { errorText, getCursor, readBand, saveStressEntries, saveWorkouts, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
@@ -101,16 +110,38 @@ export async function readAndStore(link: HuaweiLink, address: string, caps: Capa
   const now = Math.floor(Date.now() / 1000);
   const reading = await readBand(db, id, link, { expandCapabilities, timezone, now });
   await readStress(link, db, id, now);
+  if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) await readWorkouts(link, db, id, now);
   return reading;
+}
+
+type LocalDb = Awaited<ReturnType<typeof openLocalDatabase>>;
+
+/** From the cursor, always the last day again (a measurement can arrive late), never more than 7 days back. */
+const windowStart = async (db: LocalDb, id: string, kind: 'stress' | 'workouts', now: number) => {
+  const cursor = await getCursor(db, id, kind);
+  return Math.max(now - 7 * 86_400, Math.min(now - 86_400, cursor === undefined ? 0 : Math.floor(cursor / 1000)));
+};
+
+/** The band's workouts (change workout-screens), read-only, after the rest: a failure only skips them until the next reading. */
+async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: number) {
+  const ask = (commandId: number, tlv: Tlv) => link.exchange({ serviceId: WORKOUT_SERVICE_ID, commandId, tlv, sliced: true, timeoutMs: 5000 });
+  try {
+    const numbers = parseWorkoutCount(await ask(WORKOUT_COUNT_ID, workoutCountRequest(await windowStart(db, id, 'workouts', now), now)));
+    const workouts = [];
+    for (const { number } of numbers) workouts.push(parseWorkoutTotals(await ask(WORKOUT_TOTALS_ID, workoutTotalsRequest(number))));
+    const saved = await saveWorkouts(db, id, workouts, now);
+    log(`Entrenamientos: ${workouts.length} en la pulsera, ${saved} nuevos o cambiados`);
+  } catch (failure) {
+    log(`Entrenamientos sin leer: ${errorText(failure)}`);
+  }
 }
 
 /**
  * The band's automatic stress measurements (change stress-storage), after the rest is stored: a failure only skips
  * them until the next reading. The last day is always read again, since a measurement can arrive late.
  */
-async function readStress(link: HuaweiLink, db: Awaited<ReturnType<typeof openLocalDatabase>>, id: string, now: number) {
-  const cursor = await getCursor(db, id, 'stress');
-  const from = Math.max(now - 7 * 86_400, Math.min(now - 86_400, cursor === undefined ? 0 : Math.floor(cursor / 1000)));
+async function readStress(link: HuaweiLink, db: LocalDb, id: string, now: number) {
+  const from = await windowStart(db, id, 'stress', now);
   try {
     const file = parseRri(await downloadFile(link, rriFileRequest(from, now)));
     const saved = await saveStressEntries(db, id, file?.entries ?? [], now);

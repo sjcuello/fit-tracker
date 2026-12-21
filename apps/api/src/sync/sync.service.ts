@@ -9,6 +9,7 @@ import {
   type SyncBatch,
   type SyncBatchAck,
   type SyncStatus,
+  type WorkoutRecord,
 } from '@fit-tracker/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -143,9 +144,15 @@ export class SyncService {
 
       const minutes = batch.records.filter(r => r.type === 'minute_metrics');
       const nights = batch.records.filter(r => r.type === 'sleep_session');
+      const workouts = batch.records.filter(r => r.type === 'workout');
       const total = await this.saveMinutes(tx, owner, minutes);
       for (const night of nights) {
         const { inserted, updated } = await this.saveNight(tx, owner, night);
+        total.inserted += inserted;
+        total.updated += updated;
+      }
+      for (const workout of workouts) {
+        const { inserted, updated } = await this.saveWorkout(tx, owner, workout);
         total.inserted += inserted;
         total.updated += updated;
       }
@@ -330,6 +337,56 @@ export class SyncService {
          s.v->>'stage', (s.v->>'code')::integer
        FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS s(v, n)`,
       [session!.id, JSON.stringify(night.segments)],
+    );
+    return stored ? { inserted: 0, updated: 1 } : { inserted: 1, updated: 0 };
+  }
+
+  /** Same revision rules as a night: a replay is a no-op, an older revision never overwrites. */
+  private async saveWorkout(
+    tx: EntityManager,
+    { userId, deviceId }: Owner,
+    workout: WorkoutRecord,
+  ): Promise<Counts> {
+    const { revision, receivedAt, ...content } = workout;
+    const hash = sha256(content);
+    const [stored]: { revision: number; content_hash: string }[] =
+      await tx.query(
+        `SELECT revision, content_hash FROM workouts
+         WHERE device_id = $1 AND source = $2 AND start_at = $3`,
+        [deviceId, workout.source, workout.startAt],
+      );
+    if (stored?.revision === revision && stored.content_hash !== hash)
+      throw new RevisionConflictError();
+    if (stored && stored.revision >= revision)
+      return { inserted: 0, updated: 0 };
+
+    await tx.query(
+      `INSERT INTO workouts (device_id, user_id, source, start_at, end_at, revision, content_hash, received_at,
+         activity_code, duration_seconds, steps, calories_raw, distance_raw, min_heart_rate_bpm, max_heart_rate_bpm)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       ON CONFLICT (device_id, source, start_at) DO UPDATE SET
+         end_at = excluded.end_at, revision = excluded.revision, content_hash = excluded.content_hash,
+         received_at = excluded.received_at, ingested_at = now(), activity_code = excluded.activity_code,
+         duration_seconds = excluded.duration_seconds, steps = excluded.steps,
+         calories_raw = excluded.calories_raw, distance_raw = excluded.distance_raw,
+         min_heart_rate_bpm = excluded.min_heart_rate_bpm, max_heart_rate_bpm = excluded.max_heart_rate_bpm`,
+      [
+        deviceId,
+        userId,
+        workout.source,
+        workout.startAt,
+        workout.endAt,
+        revision,
+        hash,
+        receivedAt,
+        workout.activityCode ?? null,
+        workout.durationSeconds ?? null,
+        workout.steps ?? null,
+        workout.caloriesRaw ?? null,
+        workout.distanceRaw ?? null,
+        workout.minHeartRateBpm ?? null,
+        workout.maxHeartRateBpm ?? null,
+      ],
     );
     return stored ? { inserted: 0, updated: 1 } : { inserted: 1, updated: 0 };
   }

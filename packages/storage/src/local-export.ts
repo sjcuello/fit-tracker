@@ -2,7 +2,7 @@
 // every absent value an explicit null (not measured, never 0). No band address or name: they identify it.
 
 import type { SqlDatabase } from './database.ts';
-import { minuteRecord, sleepRecord, type MinuteRow, type SleepRow } from './outbox.ts';
+import { minuteRecord, sleepRecord, workoutRecord, type MinuteRow, type SleepRow, type WorkoutRow } from './outbox.ts';
 
 export const LOCAL_EXPORT_VERSION = 1;
 
@@ -21,6 +21,9 @@ export async function exportLocal(db: SqlDatabase, now = Date.now()) {
   const nights = await db.all<SleepRow & { device_id: string }>(
     'SELECT * FROM sleep_sessions ORDER BY device_id, start_at',
   );
+  const workouts = await db.all<WorkoutRow & { device_id: string }>(
+    'SELECT * FROM workouts ORDER BY device_id, start_at, source',
+  );
   return {
     schemaVersion: LOCAL_EXPORT_VERSION,
     exportedAt: new Date(now).toISOString(),
@@ -32,5 +35,6 @@ export async function exportLocal(db: SqlDatabase, now = Date.now()) {
     })),
     minuteMetrics: minutes.map(r => withNulls({ deviceId: r.device_id, ...minuteRecord(r) })),
     sleepSessions: await Promise.all(nights.map(async r => withNulls({ deviceId: r.device_id, ...(await sleepRecord(db, r)) }))),
+    workouts: workouts.map(r => withNulls({ deviceId: r.device_id, ...workoutRecord(r) })),
   };
 }

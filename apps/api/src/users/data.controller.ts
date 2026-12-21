@@ -16,6 +16,7 @@ import { User } from './user.entity.ts';
 const TABLES = {
   minuteMetrics: 'minute_metrics',
   sleepSessions: 'sleep_sessions',
+  workouts: 'workouts',
   syncBatches: 'sync_batches',
   profiles: 'user_profiles',
 } as const;

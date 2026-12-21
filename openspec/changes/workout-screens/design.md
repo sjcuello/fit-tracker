@@ -9,6 +9,13 @@
 - La tabla en PostgreSQL necesita migración y el OK de Santiago antes de entrar a la entidad (una columna sin migración rompe la API de desarrollo).
 - El tipo de actividad, si la pulsera lo da, se muestra solo si se pudo mapear; si no, "actividad".
 
+## Decidido al implementar (21/12)
+
+- Campos: `activityCode` (el tipo de la pulsera, sin nombre todavía), `durationSeconds` (`0x12`), `steps`, `caloriesRaw`, `distanceRaw`, `minHeartRateBpm` y `maxHeartRateBpm`. Calorías y distancia quedan en unidades de la pulsera hasta 0.1. `totalTime` (`0x09`) no se guarda: no se sabe qué mide.
+- Una FC de 0 o 255 no es una medición: queda ausente.
+- La lista va por inicio y sin paginar: un mes son pocas decenas (marcado `ponytail:`).
+- Exportación y "Borrar mis datos" incluyen los entrenamientos, en la API y en el teléfono.
+
 ## Riesgos
 
 - Un solo entrenamiento comparado no alcanza para todos los tipos de actividad: se anota cuál se probó.

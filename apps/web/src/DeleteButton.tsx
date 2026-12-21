@@ -21,7 +21,7 @@ export function DeleteButton(props: {
     try {
       const deleted = await deleteData(props.token);
       setMessage({
-        text: `Borrados: ${deleted.minuteMetrics} minutos y ${deleted.sleepSessions} noches.`,
+        text: `Borrados: ${deleted.minuteMetrics} minutos, ${deleted.sleepSessions} noches y ${deleted.workouts} entrenamientos.`,
       });
       props.onDeleted();
     } catch (failure) {

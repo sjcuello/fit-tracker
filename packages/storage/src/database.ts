@@ -137,6 +137,27 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE minute_metrics ADD COLUMN stress INTEGER CHECK (stress BETWEEN 1 AND 100);
   `,
+  // Change workout-screens: workouts recorded on the band. NULL = not measured; *_raw in band units.
+  `
+  CREATE TABLE workouts (
+    device_id TEXT NOT NULL REFERENCES local_devices(id),
+    source TEXT NOT NULL,
+    start_at INTEGER NOT NULL,
+    end_at INTEGER NOT NULL CHECK (end_at >= start_at),
+    activity_code INTEGER CHECK (activity_code >= 0),
+    duration_seconds INTEGER CHECK (duration_seconds >= 0),
+    steps INTEGER CHECK (steps >= 0),
+    calories_raw INTEGER CHECK (calories_raw >= 0),
+    distance_raw INTEGER CHECK (distance_raw >= 0),
+    min_heart_rate INTEGER CHECK (min_heart_rate BETWEEN 1 AND 254),
+    max_heart_rate INTEGER CHECK (max_heart_rate BETWEEN 1 AND 254),
+    received_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    synced_revision INTEGER,
+    queued_revision INTEGER,
+    PRIMARY KEY (device_id, start_at, source)
+  ) STRICT;
+  `,
 ];
 
 /** WAL, foreign keys and pending migrations, each in its own transaction. Returns the schema version. */

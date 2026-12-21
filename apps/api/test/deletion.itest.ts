@@ -37,6 +37,15 @@ const records: SyncRecord[] = [
     receivedAt: at(60),
     segments: [{ startAt: at(-600), endAt: at(-100), stage: 'light', code: 1 }],
   },
+  {
+    type: 'workout',
+    source: 'simulator',
+    startAt: at(-90),
+    endAt: at(-76),
+    revision: 1,
+    receivedAt: at(60),
+    steps: 441,
+  },
 ];
 
 /** A band with one minute and one night, and a profile. */
@@ -83,19 +92,19 @@ test('deletes only the data of the actor, keeps its account and bands, and the p
     await call('/v1/me/data/delete', alice, { confirm: DELETION_PHRASE }),
     {
       status: 200,
-      json: { minuteMetrics: 1, sleepSessions: 1, syncBatches: 1, profiles: 1 },
+      json: { minuteMetrics: 1, sleepSessions: 1, workouts: 1, syncBatches: 1, profiles: 1 },
     },
   );
   const after = await exported(alice);
   assert.deepEqual(
-    [after.minuteMetrics, after.sleepSessions, after.devices.map(d => d.id)],
-    [[], [], [mine.deviceId]],
+    [after.minuteMetrics, after.sleepSessions, after.workouts, after.devices.map(d => d.id)],
+    [[], [], [], [mine.deviceId]],
   );
   assert.deepEqual((await call('/v1/me/profile', alice)).json, EMPTY_PROFILE);
   assert.equal(await segments(), 1);
 
   const theirs = await exported(bob);
-  assert.deepEqual([theirs.minuteMetrics.length, theirs.sleepSessions.length], [1, 1]);
+  assert.deepEqual([theirs.minuteMetrics.length, theirs.sleepSessions.length, theirs.workouts.length], [1, 1, 1]);
   assert.equal(((await call('/v1/me/profile', bob)).json as { heightCm: number }).heightCm, 170);
 
   // The same band keeps working: a new batch is ingested like any other.

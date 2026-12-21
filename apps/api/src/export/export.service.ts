@@ -9,6 +9,7 @@ import type { User } from '../users/user.entity.ts';
 
 type Minute = DataExport['minuteMetrics'][number];
 type Night = DataExport['sleepSessions'][number];
+type Workout = DataExport['workouts'][number];
 
 /** Minutes per query: a year of one band is about 525 000. */
 const PAGE = 5000;
@@ -43,7 +44,7 @@ export class ExportService {
          WHERE user_id = $1 ORDER BY id`,
         [user.id],
       );
-      const head: Omit<DataExport, 'minuteMetrics' | 'sleepSessions'> = {
+      const head: Omit<DataExport, 'minuteMetrics' | 'sleepSessions' | 'workouts'> = {
         schemaVersion: EXPORT_SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
         user: {
@@ -154,7 +155,33 @@ export class ExportService {
           endAt: iso(s.endAt),
         })),
       }));
-      yield `],"sleepSessions":${JSON.stringify(sleepSessions)}}`;
+      yield `],"sleepSessions":${JSON.stringify(sleepSessions)}`;
+
+      const workoutRows: (Omit<Workout, 'startAt' | 'endAt' | 'receivedAt' | 'ingestedAt'> & {
+        start_at: Date;
+        end_at: Date;
+        received_at: Date;
+        ingested_at: Date;
+      })[] = await runner.manager.query(
+        `SELECT id, device_id AS "deviceId", source, start_at, end_at, revision,
+           activity_code AS "activityCode", duration_seconds AS "durationSeconds", steps,
+           calories_raw AS "caloriesRaw", distance_raw AS "distanceRaw",
+           min_heart_rate_bpm AS "minHeartRateBpm", max_heart_rate_bpm AS "maxHeartRateBpm",
+           received_at, ingested_at
+         FROM workouts WHERE user_id = $1
+         ORDER BY device_id, start_at, source`,
+        [user.id],
+      );
+      const workouts: Workout[] = workoutRows.map(
+        ({ start_at, end_at, received_at, ingested_at, ...w }) => ({
+          ...w,
+          startAt: iso(start_at),
+          endAt: iso(end_at),
+          receivedAt: iso(received_at),
+          ingestedAt: iso(ingested_at),
+        }),
+      );
+      yield `,"workouts":${JSON.stringify(workouts)}}`;
     } finally {
       // Read only: nothing to commit. Also reached when the client goes away mid-download.
       await runner.rollbackTransaction().catch(() => undefined);

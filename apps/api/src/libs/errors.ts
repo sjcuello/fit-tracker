@@ -50,6 +50,13 @@ export class RealDataRefusedError extends BaseError {
   }
 }
 
+export class WorkoutNotFoundError extends BaseError {
+  public readonly code = 'WORKOUT_NOT_FOUND';
+  public constructor() {
+    super('Workout not found');
+  }
+}
+
 export class SleepSessionNotFoundError extends BaseError {
   public readonly code = 'SLEEP_SESSION_NOT_FOUND';
   public constructor() {

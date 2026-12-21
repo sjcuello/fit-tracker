@@ -23,6 +23,8 @@ import { SleepService } from './sleep/sleep.service.ts';
 import { SyncController } from './sync/sync.controller.ts';
 import { SyncService } from './sync/sync.service.ts';
 import { DataController } from './users/data.controller.ts';
+import { WorkoutsController } from './workouts/workouts.controller.ts';
+import { WorkoutsService } from './workouts/workouts.service.ts';
 import { MeController } from './users/me.controller.ts';
 import { UserProfile } from './users/user-profile.entity.ts';
 import { User } from './users/user.entity.ts';
@@ -54,6 +56,7 @@ export class AppModule {
         SyncController,
         MetricsController,
         SleepController,
+        WorkoutsController,
         ExportController,
         // `password`: the logins of the synthetic users are not even mounted.
         ...(config.AUTH_MODE === 'password'
@@ -68,6 +71,7 @@ export class AppModule {
         SyncService,
         MetricsService,
         SleepService,
+        WorkoutsService,
         ExportService,
         SessionsService,
         {

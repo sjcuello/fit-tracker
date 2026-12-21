@@ -52,7 +52,8 @@ export async function syncDevice(
     throw new SyncStoppedError('synthetic_account');
   const foreign = await db.all(
     `SELECT 1 FROM minute_metrics WHERE source <> ?1
-     UNION ALL SELECT 1 FROM sleep_sessions WHERE source <> ?1 LIMIT 1`,
+     UNION ALL SELECT 1 FROM sleep_sessions WHERE source <> ?1
+     UNION ALL SELECT 1 FROM workouts WHERE source <> ?1 LIMIT 1`,
     [source],
   );
   if (foreign.length > 0) throw new SyncStoppedError('mixed_sources');

@@ -7,6 +7,7 @@ import type {
   SleepSummary,
   StepSample,
   StressEntry,
+  WorkoutTotals,
 } from '@fit-tracker/protocols/huawei';
 
 import type { SqlDatabase } from './database.ts';
@@ -15,7 +16,7 @@ export const HUAWEI_SOURCE = 'huawei_history';
 /** Generated data: never stored under the source of the band. */
 export const SIMULATOR_SOURCE = 'simulator';
 export type Source = typeof HUAWEI_SOURCE | typeof SIMULATOR_SOURCE;
-export type CursorKind = 'steps' | 'sleep' | 'stress';
+export type CursorKind = 'steps' | 'sleep' | 'stress' | 'workouts';
 
 const ms = (seconds: number) => seconds * 1000;
 const orNull = (value: number | undefined) => value ?? null;
@@ -146,6 +147,58 @@ export async function saveStepSamples(
       written += changes;
     }
     await setCursor(tx, deviceId, 'steps', ms(readUntil), now);
+    return written;
+  });
+}
+
+/** A heart rate byte the band left at 0 or 255 is not a measurement. */
+const bpm = (value: number | undefined) => (value !== undefined && value >= 1 && value <= 254 ? value : null);
+
+/**
+ * Stores the band's workouts and moves the `workouts` cursor to `readUntil` (Unix seconds), atomically.
+ * A workout already stored gets a new revision only when a value changed. Returns rows written.
+ */
+export async function saveWorkouts(
+  db: SqlDatabase,
+  deviceId: string,
+  workouts: readonly WorkoutTotals[],
+  readUntil: number,
+  now = Date.now(),
+  source: Source = HUAWEI_SOURCE,
+): Promise<number> {
+  return db.transaction(async tx => {
+    let written = 0;
+    for (const w of workouts) {
+      const { changes } = await tx.run(
+        `INSERT INTO workouts (device_id, source, start_at, end_at, activity_code, duration_seconds, steps,
+           calories_raw, distance_raw, min_heart_rate, max_heart_rate, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (device_id, start_at, source) DO UPDATE SET
+           end_at = excluded.end_at, activity_code = excluded.activity_code, duration_seconds = excluded.duration_seconds,
+           steps = excluded.steps, calories_raw = excluded.calories_raw, distance_raw = excluded.distance_raw,
+           min_heart_rate = excluded.min_heart_rate, max_heart_rate = excluded.max_heart_rate,
+           received_at = excluded.received_at, revision = revision + 1
+         WHERE (end_at, activity_code, duration_seconds, steps, calories_raw, distance_raw, min_heart_rate, max_heart_rate) IS NOT
+               (excluded.end_at, excluded.activity_code, excluded.duration_seconds, excluded.steps, excluded.calories_raw,
+                excluded.distance_raw, excluded.min_heart_rate, excluded.max_heart_rate)`,
+        [
+          deviceId,
+          source,
+          ms(w.startTime),
+          ms(w.endTime),
+          orNull(w.type),
+          orNull(w.duration),
+          orNull(w.steps),
+          orNull(w.calories),
+          orNull(w.distance),
+          bpm(w.minHeartRate),
+          bpm(w.maxHeartRate),
+          now,
+        ],
+      );
+      written += changes;
+    }
+    await setCursor(tx, deviceId, 'workouts', ms(readUntil), now);
     return written;
   });
 }

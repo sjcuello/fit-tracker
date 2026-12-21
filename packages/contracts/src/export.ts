@@ -9,6 +9,7 @@ import {
   minuteMetricsSchema,
   sleepSessionSchema,
   sourceSchema,
+  workoutSchema,
 } from './sync-batch.ts';
 
 export const EXPORT_SCHEMA_VERSION = 1;
@@ -18,6 +19,7 @@ const measured = <T extends z.ZodType>(field: z.ZodOptional<T>) =>
 
 const minute = minuteMetricsSchema.shape;
 const night = sleepSessionSchema.shape;
+const workout = workoutSchema.shape;
 
 export const dataExportSchema = z.strictObject({
   schemaVersion: z.literal(EXPORT_SCHEMA_VERSION),
@@ -73,6 +75,26 @@ export const dataExportSchema = z.strictObject({
       receivedAt: instant,
       ingestedAt: instant,
       segments: night.segments,
+    }),
+  ),
+  /** Last revision of each workout, by device, then start. */
+  workouts: z.array(
+    z.strictObject({
+      id: z.guid(),
+      deviceId: z.guid(),
+      source: sourceSchema,
+      startAt: instant,
+      endAt: instant,
+      revision: workout.revision,
+      activityCode: measured(workout.activityCode),
+      durationSeconds: measured(workout.durationSeconds),
+      steps: measured(workout.steps),
+      caloriesRaw: measured(workout.caloriesRaw),
+      distanceRaw: measured(workout.distanceRaw),
+      minHeartRateBpm: measured(workout.minHeartRateBpm),
+      maxHeartRateBpm: measured(workout.maxHeartRateBpm),
+      receivedAt: instant,
+      ingestedAt: instant,
     }),
   ),
 });

@@ -278,6 +278,7 @@ test('exportLocal writes every record with null for what was not measured, and n
   assert.equal(night!['sleepScore'], 81);
   assert.equal(night!['avgSpo2Percent'], null);
   assert.equal((night!['segments'] as unknown[]).length, 1);
+  assert.deepEqual(exported.workouts, []);
 });
 
 test('a reading without the firmware keeps the known one', async () => {

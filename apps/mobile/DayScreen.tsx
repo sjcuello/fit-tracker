@@ -277,7 +277,7 @@ export function DayScreen({
   }, []);
 
   // Logging in does not send anything: the status says there is something left to send.
-  const unsent = day ? day.pending.minutes + day.pending.nights - day.pending.rejected : 0;
+  const unsent = day ? day.pending.minutes + day.pending.nights + day.pending.workouts - day.pending.rejected : 0;
   const date = day ? new Date(day.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
   return (
     <Screen

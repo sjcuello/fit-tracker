@@ -22,6 +22,7 @@ import {
 import {
   saveSleepSession,
   saveStepSamples,
+  saveWorkouts,
   syncOwner,
   upsertDevice,
 } from './repositories.ts';
@@ -492,11 +493,11 @@ test('what could not be sent is counted, nights included, until it is corrected'
   };
   await minute(255);
   await night(-1);
-  const all = { minutes: 2, nights: 1, rejected: 0 };
+  const all = { minutes: 2, nights: 1, workouts: 0, rejected: 0 };
   assert.deepEqual(await pendingSync(db, DEVICE), all);
 
   assert.equal((await sync()).acked, 1);
-  const refused = { minutes: 1, nights: 1, rejected: 2 };
+  const refused = { minutes: 1, nights: 1, workouts: 0, rejected: 2 };
   assert.deepEqual(await pendingSync(db, DEVICE), refused);
   assert.equal((await sync()).acked, 0);
   assert.deepEqual(await pendingSync(db, DEVICE), refused);
@@ -506,6 +507,42 @@ test('what could not be sent is counted, nights included, until it is corrected'
   await night(55);
   assert.deepEqual(await pendingSync(db, DEVICE), { ...refused, rejected: 0 });
   assert.equal((await sync()).acked, 1);
-  const none = { minutes: 0, nights: 0, rejected: 0 };
+  const none = { minutes: 0, nights: 0, workouts: 0, rejected: 0 };
   assert.deepEqual(await pendingSync(db, DEVICE), none);
+});
+
+test('a workout is stored once, sent with its values, and a correction is a new revision', async () => {
+  const { db, deps, time } = await setup();
+  const server = fakeServer();
+  // As the band sent the #4 of 2026-12-21, with an unmeasured heart rate byte at 0.
+  const band = { number: 4, startTime: 1_766_000_000, endTime: 1_766_000_840, duration: 797, steps: 441, distance: 280, calories: 41, minHeartRate: 0, maxHeartRate: 108 };
+  assert.equal(await saveWorkouts(db, DEVICE, [band], 1_766_001_000, time.now), 1);
+  assert.equal(await saveWorkouts(db, DEVICE, [band], 1_766_001_000, time.now), 0);
+  assert.deepEqual(await pendingSync(db, DEVICE), { minutes: 0, nights: 0, workouts: 1, rejected: 0 });
+
+  await queueBatches(db, DEVICE, deps);
+  assert.equal((await sendBatches(db, server.post, deps)).acked, 1);
+  assert.deepEqual(server.rows.get('workout|huawei_history|2025-12-17T19:33:20.000Z'), {
+    revision: 1,
+    record: {
+      type: 'workout',
+      source: 'huawei_history',
+      startAt: '2025-12-17T19:33:20.000Z',
+      endAt: '2025-12-17T19:47:20.000Z',
+      revision: 1,
+      receivedAt: new Date(time.now).toISOString(),
+      durationSeconds: 797,
+      steps: 441,
+      caloriesRaw: 41,
+      distanceRaw: 280,
+      maxHeartRateBpm: 108,
+    },
+  });
+  assert.equal((await pendingSync(db, DEVICE)).workouts, 0);
+
+  assert.equal(await saveWorkouts(db, DEVICE, [{ ...band, steps: 450 }], 1_766_001_000, time.now), 1);
+  await queueBatches(db, DEVICE, deps);
+  await sendBatches(db, server.post, deps);
+  const stored = server.rows.get('workout|huawei_history|2025-12-17T19:33:20.000Z')!;
+  assert.deepEqual([stored.revision, (stored.record as { steps: number }).steps], [2, 450]);
 });

@@ -50,7 +50,7 @@ export function Settings({
       const file = new File(Paths.cache, `fit-tracker-telefono-${date}.json`);
       file.create({ overwrite: true });
       await file.write(JSON.stringify(data));
-      log(`Exportación: ${data.minuteMetrics.length} minutos y ${data.sleepSessions.length} noches`);
+      log(`Exportación: ${data.minuteMetrics.length} minutos, ${data.sleepSessions.length} noches y ${data.workouts.length} entrenamientos`);
       await shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Exportar mis datos' });
     } catch (failure) {
       setError(`No se pudo exportar: ${errorText(failure)}`);

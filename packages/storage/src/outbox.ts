@@ -91,6 +91,21 @@ export interface SleepRow {
   revision: number;
 }
 
+export interface WorkoutRow {
+  source: string;
+  start_at: number;
+  end_at: number;
+  activity_code: number | null;
+  duration_seconds: number | null;
+  steps: number | null;
+  calories_raw: number | null;
+  distance_raw: number | null;
+  min_heart_rate: number | null;
+  max_heart_rate: number | null;
+  received_at: number;
+  revision: number;
+}
+
 // `source` is free text in the database: the contract validates it before queueing.
 export const minuteRecord = (r: MinuteRow) => ({
   type: 'minute_metrics',
@@ -105,6 +120,22 @@ export const minuteRecord = (r: MinuteRow) => ({
   restingHeartRateBpm: present(r.resting_heart_rate),
   spo2Percent: present(r.spo2),
   stressScore: present(r.stress),
+});
+
+export const workoutRecord = (r: WorkoutRow) => ({
+  type: 'workout',
+  source: r.source,
+  startAt: iso(r.start_at),
+  endAt: iso(r.end_at),
+  revision: r.revision,
+  receivedAt: iso(r.received_at),
+  activityCode: present(r.activity_code),
+  durationSeconds: present(r.duration_seconds),
+  steps: present(r.steps),
+  caloriesRaw: present(r.calories_raw),
+  distanceRaw: present(r.distance_raw),
+  minHeartRateBpm: present(r.min_heart_rate),
+  maxHeartRateBpm: present(r.max_heart_rate),
 });
 
 export async function sleepRecord(tx: SqlDatabase, r: SleepRow) {
@@ -209,8 +240,13 @@ export async function queueBatches(
       `SELECT * FROM sleep_sessions ${where} ORDER BY start_at`,
       [deviceId],
     );
+    const workouts = await tx.all<WorkoutRow>(
+      `SELECT * FROM workouts ${where} ORDER BY start_at`,
+      [deviceId],
+    );
     const candidates: unknown[] = minutes.map(minuteRecord);
     for (const night of nights) candidates.push(await sleepRecord(tx, night));
+    candidates.push(...workouts.map(workoutRecord));
 
     const valid: SyncRecord[] = [];
     const invalid: unknown[] = [];
@@ -224,7 +260,7 @@ export async function queueBatches(
     if (invalid.length > 0)
       await insertBatch(tx, deviceId, invalid, deps, 'invalid_record');
 
-    for (const table of ['minute_metrics', 'sleep_sessions'])
+    for (const table of ['minute_metrics', 'sleep_sessions', 'workouts'])
       await tx.run(`UPDATE ${table} SET queued_revision = revision ${where}`, [
         deviceId,
       ]);
@@ -262,12 +298,15 @@ async function claim(
 const rowOf = (record: SyncRecord) =>
   record.type === 'minute_metrics'
     ? (['minute_metrics', 'bucket_start'] as const)
-    : (['sleep_sessions', 'start_at'] as const);
+    : record.type === 'sleep_session'
+      ? (['sleep_sessions', 'start_at'] as const)
+      : (['workouts', 'start_at'] as const);
 
 export interface PendingSync {
   /** Not confirmed by the server yet, `rejected` included. */
   minutes: number;
   nights: number;
+  workouts: number;
   /** Will not be sent again as they are: they break the contract, or the server refused them. */
   rejected: number;
 }
@@ -305,6 +344,7 @@ export async function pendingSync(
   return {
     minutes: await count('minute_metrics'),
     nights: await count('sleep_sessions'),
+    workouts: await count('workouts'),
     rejected,
   };
 }
