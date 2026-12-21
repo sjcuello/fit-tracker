@@ -1,13 +1,17 @@
 // Ajustes: account, profile, theme, background task, simulated data and the diagnostic screen with the live log.
 
 import type { Theme } from '@fit-tracker/contracts';
-import { errorText } from '@fit-tracker/storage';
+import { errorText, exportLocal } from '@fit-tracker/storage';
+import { File, Paths } from 'expo-file-system';
+import { shareAsync } from 'expo-sharing';
 import { useState } from 'react';
 
 import { logout, type Session } from './api';
 import { BackgroundControl } from './DayScreen';
+import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { ProfileCard } from './Profile';
+import { DAY_KINDS } from './syncDay';
 import { useTheme } from './theme';
 import { Action, Card, Label, Screen, Segmented } from './ui';
 
@@ -31,6 +35,27 @@ export function Settings({
   const { colors, theme, setTheme } = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  /** What the band left on this phone, as a JSON file the person shares where they want; the simulated data stays out. */
+  const exportPhone = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const data = await exportLocal(await openLocalDatabase(DAY_KINDS.band.database));
+      const today = new Date();
+      // The local date: in Cordoba after 21:00 the UTC one is already tomorrow.
+      const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const file = new File(Paths.cache, `fit-tracker-telefono-${date}.json`);
+      file.create({ overwrite: true });
+      await file.write(JSON.stringify(data));
+      log(`Exportación: ${data.minuteMetrics.length} minutos y ${data.sleepSessions.length} noches`);
+      await shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Exportar mis datos' });
+    } catch (failure) {
+      setError(`No se pudo exportar: ${errorText(failure)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const leave = (current: Session) => {
     setBusy(true);
@@ -78,6 +103,7 @@ export function Settings({
         <Label size="note" muted>
           Más
         </Label>
+        <Action kind="secondary" title="Exportar datos del teléfono" onPress={() => void exportPhone()} disabled={busy} />
         <Action kind="secondary" title="Datos simulados" onPress={() => onOpen('simulated')} />
         <Action kind="secondary" title="Diagnóstico y registro en vivo" onPress={() => onOpen('diagnostic')} />
       </Card>

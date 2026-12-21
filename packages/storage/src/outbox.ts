@@ -61,7 +61,7 @@ const clock = (deps: OutboxDeps) => (deps.now ?? Date.now)();
 const iso = (ms: number) => new Date(ms).toISOString();
 const present = (value: number | null) => value ?? undefined;
 
-interface MinuteRow {
+export interface MinuteRow {
   bucket_start: number;
   source: string;
   steps: number | null;
@@ -73,7 +73,7 @@ interface MinuteRow {
   received_at: number;
   revision: number;
 }
-interface SleepRow {
+export interface SleepRow {
   id: string;
   source: string;
   start_at: number;
@@ -91,7 +91,7 @@ interface SleepRow {
 }
 
 // `source` is free text in the database: the contract validates it before queueing.
-const minuteRecord = (r: MinuteRow) => ({
+export const minuteRecord = (r: MinuteRow) => ({
   type: 'minute_metrics',
   source: r.source,
   startAt: iso(r.bucket_start),
@@ -105,7 +105,7 @@ const minuteRecord = (r: MinuteRow) => ({
   spo2Percent: present(r.spo2),
 });
 
-async function sleepRecord(tx: SqlDatabase, r: SleepRow) {
+export async function sleepRecord(tx: SqlDatabase, r: SleepRow) {
   const segments = await tx.all<{
     start_at: number;
     end_at: number;

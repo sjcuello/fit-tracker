@@ -7,15 +7,26 @@ import {
   enableAutomaticHeartRate,
   enableAutomaticSpo2,
   fitnessTotalsRequest,
+  WORKOUT_COUNT_ID,
+  WORKOUT_SERVICE_ID,
+  WORKOUT_TOTALS_ID,
+  workoutCountRequest,
+  workoutTotalsRequest,
   hasExpandCapability,
   linkParamsRequest,
   parseFitnessTotals,
+  parseWorkoutCount,
+  parseWorkoutTotals,
   parseLinkParams,
   readBatteryPercent,
   setupDevice,
   supportsCommand,
   type Capabilities,
   type HuaweiLink,
+  type Tlv,
+  downloadFile,
+  parseRri,
+  rriFileRequest,
 } from '@fit-tracker/protocols/huawei';
 import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
@@ -151,12 +162,46 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       await readHealthData(link, caps, device.address);
     });
 
+  /** Read-only: the workouts of the last 7 days, to the live log only (not stored yet). */
+  async function logWorkouts(link: HuaweiLink) {
+    const ask = (commandId: number, tlv: Tlv) =>
+      link.exchange({ serviceId: WORKOUT_SERVICE_ID, commandId, tlv, sliced: true, timeoutMs: 5000 });
+    const now = Math.floor(Date.now() / 1000);
+    const workouts = parseWorkoutCount(await ask(WORKOUT_COUNT_ID, workoutCountRequest(now - 7 * 86_400, now)));
+    append(`Entrenamientos (7 días): ${workouts.length}`);
+    const time = (s: number) => new Date(s * 1000).toLocaleString('es-AR', { day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    for (const { number } of workouts) {
+      const t = parseWorkoutTotals(await ask(WORKOUT_TOTALS_ID, workoutTotalsRequest(number)));
+      append(
+        `  #${t.number} tipo ${t.type ?? '?'}: ${time(t.startTime)} a ${time(t.endTime)}, ${t.steps ?? '—'} pasos, ` +
+          `${t.calories ?? '—'} cal, ${t.distance ?? '—'} m, FC ${t.minHeartRate ?? '—'}–${t.maxHeartRate ?? '—'}, duración ${t.duration ?? '—'}`,
+      );
+    }
+  }
+
+  /** Read-only: downloads the stress (RRI) file of the last 7 days and logs what it holds. */
+  async function logStress(link: HuaweiLink) {
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      const data = await downloadFile(link, rriFileRequest(now - 7 * 86_400, now));
+      const file = parseRri(data);
+      append(`Estrés (archivo RRI): ${data.length} bytes, versión ${file?.version ?? '?'}, ${file?.entries.length ?? 0} registros`);
+      for (const e of file?.entries.slice(-5) ?? []) {
+        append(`  ${new Date(e.endTime * 1000).toLocaleString()}: puntaje ${e.score}, nivel ${e.level}, algoritmo ${e.algorithm}`);
+      }
+    } catch (error) {
+      append(`Estrés sin leer: ${errorText(error)}`);
+    }
+  }
+
   /** Read-only on the band: today's totals, and what it recorded since the last reading. Saved locally. */
   async function readHealthData(link: HuaweiLink, caps: Capabilities, address: string) {
     const totals = parseFitnessTotals(
       await link.exchange({ serviceId: FITNESS_SERVICE_ID, commandId: FITNESS_TOTALS_ID, tlv: fitnessTotalsRequest(), sliced: true, timeoutMs: 5000 }),
     );
     append(`Hoy: ${totals.steps} pasos, ${totals.calories} cal, ${totals.distance} m (unidades sin confirmar)`);
+    if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) await logWorkouts(link);
+    await logStress(link);
 
     const reading = await readAndStore(link, address, caps);
     append(

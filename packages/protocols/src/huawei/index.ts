@@ -134,3 +134,15 @@ export {
   setTimeRequest,
   setupDevice,
 } from './device-setup.ts';
+export {
+  WORKOUT_COUNT_ID,
+  WORKOUT_SERVICE_ID,
+  WORKOUT_TOTALS_ID,
+  parseWorkoutCount,
+  parseWorkoutTotals,
+  workoutCountRequest,
+  workoutTotalsRequest,
+  type WorkoutNumber,
+  type WorkoutTotals,
+} from './workout.ts';
+export { parseRri, rriFileRequest, type RriFile, type StressEntry } from './stress.ts';

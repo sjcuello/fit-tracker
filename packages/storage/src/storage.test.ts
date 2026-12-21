@@ -13,6 +13,7 @@ import {
   syncOwner,
   upsertDevice,
 } from './repositories.ts';
+import { exportLocal } from './local-export.ts';
 
 async function freshDb() {
   const db = openNodeDatabase();
@@ -222,4 +223,35 @@ test('readHours sums the calories of the band and leaves them out of an hour wit
   );
   const hours = await readHours(db, 'dev-1', 'huawei_history', 0, 7_200_000);
   assert.deepEqual(hours.map(h => h.calories), [4000, undefined]);
+});
+
+test('exportLocal writes every record with null for what was not measured, and no band address', async () => {
+  const db = await freshDb();
+  await saveStepSamples(db, 'dev-1', [{ timestamp: 60, steps: 10, unknown: [] }], 120, 1_000);
+  await saveSleepSession(
+    db,
+    'dev-1',
+    {
+      recordStart: 1_000,
+      recordEnd: 4_600,
+      timezone: 'America/Argentina/Cordoba',
+      summary: { sleepScore: 81 },
+      segments: [{ start: 1_000, end: 4_600, stage: 'light' as const, code: 1 }],
+    },
+    2_000,
+  );
+  const exported = await exportLocal(db, 3_000);
+  const text = JSON.stringify(exported);
+  assert.ok(!text.includes('AA:BB'));
+  assert.deepEqual(exported.devices, [
+    { id: 'dev-1', model: 'Band 10', firmware: null, createdAt: '1970-01-01T00:00:00.001Z' },
+  ]);
+  const [minute] = exported.minuteMetrics;
+  assert.equal(minute!['deviceId'], 'dev-1');
+  assert.equal(minute!['stepsDelta'], 10);
+  assert.equal(minute!['heartRateBpm'], null);
+  const [night] = exported.sleepSessions;
+  assert.equal(night!['sleepScore'], 81);
+  assert.equal(night!['avgSpo2Percent'], null);
+  assert.equal((night!['segments'] as unknown[]).length, 1);
 });
