@@ -4,13 +4,13 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 
 | Fase | Estado | Gate |
 |---|---|---|
-| 0 — Spike de hardware y validación de arquitectura | **en curso** (quedan pruebas físicas: sueño, convivencia, iPhone) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
-| 1 — Fundaciones locales + vertical slice sintético | **en curso** (contrato, SQLite, outbox y API con dispositivos, ingesta y series por minuto; simulador y web con vista diaria; todo en Compose; datos simulados en la app; falta el transporte HTTP de la app, que es de la Fase 2) | — |
-| 2 — Android real | pendiente | — |
-| 3 — iOS real | pendiente | — |
-| 4 — Métricas y UX diaria | pendiente | — |
-| 5 — AWS | pendiente (requiere autorización) | — |
-| 6 — Señales crudas y algoritmos extendidos | pendiente | — |
+| 0 — Spike de hardware y validación de arquitectura | **cerrada** (2026-12-20): pulsera autenticada y leída por nuestra app; convivencia con Huawei Health decidida como modo exclusivo, sin ensayo; iPhone diferido (Fase 3) | lectura real autenticada con nuestra unidad: **cumplido** (2026-12-19) |
+| 1 — Fundaciones locales + vertical slice sintético | **cumplida** (2026-12-20) | cumplido con datos sintéticos; ADR 0006 aceptado |
+| 2 — Android real | **casi completa**: lectura, outbox, segundo plano, subida agrupada, sueño, pasos, FC y calorías contra la pulsera. Falta la prueba de 24 h midiendo batería (`background-sync` 2.3) y recuperar varios días (`band-catch-up` 2.3), después del despliegue | pendiente de esas dos pruebas |
+| 3 — iOS real | diferida por Santiago (2026-12-20) | — |
+| 4 — Métricas y UX diaria | **avanzada**: sueño con etapas, HRV y respiración, líneas de base, calidad visible, exportación, perfil, calorías. En cola: `data-deletion`, `app-export`, `band-metrics-discovery`, `distance-check`, `sleep-nights-comparison`, `recovery-index` | — |
+| 5 — AWS | investigación hecha (`aws-research`, ADR 0013 propuesto); decisión de Santiago pendiente | — |
+| 6 — Señales crudas y algoritmos extendidos | en cola después de la Fase 4 (`raw-signals-lab`) | — |
 
 ## Fase 0
 
@@ -55,14 +55,14 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 |---|---|---|---|---|
 | 1 | Estado actual de la unidad | Santiago | ninguno | **hecho**: `NOR-B19`, HarmonyOS `5.0.0.167`, vinculada a Huawei Health en Android. Teléfono: motorola moto g84 5G, Android 15 (API 35), parche 2026-12-01 (`getprop` por adb, 2026-12-19). Huawei Health (`com.huawei.health`) estaba instalado; desinstalado el 2026-12-19 antes de vincular con BHS |
 | 2 | Exportar historial de Huawei Health | Santiago | ninguno | **no aplica**: no hay historial que conservar |
-| 3 | Scan BLE pasivo desde la Mac (sin conectar): confirmar nombre anunciado y que la banda está visible. `uv run tools/ble-diagnostic/scan.py 15` | Santiago lo corre desde Terminal.app (desde la terminal de VS Code macOS no le dio permiso de Bluetooth: CoreBluetooth respondió "turned off" con el Bluetooth encendido) | ninguno (no conecta) | **bloqueado**: falta permiso de Bluetooth |
-| 4 | Descubrimiento GATT (conectar sin autenticar, listar servicios y características, desconectar) | Claude + Santiago con la banda cerca | bajo: puede interferir con la sesión de Huawei Health mientras dura | pendiente de autorización |
+| 3 | Scan BLE pasivo desde la Mac (sin conectar): confirmar nombre anunciado y que la banda está visible. `uv run tools/ble-diagnostic/scan.py 15` | Santiago lo corre desde Terminal.app (desde la terminal de VS Code macOS no le dio permiso de Bluetooth: CoreBluetooth respondió "turned off" con el Bluetooth encendido) | ninguno (no conecta) | **superado** (2026-12-20): la app escanea, conecta y lee la pulsera desde el teléfono |
+| 4 | Descubrimiento GATT (conectar sin autenticar, listar servicios y características, desconectar) | Claude + Santiago con la banda cerca | bajo: puede interferir con la sesión de Huawei Health mientras dura | **superado** (2026-12-20): la app descubre servicios y capacidades en cada conexión |
 | 5 | Herramienta de referencia Android | Santiago | — | **decidido: BHS** `v0.92.10` (APK `band-health-sync-0.92.10.apk`, sha256 `d35f1717a232eb0b935b78c8c3b5f498af46c14b047259bd289e948832f00c1e`) |
 | 6 | Instalar la herramienta, vincular (PIN en la banda), log de debug activado. Si la banda está vinculada a Huawei Health hace falta el ID de cuenta Huawei de 17 dígitos o un reset de fábrica (el reset **no** se hace sin decisión explícita) | Santiago | medio: el pairing escribe settings (ver `REUSE_MATRIX.md`) y puede desvincular Huawei Health | **hecho, con reset no buscado** (2026-12-19): BHS instalado (sha256 verificado), Huawei Health desinstalado, clave de cuenta cargada. Al primer pairing la banda rechazó el bind (seguía ligada a `com.huawei.health`) y pidió restablecer; el usuario lo rechazó, pero **la banda quedó reseteada de fábrica** y BHS hizo un bind nuevo. **La clave de cuenta no evitó el reset en el firmware 5.0.0.167.** Al conectar, BHS escribió ~30 settings (hora, idioma, formato de fecha, perfil/objetivos por defecto, levantar para encender, recordatorio de actividad, notificaciones, acuerdos, cuenta extendida, OTA auto-update = false); TruSleep sin tocar. Batería sin restricciones por adb |
 | 7 | Lectura autenticada: modelo/firmware/batería, `deviceSupportType` (modo de auth), bitmap de comandos y expand capabilities. Con eso se llena `DEVICE_CAPABILITIES.md` | Santiago captura el log; Claude lo analiza localmente y lo redacta | bajo | **hecho** (2026-12-19, logcat de BHS analizado localmente y borrado; vectores no secretos en `packages/protocols/src/huawei/__fixtures__/band10-capture.ts`): firmware `5.0.0.167(C00M07)`, producto `Nora-B19FB`, batería 68 %; LinkParams: protocolo 2, slice y MTU `0xF4`, `authVersion` 1, `deviceSupportType` 4, `bondState` 1 antes del bind y 2 después (pero el 2026-12-19 dio 2 también con la pulsera recién reseteada en la pantalla de emparejar: no sirve para saber si está vinculada), sin `encryptMethod`; SecurityNegotiation `authType` 5 (HiChain3); auth = PIN + HiChain opCode 1 y 2, como el port `huawei-auth`. Bitmap de servicios/comandos y expand capability leídos |
 | 8 | Historial FC/pasos de una ventana de 15–30 min, comparado con la pantalla de la banda | Santiago + Claude | bajo | **parcial** (2026-12-19): la sincronización de lectura corre de punta a punta (pasos 0x07, totales, archivos de sueño/estrés, diccionarios P2P 500002/500031/500044 responden), pero la banda llevaba 2 min reseteada: pasos totales 0, sueño y estrés vacíos, sin muestras de FC. FC/pasos **blocked/unverified** hasta tener datos (repetir tras 15–30 min de uso, comparando con la pantalla) |
 | 9 | iPhone (cuenta Apple, prueba mínima, simulador, CocoaPods) | Santiago | ninguno | **diferido** (ADR 0003: Android primero) |
-| 10 | Ensayo de convivencia con Huawei Health (maestro §5.2), escenarios A–D | Santiago | medio | pendiente, después de 7 |
+| 10 | Ensayo de convivencia con Huawei Health (maestro §5.2), escenarios A–D | Santiago | medio | **decidido, sin ensayo** (2026-12-20): modo exclusivo; vincular desde otra app ya reseteó la pulsera (paso 6) y Huawei Health no está instalado |
 | 11 | Aprobar ADR 0001 | Santiago | — | **aprobado** |
 
 - Descubrimiento de capacidades portado (change OpenSpec `huawei-capabilities`): servicios, comandos por servicio en lotes, capacidades extendidas, ProductInfo y batería, solo lecturas. Verificado con los vectores de `TestDeviceConfig` de GB; 79/79 tests. Los bitmaps crudos de la Band 10 no están capturados (sí el mapa resultante, en `DEVICE_CAPABILITIES.md`).
@@ -162,4 +162,4 @@ Gate de la Fase 1: cumplido con datos sintéticos. ADR 0006 aceptado (2026-12-20
 
 Antes de estética y funciones, en orden: (1) lectura y envío en segundo plano (hechas la recuperación de lo atrasado y la tarea periódica; falta la prueba de 24 h midiendo batería); (2) una noche real de punta a punta (hecha el 2026-12-20; TruSleep no hizo falta); (3) precisión de FC y pasos, y perfil de usuario; (4) HTTPS para usarlo sin cable, y después la nube; (5) la pulsera y el teléfono de Meli.
 
-Próximo (software): la prueba de 24 h del segundo plano con el teléfono desenchufado, midiendo batería.
+Próximo: Santiago decide el despliegue (ADR 0013); después, la prueba de 24 h del segundo plano y recuperar varios días (no se dejan para antes porque piden la Mac prendida un día entero). Mientras tanto, la cola de la Fase 4 (`data-deletion` primero) y luego la Fase 6.

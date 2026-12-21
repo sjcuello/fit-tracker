@@ -38,7 +38,7 @@ IDs pseudonimizados. Nunca MAC, número de serie, ID de cuenta Huawei ni claves 
 | Giroscopio / magnetómetro RAW | unknown | unknown | sin evidencia | — |
 | PPG RAW | unknown | unknown | sin evidencia | — |
 | ECG | excluido (maestro §2.2) | excluido | — | — |
-| Convivencia con Huawei Health | unknown | unknown | — | — |
+| Convivencia con Huawei Health | **no probada, por decisión** (2026-12-20): modo exclusivo, la pulsera solo habla con nuestra app. No se ensaya porque vincularla desde otra app ya la reseteó de fábrica (2026-12-19) y Huawei Health no está instalado | unknown | — | — |
 
 ## Mapa de comandos de `band-s1`
 
