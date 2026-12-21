@@ -24,6 +24,7 @@ import { deviceLabel } from './devices.ts';
 import { DeleteButton } from './DeleteButton.tsx';
 import { ExportButton } from './ExportButton.tsx';
 import { ProfileSection } from './ProfileSection.tsx';
+import { SyncSection } from './SyncSection.tsx';
 import {
   periodRange,
   periodTitle,
@@ -499,6 +500,12 @@ function Dashboard(props: {
           )}
         </>
       )}
+      <SyncSection
+        token={token}
+        devices={devices}
+        timeZone={me.timezone}
+        onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}
+      />
       <ProfileSection
         token={token}
         onExpired={() => onLogout('La sesión venció. Volvé a entrar.')}

@@ -18,11 +18,11 @@ Relevado el 21/12 con consultas anónimas a los feeds.
 - **Cruce con la ubicación:** se prueba si el punto cae dentro de cada `<polygon>` de una alerta vigente (`expires` en el futuro, `msgType` distinto de Cancel). No hace falta un mapa de departamentos.
 - **Costo de bajar todo:** el RSS del SMN trae muchas entradas viejas.
   - Se filtra por la fecha del RSS antes de bajar cada CAP.
-  - Los CAP ya leídos se recuerdan por identificador, para no bajarlos dos veces.
+  - Los CAP ya leídos se recuerdan por enlace, para no bajarlos dos veces (en el SMN la fecha del RSS es la misma para todas las entradas y no sirve para filtrar).
 - **Leer el XML:** con un lector mínimo propio para las pocas etiquetas que usamos, que tolera el prefijo `cap:` y los espacios sueltos. Sin dependencia nueva.
   - `ponytail:` si aparece otro formato, recién ahí una librería.
 - **Notificación:**
-  - Una por identificador de alerta. Una actualización (`msgType` Update) vuelve a avisar solo si sube la severidad.
+  - Una por evento y servicio (el SMN repite la alerta en un CAP por zona y una actualización cambia el identificador). Vuelve a avisar solo si sube la severidad o si la anterior venció.
   - Al vencer, la alerta se saca de la lista.
 - **Si el feed falla:** se muestra "alertas no disponibles" y se conservan las últimas hasta su `expires`. Nunca se dice "sin alertas" si no se pudo consultar (ausente ≠ 0).
 - **Cadencia:** cada 30 min, decidido por Santiago. Un aviso a muy corto plazo puede empezar y terminar entre dos consultas; se acepta.

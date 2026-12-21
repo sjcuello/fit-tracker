@@ -1,22 +1,26 @@
 import { createHash } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   canonicalJson,
+  sourceSchema,
   type MinuteMetricsRecord,
   type SleepSessionRecord,
   type SyncBatch,
   type SyncBatchAck,
+  type SyncStatus,
 } from '@fit-tracker/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { DEV_ISSUER } from '../auth/identity.ts';
+import { CONFIG, type Config } from '../config.ts';
 import {
   BatchConflictError,
   BatchNotFoundError,
   DeviceNotFoundError,
   RealDataRefusedError,
   RevisionConflictError,
+  TooManyAttemptsError,
 } from '../libs/errors.ts';
 import type { User } from '../users/user.entity.ts';
 
@@ -40,7 +44,7 @@ interface BatchRow {
   committed_at: Date;
 }
 
-const toAck = (row: BatchRow): SyncBatchAck => ({
+const toAck = (row: Omit<BatchRow, 'payload_hash'>): SyncBatchAck => ({
   batchId: row.batch_id,
   status: 'committed',
   inserted: row.inserted,
@@ -48,6 +52,26 @@ const toAck = (row: BatchRow): SyncBatchAck => ({
   duplicateOrOlder: row.duplicate_or_older,
   committedAt: row.committed_at.toISOString(),
 });
+
+interface StatusRow {
+  device_id: string;
+  batches: number;
+  /** JSON: the time comes as text. */
+  last_batch:
+    | (Omit<BatchRow, 'payload_hash' | 'committed_at'> & {
+        committed_at: string;
+      })
+    | null;
+  sources: {
+    source: SyncStatus['devices'][number]['sources'][number]['source'];
+    last_minute_at: string | null;
+    last_night_end_at: string | null;
+  }[];
+}
+
+const iso = (at: string) => new Date(at).toISOString();
+
+const WINDOW_MS = 60_000;
 
 /** The minutes of a batch as rows; names match the contract. */
 const MINUTES = `jsonb_to_recordset($1::jsonb) AS r(
@@ -57,7 +81,29 @@ const MINUTES = `jsonb_to_recordset($1::jsonb) AS r(
 
 @Injectable()
 export class SyncService {
-  public constructor(private readonly database: DataSource) {}
+  // ponytail: fixed one-minute window in this process's memory: per instance and forgotten on
+  // restart. With more than one instance (Lambda), API Gateway throttling or a row in the database.
+  private readonly windows = new Map<string, { start: number; count: number }>();
+
+  public constructor(
+    private readonly database: DataSource,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
+
+  /** Counts every attempt, a replay included: it costs the same work. */
+  private admit(userId: string): void {
+    const now = Date.now();
+    let window = this.windows.get(userId);
+    if (!window || now - window.start >= WINDOW_MS) {
+      window = { start: now, count: 0 };
+      this.windows.set(userId, window);
+    }
+    window.count += 1;
+    if (window.count > this.config.SYNC_BATCHES_PER_MINUTE)
+      throw new TooManyAttemptsError(
+        Math.max(1, Math.ceil((window.start + WINDOW_MS - now) / 1000)),
+      );
+  }
 
   /**
    * All or nothing: the records and the batch row commit together, so a batch that has a row is
@@ -67,6 +113,7 @@ export class SyncService {
     { id: userId, authIssuer }: User,
     batch: SyncBatch,
   ): Promise<SyncBatchAck> {
+    this.admit(userId);
     if (
       authIssuer === DEV_ISSUER &&
       batch.records.some(r => r.source !== 'simulator')
@@ -122,6 +169,52 @@ export class SyncService {
     const row = await this.find(this.database.manager, userId, batchId);
     if (!row) throw new BatchNotFoundError();
     return toAck(row);
+  }
+
+  /**
+   * What reached the server per own device: batches, the last ACK and the newest stored data of
+   * each source. It says nothing about the band link, which only the phone knows.
+   */
+  public async status(userId: string): Promise<SyncStatus> {
+    const rows: StatusRow[] = await this.database.query(
+      `SELECT d.id AS device_id,
+         (SELECT count(*)::integer FROM sync_batches b
+          WHERE b.user_id = $1 AND b.device_id = d.id) AS batches,
+         (SELECT row_to_json(l) FROM (
+            SELECT b.batch_id, b.inserted, b.updated, b.duplicate_or_older, b.committed_at
+            FROM sync_batches b WHERE b.user_id = $1 AND b.device_id = d.id
+            ORDER BY b.committed_at DESC, b.batch_id DESC LIMIT 1) l) AS last_batch,
+         (SELECT coalesce(json_agg(json_build_object('source', src.source,
+            'last_minute_at', m.at, 'last_night_end_at', n.at) ORDER BY src.source), '[]')
+          FROM unnest($2::text[]) AS src(source)
+          CROSS JOIN LATERAL (SELECT max(bucket_start) AS at FROM minute_metrics
+            WHERE device_id = d.id AND user_id = $1 AND source = src.source) m
+          CROSS JOIN LATERAL (SELECT max(end_at) AS at FROM sleep_sessions
+            WHERE device_id = d.id AND user_id = $1 AND source = src.source) n
+          WHERE m.at IS NOT NULL OR n.at IS NOT NULL) AS sources
+       FROM devices d WHERE d.user_id = $1
+       ORDER BY d.created_at, d.id`,
+      [userId, sourceSchema.options],
+    );
+    return {
+      devices: rows.map(row => ({
+        deviceId: row.device_id,
+        batches: row.batches,
+        ...(row.last_batch && {
+          lastBatch: toAck({
+            ...row.last_batch,
+            committed_at: new Date(row.last_batch.committed_at),
+          }),
+        }),
+        sources: row.sources.map(s => ({
+          source: s.source,
+          ...(s.last_minute_at && { lastMinuteAt: iso(s.last_minute_at) }),
+          ...(s.last_night_end_at && {
+            lastNightEndAt: iso(s.last_night_end_at),
+          }),
+        })),
+      })),
+    };
   }
 
   private async find(

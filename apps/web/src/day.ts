@@ -22,6 +22,10 @@ export const localTime = (at: number, timeZone: string): string =>
     hourCycle: 'h23',
   });
 
+/** Day and time in the zone, as 30/11/2026 23:30. */
+export const localDateTime = (at: number, timeZone: string): string =>
+  `${new Date(at).toLocaleDateString('es-AR', { timeZone })} ${localTime(at, timeZone)}`;
+
 export const addDays = (date: string, days: number): string =>
   new Date(Date.parse(date) + days * 24 * HOUR).toISOString().slice(0, 10);
 

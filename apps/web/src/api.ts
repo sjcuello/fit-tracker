@@ -10,6 +10,7 @@ import {
   preferencesSchema,
   profileSchema,
   sleepNightsSchema,
+  syncStatusSchema,
   timeseriesSchema,
   type DevUser,
   type Metric,
@@ -272,3 +273,7 @@ export function deleteData(token: string | undefined) {
     body: JSON.stringify({ confirm: DELETION_PHRASE }),
   });
 }
+
+/** What the API received per band; read on demand, never polled. */
+export const syncStatus = (token: string | undefined) =>
+  get(syncStatusSchema, '/v1/sync/status', token);

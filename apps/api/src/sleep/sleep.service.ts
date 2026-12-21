@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type {
   SleepNight,
+  SleepNightDetail,
   SleepNights,
   SleepQuery,
 } from '@fit-tracker/contracts';
 import { DataSource } from 'typeorm';
 
 import { DevicesService } from '../devices/devices.service.ts';
+import { SleepSessionNotFoundError } from '../libs/errors.ts';
 
 interface NightRow {
   id: string;
@@ -23,6 +25,15 @@ interface NightRow {
   avg_breaths_per_minute: number | null;
   segments: SleepNight['segments'];
 }
+
+/** The columns of a night, stages included, read in one statement with them. */
+const NIGHT = `s.id, s.start_at, s.end_at, s.timezone, s.revision, s.sleep_score, s.avg_hrv_ms,
+  s.min_hrv_baseline_ms, s.max_hrv_baseline_ms, s.avg_heart_rate_bpm, s.avg_spo2_percent,
+  s.avg_breaths_per_minute,
+  (SELECT coalesce(json_agg(json_build_object(
+     'startAt', g.start_at, 'endAt', g.end_at, 'stage', g.stage, 'code', g.code
+   ) ORDER BY g.start_at, g.seq), '[]')
+   FROM sleep_segments g WHERE g.session_id = s.id) AS segments`;
 
 const iso = (at: Date | string) => new Date(at).toISOString();
 
@@ -65,13 +76,7 @@ export class SleepService {
     // with the stages of another. Two nights may end at the same instant: the id breaks the tie.
     // One row more than the page says whether there is another.
     const rows: NightRow[] = await this.database.query(
-      `SELECT s.id, s.start_at, s.end_at, s.timezone, s.revision, s.sleep_score, s.avg_hrv_ms,
-         s.min_hrv_baseline_ms, s.max_hrv_baseline_ms, s.avg_heart_rate_bpm, s.avg_spo2_percent,
-         s.avg_breaths_per_minute,
-         (SELECT coalesce(json_agg(json_build_object(
-            'startAt', g.start_at, 'endAt', g.end_at, 'stage', g.stage, 'code', g.code
-          ) ORDER BY g.start_at, g.seq), '[]')
-          FROM sleep_segments g WHERE g.session_id = s.id) AS segments
+      `SELECT ${NIGHT}
        FROM sleep_sessions s
        WHERE s.device_id = $1 AND s.user_id = $2 AND s.source = $3
          AND s.end_at >= $4 AND s.end_at < $5
@@ -88,5 +93,22 @@ export class SleepService {
       sessions,
       ...(rows.length > limit ? { nextCursor: sessions.at(-1)!.id } : {}),
     };
+  }
+
+  /** One own night by id; another user's night is as absent as one that does not exist. */
+  public async session(
+    userId: string,
+    id: string,
+  ): Promise<SleepNightDetail> {
+    const [row]: (NightRow & {
+      device_id: string;
+      source: SleepNightDetail['source'];
+    })[] = await this.database.query(
+      `SELECT ${NIGHT}, s.device_id, s.source
+       FROM sleep_sessions s WHERE s.id = $1 AND s.user_id = $2`,
+      [id, userId],
+    );
+    if (!row) throw new SleepSessionNotFoundError();
+    return { ...toNight(row), deviceId: row.device_id, source: row.source };
   }
 }

@@ -1,8 +1,10 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
 import {
+  sleepNightDetailSchema,
   sleepNightsSchema,
   sleepQuerySchema,
+  type SleepNightDetail,
   type SleepNights,
   type SleepQuery,
 } from '@fit-tracker/contracts';
@@ -25,5 +27,14 @@ export class SleepController {
     @Query(new ZodPipe(sleepQuerySchema)) query: SleepQuery,
   ): Promise<SleepNights> {
     return this.sleep.sessions(user.id, query);
+  }
+
+  @Get('sessions/:id')
+  @ApiOkResponse({ schema: openApi(sleepNightDetailSchema) })
+  public session(
+    @CurrentUser() user: User,
+    @Param('id', new ZodPipe(sleepNightDetailSchema.shape.id)) id: string,
+  ): Promise<SleepNightDetail> {
+    return this.sleep.session(user.id, id);
   }
 }

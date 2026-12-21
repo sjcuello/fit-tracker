@@ -29,21 +29,21 @@ export interface WeatherPush {
 }
 
 const settings = () => openLocalDatabase(DAY_KINDS.band.database);
-async function read<T>(key: string): Promise<T | undefined> {
+export async function readSetting<T>(key: string): Promise<T | undefined> {
   const [row] = await (await settings()).all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [key]);
   return row && (JSON.parse(row.value) as T);
 }
-async function write(key: string, value: unknown): Promise<void> {
+export async function writeSetting(key: string, value: unknown): Promise<void> {
   await (await settings()).run(
     'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
     [key, JSON.stringify(value)],
   );
 }
 
-export const weatherEnabled = async () => (await read<boolean>(ENABLED_KEY)) === true;
-export const setWeatherEnabled = (on: boolean) => write(ENABLED_KEY, on);
-export const storedLocation = () => read<StoredLocation>(LOCATION_KEY);
-export const lastWeatherPush = () => read<WeatherPush>(LAST_PUSH_KEY);
+export const weatherEnabled = async () => (await readSetting<boolean>(ENABLED_KEY)) === true;
+export const setWeatherEnabled = (on: boolean) => writeSetting(ENABLED_KEY, on);
+export const storedLocation = () => readSetting<StoredLocation>(LOCATION_KEY);
+export const lastWeatherPush = () => readSetting<WeatherPush>(LAST_PUSH_KEY);
 
 /**
  * Only with the app open (no background location): on start and from "Actualizar ubicación". With ask=false it
@@ -54,7 +54,7 @@ export async function refreshLocation(ask: boolean): Promise<StoredLocation | un
   if (!permission.granted) return undefined;
   const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   const location = { latitude: roundCoordinate(coords.latitude), longitude: roundCoordinate(coords.longitude), at: Date.now() };
-  await write(LOCATION_KEY, location);
+  await writeSetting(LOCATION_KEY, location);
   return location;
 }
 
@@ -93,6 +93,6 @@ export async function pushWeather(link: HuaweiLink, caps: Capabilities, report: 
   const ok = steps.some((s) => s.step === 'current' && s.outcome === 'ok');
   const push = { at: Date.now(), ok, detail: describe(steps) };
   log(`Clima ${ok ? 'enviado' : 'no aceptado'}: ${push.detail}`, { error: !ok });
-  if (ok) await write(LAST_PUSH_KEY, push);
+  if (ok) await writeSetting(LAST_PUSH_KEY, push);
   return push;
 }

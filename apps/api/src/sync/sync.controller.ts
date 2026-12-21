@@ -3,8 +3,10 @@ import { ApiBearerAuth, ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import {
   syncBatchAckSchema,
   syncBatchSchema,
+  syncStatusSchema,
   type SyncBatch,
   type SyncBatchAck,
+  type SyncStatus,
 } from '@fit-tracker/contracts';
 
 import { CurrentUser } from '../auth/auth.guard.ts';
@@ -13,11 +15,11 @@ import { User } from '../users/user.entity.ts';
 import { SyncService } from './sync.service.ts';
 
 @ApiBearerAuth()
-@Controller('v1/sync/batches')
+@Controller('v1/sync')
 export class SyncController {
   public constructor(private readonly sync: SyncService) {}
 
-  @Post()
+  @Post('batches')
   @HttpCode(200)
   @ApiBody({ schema: openApi(syncBatchSchema) })
   @ApiOkResponse({ schema: openApi(syncBatchAckSchema) })
@@ -28,12 +30,18 @@ export class SyncController {
     return this.sync.ingest(user, batch);
   }
 
-  @Get(':id')
+  @Get('batches/:id')
   @ApiOkResponse({ schema: openApi(syncBatchAckSchema) })
   public get(
     @CurrentUser() user: User,
     @Param('id', new ZodPipe(syncBatchSchema.shape.batchId)) id: string,
   ): Promise<SyncBatchAck> {
     return this.sync.get(user.id, id);
+  }
+
+  @Get('status')
+  @ApiOkResponse({ schema: openApi(syncStatusSchema) })
+  public status(@CurrentUser() user: User): Promise<SyncStatus> {
+    return this.sync.status(user.id);
   }
 }

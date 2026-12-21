@@ -7,6 +7,7 @@ import {
   generateDeviceUuid,
   readBatteryPercent,
   type Capabilities,
+  type WeatherReport,
 } from '@fit-tracker/protocols/huawei';
 import { errorText, readBand, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { PermissionsAndroid, Platform } from 'react-native';
@@ -14,6 +15,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { pushWeather, weatherIfDue } from './weather';
+import { checkAlerts } from './weatherAlerts';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeHashes, nativeRandomBytes, secureStore } from './modules/huawei-ble';
 import { DAY_KINDS, storedDevice } from './syncDay';
 
@@ -91,9 +93,19 @@ export async function readPairedBand(ask = true): Promise<BandReading> {
   if (!(await (ask ? requestPermissions() : hasPermissions()))) throw new Error('Falta el permiso de Bluetooth');
   // The forecast is fetched before connecting; undefined when off, not due or unavailable.
   const weather = await weatherIfDue();
-  return withBand(device.address, async (link) => {
-    const caps = await openSession(link, device.address);
-    const reading = await readAndStore(link, device.address, caps);
+  // Alerts need only the network: checked alongside the reading, never failing it.
+  const alerts = checkAlerts();
+  try {
+    return await readWithBand(device.address, weather);
+  } finally {
+    await alerts;
+  }
+}
+
+function readWithBand(address: string, weather: WeatherReport | undefined): Promise<BandReading> {
+  return withBand(address, async (link) => {
+    const caps = await openSession(link, address);
+    const reading = await readAndStore(link, address, caps);
     // After the reading is stored: a weather failure must not cost the data.
     if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`, { error: true }));
     // The data is already stored: a battery that does not answer keeps its last known value.

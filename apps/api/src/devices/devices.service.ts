@@ -57,6 +57,13 @@ export class DevicesService {
       throw new DeviceNotFoundError();
   }
 
+  /** Another user's device is as absent as one that does not exist. */
+  public async get(userId: string, deviceId: string): Promise<Device> {
+    const row = await this.devices.findOneBy({ id: deviceId, userId });
+    if (!row) throw new DeviceNotFoundError();
+    return toDevice(row);
+  }
+
   public async list(userId: string): Promise<Device[]> {
     const rows = await this.devices.find({
       where: { userId },

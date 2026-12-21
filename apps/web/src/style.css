@@ -331,7 +331,8 @@ summary {
   gap: 8px;
   max-width: 320px;
 }
-.profile .note {
+.profile .note,
+.sync .note {
   color: var(--text-2);
 }
 .scroll {

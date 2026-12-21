@@ -29,6 +29,7 @@
       ],
       "expo-background-task",
       "expo-sharing",
+      "expo-notifications",
       [
         "expo-location",
         {

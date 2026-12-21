@@ -1,6 +1,6 @@
 import type { Device } from '@fit-tracker/contracts';
 
-import { localTime } from './day.ts';
+import { localDateTime } from './day.ts';
 
 /** Manufacturer and model, plus when it was added if another device shares them. */
 export function deviceLabel(
@@ -13,7 +13,6 @@ export function deviceLabel(
     d => d.id !== device.id && `${d.manufacturer} ${d.model}` === name,
   );
   if (!twin) return name;
-  const at = Date.parse(device.createdAt);
   // ponytail: two twins added in the same minute still read alike; add the id if it ever happens.
-  return `${name} (agregada el ${new Date(at).toLocaleDateString('es-AR', { timeZone })} ${localTime(at, timeZone)})`;
+  return `${name} (agregada el ${localDateTime(Date.parse(device.createdAt), timeZone)})`;
 }

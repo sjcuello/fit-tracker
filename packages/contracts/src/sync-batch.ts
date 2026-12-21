@@ -114,8 +114,35 @@ export const syncBatchAckSchema = z.object({
   committedAt: instant,
 });
 
+/**
+ * GET /v1/sync/status: what the server received per own device, never the state of the band link.
+ * An absent time means nothing arrived; it is never replaced by a date or a 0.
+ */
+export const syncStatusSchema = z.strictObject({
+  devices: z.array(
+    z.strictObject({
+      deviceId: z.guid(),
+      /** Committed batches of this device, replays not counted twice. */
+      batches: count,
+      /** The ACK of the newest committed batch. */
+      lastBatch: syncBatchAckSchema.optional(),
+      /** Only the sources that have data. */
+      sources: z.array(
+        z.strictObject({
+          source: sourceSchema,
+          /** Start of the newest stored minute. */
+          lastMinuteAt: instant.optional(),
+          /** End of the newest stored night. */
+          lastNightEndAt: instant.optional(),
+        }),
+      ),
+    }),
+  ),
+});
+
 export type MinuteMetricsRecord = z.infer<typeof minuteMetricsSchema>;
 export type SleepSessionRecord = z.infer<typeof sleepSessionSchema>;
 export type SyncRecord = z.infer<typeof syncRecordSchema>;
 export type SyncBatch = z.infer<typeof syncBatchSchema>;
 export type SyncBatchAck = z.infer<typeof syncBatchAckSchema>;
+export type SyncStatus = z.infer<typeof syncStatusSchema>;

@@ -15,6 +15,7 @@ import {
   sleepNightsSchema,
   sleepQuerySchema,
   syncBatchSchema,
+  syncStatusSchema,
   timeseriesQuerySchema,
   type SyncBatch,
 } from './index.ts';
@@ -263,4 +264,20 @@ test('a profile form turns empty text into null and reads a decimal comma', () =
 test('the small calories of the band become the kilocalories it shows', () => {
   assert.equal(kcal(207_909), 208);
   assert.equal(kcal(0), 0);
+});
+
+test('the sync status leaves out what never arrived instead of a null or a 0', () => {
+  const deviceId = '3ad7f2c1-19ab-4f10-813f-2e5fcff65b2a';
+  const status = (device: object) =>
+    syncStatusSchema.safeParse({
+      devices: [{ deviceId, batches: 0, sources: [], ...device }],
+    }).success;
+  assert.ok(status({}));
+  assert.ok(
+    status({ sources: [{ source: 'simulator', lastMinuteAt: '2026-01-01T00:00:00Z' }] }),
+  );
+  assert.ok(!status({ lastBatch: null }));
+  assert.ok(!status({ sources: [{ source: 'simulator', lastMinuteAt: null }] }));
+  assert.ok(!status({ batches: -1 }));
+  assert.ok(!status({ userId: deviceId }));
 });

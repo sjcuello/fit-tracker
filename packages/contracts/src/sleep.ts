@@ -44,6 +44,13 @@ export const sleepNightsSchema = z.strictObject({
   nextCursor: z.guid().optional(),
 });
 
+/** GET /v1/sleep/sessions/:id: the same night as in the list, with what the list query gave. */
+export const sleepNightDetailSchema = sleepNightSchema.extend({
+  deviceId: z.guid(),
+  source: sourceSchema,
+});
+
 export type SleepQuery = z.infer<typeof sleepQuerySchema>;
 export type SleepNight = z.infer<typeof sleepNightSchema>;
 export type SleepNights = z.infer<typeof sleepNightsSchema>;
+export type SleepNightDetail = z.infer<typeof sleepNightDetailSchema>;

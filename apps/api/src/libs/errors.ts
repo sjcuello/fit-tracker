@@ -50,6 +50,13 @@ export class RealDataRefusedError extends BaseError {
   }
 }
 
+export class SleepSessionNotFoundError extends BaseError {
+  public readonly code = 'SLEEP_SESSION_NOT_FOUND';
+  public constructor() {
+    super('Sleep session not found');
+  }
+}
+
 export class BatchNotFoundError extends BaseError {
   public readonly code = 'BATCH_NOT_FOUND';
   public constructor() {

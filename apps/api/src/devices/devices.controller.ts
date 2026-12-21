@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import {
   deviceRegistrationSchema,
@@ -33,5 +33,14 @@ export class DevicesController {
   @ApiOkResponse({ schema: openApi(deviceSchema.array()) })
   public list(@CurrentUser() user: User): Promise<Device[]> {
     return this.devices.list(user.id);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ schema: openApi(deviceSchema) })
+  public get(
+    @CurrentUser() user: User,
+    @Param('id', new ZodPipe(deviceSchema.shape.id)) id: string,
+  ): Promise<Device> {
+    return this.devices.get(user.id, id);
   }
 }
