@@ -38,11 +38,12 @@ import {
 } from '@fit-tracker/protocols/huawei';
 import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
-import { Alert, BackHandler, Button, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { openSession, readAndStore, requestPermissions, withBand } from './band';
-import { log as append, useLog } from './log';
+import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
 import { useTheme } from './theme';
+import { Action, Card, Label, Pill, Screen } from './ui';
 import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 
@@ -63,10 +64,20 @@ const hex = (n: number) => n.toString(16).padStart(2, '0');
 export function Diagnostic({ onClose }: { onClose: () => void }) {
   const { colors } = useTheme();
   const [devices, setDevices] = useState<ScanResult[]>([]);
-  const [selected, setSelected] = useState<ScanResult>();
+  const [picked, setSelected] = useState<ScanResult>();
   const [scanning, setScanning] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const log = useLog();
+  const [showAll, setShowAll] = useState(false);
+  /** The operation in progress, and when its countdown ends (the stress calibration). */
+  const [running, setRunning] = useState<{ title: string; until?: number }>();
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [, tick] = useState(0);
+  const busy = running !== undefined;
+  const groups = useLog();
+  useEffect(() => {
+    if (!running?.until) return;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [running?.until]);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => (onClose(), true));
     return () => back.remove();
@@ -78,14 +89,15 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         if (!result.name) return;
         setDevices((list) => (list.some((d) => d.address === result.address) ? list : [...list, result]));
       }),
-      HuaweiBle.addListener('onScanFailed', ({ errorCode }) => append(`Scan falló (código ${errorCode})`)),
-      HuaweiBle.addListener('onDisconnect', ({ status }) => append(`Desconectado (status GATT ${status})`)),
+      HuaweiBle.addListener('onScanFailed', ({ errorCode }) => append(`Scan falló (código ${errorCode})`, { error: true })),
+      // Status 0 is the normal end of every operation: only an unexpected drop is worth a line.
+      HuaweiBle.addListener('onDisconnect', ({ status }) => status !== 0 && append(`Desconectado (status GATT ${status})`, { error: true })),
     ];
     return () => subscriptions.forEach((s) => s.remove());
   }, []);
 
   async function scan() {
-    if (!(await requestPermissions())) return append('Permisos de Bluetooth denegados');
+    if (!(await requestPermissions())) return append('Permisos de Bluetooth denegados', { error: true });
     setDevices([]);
     setSelected(undefined);
     setScanning(true);
@@ -96,10 +108,11 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     }, SCAN_MS);
   }
 
-  async function withLink(device: ScanResult, step: (link: HuaweiLink) => Promise<void>) {
+  async function withLink(device: ScanResult, title: string, step: (link: HuaweiLink) => Promise<void>) {
     HuaweiBle.stopScan();
     setScanning(false);
-    setBusy(true);
+    setRunning({ title });
+    logGroup(title);
     append(`Conectando a ${maskName(device.name)} (${maskAddress(device.address)})…`);
     try {
       await withBand(device.address, (link, mtu) => {
@@ -107,14 +120,15 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         return step(link);
       });
     } catch (error) {
-      append(`Error: ${errorText(error)}`);
+      append(`Error: ${errorText(error)}`, { error: true });
     } finally {
-      setBusy(false);
+      endLogGroup();
+      setRunning(undefined);
     }
   }
 
   const readLinkParams = (device: ScanResult) =>
-    withLink(device, async (link) => {
+    withLink(device, 'LinkParams', async (link) => {
       const p = parseLinkParams(
         await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x01, tlv: linkParamsRequest(), sliced: false, timeoutMs: 5000 }),
       );
@@ -126,17 +140,20 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     });
 
   const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate' | 'spo2' | 'stress' | 'stressOff') =>
-    withLink(device, async (link) => {
+    withLink(device, WRITE_TITLES[write ?? (bind ? 'bind' : 'read')], async (link) => {
       if (bind) append('Vinculando: aceptá el emparejamiento en la pulsera (30 s)…');
       const caps = await openSession(link, device.address, bind);
       append(bind ? 'Vinculada: authToken guardado en el Keystore' : 'Autenticada');
       const commands = [...caps.commands.values()].reduce((n, list) => n + list.length, 0);
-      append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`);
-      // Firmware facts, no identifiers: what DEVICE_CAPABILITIES.md records.
-      for (const [service, list] of caps.commands) append(`  ${hex(service)}: ${list.map(hex).join(' ')}`);
       const expand = caps.expandCapabilities;
-      append(`  ExpandCapability (${expand?.length ?? 0} bytes): ${expand ? Array.from(expand, hex).join('') : 'no'}`);
-      append(`  bit 143 (sueño por diccionario): ${hasExpandCapability(expand, 143)}, bit 199 (hora de acostarse): ${hasExpandCapability(expand, 199)}`);
+      // Firmware facts, no identifiers: what DEVICE_CAPABILITIES.md records. Folded: they rarely change.
+      append(`Capacidades: ${caps.services.length} servicios, ${commands} comandos`, {
+        detail: [
+          ...[...caps.commands].map(([service, list]) => `${hex(service)}: ${list.map(hex).join(' ')}`),
+          `ExpandCapability (${expand?.length ?? 0} bytes): ${expand ? Array.from(expand, hex).join('') : 'no'}`,
+          `bit 143 (sueño por diccionario): ${hasExpandCapability(expand, 143)}, bit 199 (hora de acostarse): ${hasExpandCapability(expand, 199)}`,
+        ],
+      });
       if (write === 'heartRate') {
         // Configuration write: only from the confirmed button.
         if (supportsCommand(caps, FITNESS_SERVICE_ID, AUTOMATIC_HEART_RATE_ID)) {
@@ -203,7 +220,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         append(`  ${new Date(e.endTime * 1000).toLocaleString()}: puntaje ${e.score}, nivel ${e.level}, algoritmo ${e.algorithm}`);
       }
     } catch (error) {
-      append(`Estrés sin leer: ${errorText(error)}`);
+      append(`Estrés sin leer: ${errorText(error)}`, { error: true });
     }
   }
 
@@ -215,7 +232,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     append(`Hoy: ${totals.steps} pasos, ${totals.calories} cal, ${totals.distance} m (unidades sin confirmar)`);
     if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) {
       // Diagnostic only: a failure here must not stop the reading that gets saved.
-      await logWorkouts(link).catch((error: unknown) => append(`Entrenamientos sin leer: ${errorText(error)}`));
+      await logWorkouts(link).catch((error: unknown) => append(`Entrenamientos sin leer: ${errorText(error)}`, { error: true }));
     }
     await logStress(link);
 
@@ -224,7 +241,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       `Desde ${new Date(reading.from * 1000).toLocaleString()}: ${reading.minutes} minutos leídos, ` +
         `${reading.saved} nuevos o cambiados, ${reading.malformed} ilegibles`,
     );
-    if (reading.sleepError) append(`Sueño sin leer: ${reading.sleepError}`);
+    if (reading.sleepError) append(`Sueño sin leer: ${reading.sleepError}`, { error: true });
     else append(`Sueño: ${reading.nights.length} registros`);
     for (const { recordStart, summary, segments } of reading.nights) {
       const minutes = (stage: string) => segments.filter((s) => s.stage === stage).reduce((n, s) => n + (s.end - s.start) / 60, 0);
@@ -252,8 +269,9 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         offsetMinutes: -new Date().getTimezoneOffset(),
         deviceName: 'HUAWEI Band 10',
       });
-      append(`  configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
-      append('Calibrando estrés: 60 s quieto, sentado, con la pulsera ajustada…');
+      append(`Configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
+      append('Midiendo: 60 s quieto, sentado, con la pulsera ajustada…');
+      setRunning({ title: 'Calibrando estrés', until: Date.now() + 60_000 });
       // Diagnostic while the protocol is unverified: what the band pushes during the test.
       const seen = new Map<string, { n: number; first: string }>();
       const stop = link.onUnsolicited((m) => {
@@ -266,7 +284,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
           const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
           if (permission) {
-            append(`  la pulsera pidió el permiso ${Array.from(permission, hex).join('')}: confirmado`);
+            append(`La pulsera pidió el permiso ${Array.from(permission, hex).join('')}: confirmado`);
             link
               .send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x38, tlv: [{ tag: 0x01, value: permission }, { tag: 0x02, value: Uint8Array.of(0, 0) }], sliced: true })
               .catch(() => undefined);
@@ -284,14 +302,16 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       const measurement = await measureRri(link);
       await new Promise((resolve) => setTimeout(resolve, 3000));
       stop();
-      for (const [key, { n, first }] of seen) append(`  ${key} ×${n}: ${first}`);
-      append(`  ${measurement.rri.length} intervalos RR válidos: ${measurement.rri.slice(0, 12).join(' ')}`);
+      setRunning({ title: 'Calibrando estrés' });
+      append(`${measurement.rri.length} intervalos RR válidos`, {
+        detail: [`primeros: ${measurement.rri.slice(0, 12).join(' ')}`, ...[...seen].map(([key, { n, first }]) => `${key} ×${n}: ${first}`)],
+      });
       calibration = stressCalibration(measurement);
       if (!calibration) {
-        append('Estrés: muy poca señal para calibrar, no se escribió nada');
+        append('Estrés: muy poca señal para calibrar, no se escribió nada', { error: true });
         return;
       }
-      append(`  puntaje ${calibration.score}, nivel ${calibration.level} (1 relajado a 4 alto)`);
+      append(`Puntaje ${calibration.score}, nivel ${calibration.level} (1 relajado a 4 alto)`);
       const accepted = await new Promise<boolean>((resolve) =>
         Alert.alert('Activar estrés', `Puntaje medido: ${calibration!.score} (nivel ${calibration!.level}). ¿Lo escribo en la pulsera como calibración?`, [
           { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
@@ -357,58 +377,165 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
+  const visible = showAll ? devices : devices.filter((d) => /huawei/i.test(d.name ?? ''));
+  // With a single band around there is nothing to choose.
+  const selected = picked ?? (visible.length === 1 ? visible[0] : undefined);
+  const toggle = (key: string) =>
+    setUnfolded((keys) => {
+      const next = new Set(keys);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const remaining = running?.until && Math.max(0, Math.ceil((running.until - Date.now()) / 1000));
+  /** A compact row: the secondary actions are many, full-width buttons pushed the log off the screen. */
+  const row = (title: string, onPress: () => void, disabled = busy || !selected) => (
+    <Pressable
+      key={title}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.listRow, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
+    >
+      <Label>{title}</Label>
+      <Label muted>›</Label>
+    </Pressable>
+  );
+  const write = (title: string, onPress: (device: ScanResult) => void) => row(title, () => selected && onPress(selected));
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.page }]}>
-      <Text style={[styles.title, { color: colors.text }]}>Diagnóstico</Text>
-      <Button title="Volver" onPress={onClose} disabled={busy} />
-      <Button title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={scan} disabled={scanning || busy} />
-      <Button title="Autoprueba cripto" onPress={() => cryptoSelfTest().then(
-        (failures) => append(failures.length === 0 ? 'Autoprueba cripto: OK' : `Autoprueba cripto FALLÓ: ${failures.join('; ')}`),
-        (error) => append(`Autoprueba cripto: error ${errorText(error)}`),
-      )} disabled={busy} />
-      <Text style={[styles.section, { color: colors.text }]}>Dispositivos (tocá uno para elegirlo)</Text>
-      {devices.map((d) => (
-        <Pressable
-          key={d.address}
-          style={[styles.device, { backgroundColor: selected?.address === d.address ? colors.surface2 : colors.surface }]}
-          disabled={busy}
-          onPress={() => setSelected(d)}
-        >
-          <Text style={{ color: colors.text }}>
-            {maskName(d.name)} · {maskAddress(d.address)} · {d.rssi} dBm
-          </Text>
-        </Pressable>
-      ))}
-      {selected && (
-        <View style={styles.actions}>
-          <Button title="LinkParams" onPress={() => readLinkParams(selected)} disabled={busy} />
-          <Button title="Vincular" onPress={() => confirmBind(selected)} disabled={busy} />
-          <Button title="Reconectar" onPress={() => authenticateAndRead(selected, false)} disabled={busy} />
-          <Button title="Configuración inicial" onPress={() => confirmSetup(selected)} disabled={busy} />
-          <Button title="FC automática" onPress={() => confirmHeartRate(selected)} disabled={busy} />
-          <Button title="SpO2 automático" onPress={() => confirmSpo2(selected)} disabled={busy} />
-          <Button title="Calibrar estrés" onPress={() => confirmStress(selected, true)} disabled={busy} />
-          <Button title="Desactivar estrés" onPress={() => confirmStress(selected, false)} disabled={busy} />
-        </View>
+    <Screen title="Diagnóstico">
+      <Pressable accessibilityRole="button" onPress={onClose} disabled={busy} hitSlop={12} style={styles.link}>
+        <Label color={colors.action}>‹ Volver</Label>
+      </Pressable>
+      {running && (
+        <Card style={{ backgroundColor: colors.surface2 }}>
+          <Label>
+            ● {running.title}…{remaining ? ` ${remaining} s` : ''}
+          </Label>
+        </Card>
       )}
-      <Text style={[styles.section, { color: colors.text }]}>Registro en vivo</Text>
-      <ScrollView style={[styles.log, { backgroundColor: colors.surface }]}>
-        {log.map((line, i) => (
-          <Text key={i} style={[styles.logLine, { color: colors.text }]}>
-            {line}
-          </Text>
+
+      <Label size="note" muted style={styles.heading}>PULSERA</Label>
+      <Card style={styles.gap}>
+        {visible.length === 0 && (
+          <Label muted>{scanning ? 'Buscando…' : devices.length ? 'Ninguna pulsera Huawei cerca.' : 'Escaneá para encontrar la pulsera.'}</Label>
+        )}
+        {visible.map((d) => (
+          <Pressable
+            key={d.address}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected?.address === d.address }}
+            style={[styles.device, { backgroundColor: selected?.address === d.address ? colors.surface2 : undefined }]}
+            disabled={busy}
+            onPress={() => setSelected(d)}
+          >
+            <Label>{maskName(d.name)}</Label>
+            <Label size="note" muted>
+              {maskAddress(d.address)} · {d.rssi} dBm
+            </Label>
+          </Pressable>
         ))}
-      </ScrollView>
-    </View>
+        <Action title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={() => void scan()} disabled={scanning || busy} />
+        <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)} hitSlop={12} style={styles.link}>
+          <Label size="note" color={colors.action}>{showAll ? 'Solo pulseras Huawei' : 'Mostrar todos los equipos'}</Label>
+        </Pressable>
+      </Card>
+
+      <Label size="note" muted style={styles.heading}>LEER (NO CAMBIA NADA)</Label>
+      <Card style={styles.gap}>
+        <Action title="Reconectar y leer" onPress={() => void (selected && authenticateAndRead(selected, false))} disabled={busy || !selected} />
+        {row('LinkParams', () => void (selected && readLinkParams(selected)))}
+        {row(
+          'Autoprueba cripto',
+          () => {
+            logGroup('Autoprueba cripto');
+            void cryptoSelfTest()
+              .then(
+                (failures) => append(failures.length === 0 ? 'OK' : `FALLÓ: ${failures.join('; ')}`, { error: failures.length > 0 }),
+                (error) => append(`Error ${errorText(error)}`, { error: true }),
+              )
+              .finally(endLogGroup);
+          },
+          busy,
+        )}
+      </Card>
+
+      <View style={styles.row}>
+        <Label size="note" muted style={styles.heading}>CAMBIAR LA PULSERA</Label>
+        <Pill tone="error">escribe en la pulsera</Pill>
+      </View>
+      <Card>
+        {write('FC automática', confirmHeartRate)}
+        {write('SpO2 automático', confirmSpo2)}
+        {write('Calibrar estrés', (d) => confirmStress(d, true))}
+        {write('Desactivar estrés', (d) => confirmStress(d, false))}
+        {write('Configuración inicial', confirmSetup)}
+        {write('Vincular (solo recién reseteada)', confirmBind)}
+      </Card>
+
+      <View style={styles.row}>
+        <Label size="note" muted style={styles.heading}>REGISTRO</Label>
+        <Pressable accessibilityRole="button" onPress={clearLog} disabled={busy} hitSlop={12}>
+          <Label size="note" color={colors.action}>Limpiar</Label>
+        </Pressable>
+      </View>
+      {groups.length === 0 && <Label muted>Sin registros.</Label>}
+      {[...groups].reverse().map((group) => (
+        <Card key={group.id}>
+          <Label style={styles.groupTitle}>
+            {group.time} · {group.title}
+          </Label>
+          {group.entries.map((entry, i) => {
+            const key = `${group.id}:${i}`;
+            const color = entry.error ? colors.error : undefined;
+            // Inside an operation its title already has the time.
+            const text = group.title === 'General' ? `${entry.time}  ${entry.text}` : entry.text;
+            return (
+              <View key={key}>
+                {entry.detail ? (
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: unfolded.has(key) }} onPress={() => toggle(key)}>
+                    <Label size="note" color={color}>
+                      {unfolded.has(key) ? '▾' : '▸'} {text}
+                    </Label>
+                  </Pressable>
+                ) : (
+                  <Label size="note" color={color}>
+                    {text}
+                  </Label>
+                )}
+                {unfolded.has(key) &&
+                  entry.detail?.map((line, j) => (
+                    <Label key={j} size="note" muted style={styles.mono}>
+                      {line}
+                    </Label>
+                  ))}
+              </View>
+            );
+          })}
+        </Card>
+      ))}
+    </Screen>
   );
 }
 
+const WRITE_TITLES = {
+  read: 'Reconectar y leer',
+  bind: 'Vincular',
+  setup: 'Configuración inicial',
+  heartRate: 'FC automática',
+  spo2: 'SpO2 automático',
+  stress: 'Calibrar estrés',
+  stressOff: 'Desactivar estrés',
+} as const;
+
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, paddingTop: 56, gap: 8 },
-  title: { fontSize: 20, fontWeight: '600' },
-  section: { marginTop: 12, fontWeight: '600' },
+  heading: { marginTop: 8, letterSpacing: 0.5 },
+  gap: { gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   device: { padding: 12, borderRadius: 12 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
-  log: { flex: 1, padding: 8, borderRadius: 12 },
-  logLine: { fontFamily: Platform.OS === 'android' ? 'monospace' : undefined, fontSize: 12 },
+  groupTitle: { fontWeight: '600', marginBottom: 4 },
+  listRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  link: { alignSelf: 'flex-start', paddingVertical: 4 },
+  mono: { fontFamily: Platform.OS === 'android' ? 'monospace' : undefined, paddingLeft: 12 },
 });

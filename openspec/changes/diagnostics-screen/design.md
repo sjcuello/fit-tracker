@@ -48,7 +48,11 @@
 - **Capacidades en una línea plegada:** "26 servicios, 102 comandos". Al tocarla se ven las 26 líneas, que sirven para `DEVICE_CAPABILITIES.md`.
 - **Lista de equipos:** filtrada por nombre (`HUAWEI`). Con "mostrar todos" se ven todos.
 - **Lectura y escritura separadas visualmente:** el bloque de escritura tiene un título con aviso. Cada acción conserva su `Alert` de confirmación.
-- **Separar el archivo:** la pantalla se pasa a `Diagnostics.tsx`, y `App.tsx` se queda con la lógica de la pulsera. Así las dos cosas se pueden leer por separado.
+- **Sin archivo nuevo:** `App.tsx` ya contiene solo la pantalla de Diagnóstico, y renombrarlo no aporta lo suficiente.
+- **Acciones secundarias como filas compactas:** con botones de ancho completo, el registro quedaba muy abajo (primera prueba en el teléfono).
+- **Pulsera elegida sola** si hay una sola pulsera Huawei cerca.
+- **Hora por línea solo en "General":** dentro de una operación, el título del grupo ya la tiene.
+- **"Desconectado" solo si fue un error:** una desconexión normal (status 0) cierra cada operación y no suma.
 - **Fuera de alcance:** copiar o exportar el registro (pediría una dependencia de portapapeles).
 
 ## Riesgos
