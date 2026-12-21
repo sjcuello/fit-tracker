@@ -384,7 +384,8 @@ function Dashboard(props: {
             {sections.map(([section, name]) => (
               <a
                 key={section}
-                href={routeHash({ ...route, section })}
+                // A section always opens on today; the pager moves from there.
+                href={routeHash({ ...route, section, date: undefined })}
                 aria-current={route.section === section ? 'page' : undefined}>
                 {name}
               </a>
@@ -452,7 +453,13 @@ function Dashboard(props: {
                 <h2>Pulsera</h2>
                 <label>
                   La que se muestra en Hoy y Tendencias
-                  <select value={deviceId} onChange={e => chooseDevice(e.target.value)}>
+                  <select
+                    // A simulator chosen in Desarrollo is not on this list: nothing looks chosen.
+                    value={real.some(d => d.id === deviceId) ? deviceId : ''}
+                    onChange={e => chooseDevice(e.target.value)}>
+                    <option value="" disabled>
+                      Elegí una pulsera
+                    </option>
                     {real.map(d => (
                       <option key={d.id} value={d.id}>
                         {deviceLabel(d, devices, me.timezone)}

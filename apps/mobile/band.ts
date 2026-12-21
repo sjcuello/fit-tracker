@@ -386,9 +386,13 @@ export async function calibrateStress(
   log('Midiendo: 60 s quieto, sentado, con la pulsera ajustada…');
   hooks.onMeasuring(Date.now() + 60_000);
   const { seen, stop } = answerBandRequests(link);
-  const measurement = await measureRri(link);
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  stop();
+  let measurement;
+  try {
+    measurement = await measureRri(link);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  } finally {
+    stop();
+  }
   log(`${measurement.rri.length} intervalos RR válidos`, {
     detail: [`primeros: ${measurement.rri.slice(0, 12).join(' ')}`, ...[...seen].map(([key, { n, first }]) => `${key} ×${n}: ${first}`)],
   });
@@ -429,7 +433,8 @@ const RRI_REOPEN_MS = 180_000;
 /** What the RR stream gave in one window (raw-signals-lab R1/R2). */
 const describeRri = (samples: { rri: number; sqi: number; at: number }[], pushes: number[], from: number, until: number) => {
   const valid = samples.filter((s) => s.sqi > 0);
-  const minutes = Math.ceil((until - from) / 60_000);
+  // Whole minutes only: the few ms the closing takes are not a minute without signal.
+  const minutes = Math.max(1, Math.floor((until - from) / 60_000));
   const perMinute = Array.from({ length: minutes }, (_, i) => valid.filter((s) => Math.floor((s.at - from) / 60_000) === i).length);
   const sqi = new Map<number, number>();
   for (const s of samples) sqi.set(s.sqi, (sqi.get(s.sqi) ?? 0) + 1);
@@ -482,8 +487,9 @@ export async function rriTest(link: HuaweiLink, caps: Capabilities, ms: number, 
   }
   const until = Date.now();
   describeRri(samples, pushes, from, until);
-  log(`Aperturas: ${opens}. Otros paquetes de la pulsera: ${[...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`).map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`, {
-    detail: [...seen].filter(([k]) => k.startsWith(`${hex(RRI_TEST_SERVICE_ID)}/`)).map(([k, { first }]) => `${k} primero: ${first}`),
+  const others = [...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`);
+  log(`Aperturas: ${opens}. Otros paquetes de la pulsera: ${others.map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`, {
+    detail: others.map(([k, { first }]) => `${k} primero: ${first}`),
   });
   await battery('después del stream');
   if (!baselineMs) return;
