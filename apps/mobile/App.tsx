@@ -1,11 +1,7 @@
 import {
-  AUTOMATIC_HEART_RATE_ID,
-  AUTOMATIC_SPO2_ID,
   DEVICE_CONFIG_SERVICE_ID,
   FITNESS_SERVICE_ID,
   FITNESS_TOTALS_ID,
-  enableAutomaticHeartRate,
-  enableAutomaticSpo2,
   fitnessTotalsRequest,
   WORKOUT_COUNT_ID,
   WORKOUT_SERVICE_ID,
@@ -19,28 +15,19 @@ import {
   parseWorkoutTotals,
   parseLinkParams,
   readBatteryPercent,
-  setupDevice,
   supportsCommand,
   type Capabilities,
   type HuaweiLink,
   type Tlv,
   downloadFile,
-  AUTOMATIC_STRESS_ID,
-  DATA_SYNC_CONFIG_CAPABILITY_BIT,
-  EMOTION_CAPABILITY_BIT,
-  RRI_TEST_SERVICE_ID,
-  STRESS_SERVICE_ID,
-  measureRri,
-  setAutomaticStress,
-  stressCalibration,
   parseRri,
   rriFileRequest,
 } from '@fit-tracker/protocols/huawei';
-import { errorText } from '@fit-tracker/storage';
+import { errorText, noDataYet, readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { openSession, readAndStore, requestPermissions, withBand } from './band';
+import { calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, withBand } from './band';
 import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
 import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
@@ -70,6 +57,8 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
   const [showAll, setShowAll] = useState(false);
   /** The operation in progress, and when its countdown ends (the stress calibration). */
   const [running, setRunning] = useState<{ title: string; until?: number }>();
+  /** How the last operation ended, shown next to the buttons: the log puts it at the top, out of sight. */
+  const [last, setLast] = useState<{ title: string; ok: boolean; at: string; error?: string }>();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [, tick] = useState(0);
   const busy = running !== undefined;
@@ -115,13 +104,16 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     setRunning({ title });
     logGroup(title);
     append(`Conectando a ${maskName(device.name)} (${maskAddress(device.address)})…`);
+    const at = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
     try {
       await withBand(device.address, (link, mtu) => {
         append(`Conectado, MTU ${mtu}`);
         return step(link);
       });
+      setLast({ title, ok: true, at });
     } catch (error) {
       append(`Error: ${errorText(error)}`, { error: true });
+      setLast({ title, ok: false, at, error: readableError(error) });
     } finally {
       endLogGroup();
       setRunning(undefined);
@@ -155,40 +147,23 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           `bit 143 (sueño por diccionario): ${hasExpandCapability(expand, 143)}, bit 199 (hora de acostarse): ${hasExpandCapability(expand, 199)}`,
         ],
       });
-      if (write === 'heartRate') {
-        // Configuration write: only from the confirmed button.
-        if (supportsCommand(caps, FITNESS_SERVICE_ID, AUTOMATIC_HEART_RATE_ID)) {
-          await enableAutomaticHeartRate(link.exchange);
-          append('FC automática: activada');
-        } else {
-          append('FC automática: la pulsera no declara el comando, no se escribió nada');
-        }
-      }
-      if (write === 'spo2') {
-        // Configuration write: only from the confirmed button.
-        if (supportsCommand(caps, FITNESS_SERVICE_ID, AUTOMATIC_SPO2_ID)) {
-          await enableAutomaticSpo2(link.exchange);
-          append('SpO2 automático: activado');
-        } else {
-          append('SpO2 automático: la pulsera no declara el comando, no se escribió nada');
-        }
-      }
-      if (write === 'stress' || write === 'stressOff') {
+      if (write === 'stress') {
         // After the RR test the band answered reads with empty or rejected replies (20/12): no reading in the same session.
-        await writeStress(link, caps, write === 'stress');
+        await calibrateStress(link, caps, {
+          onMeasuring: (until) => setRunning({ title: 'Calibrando estrés', until }),
+          confirm: (score, level) =>
+            new Promise<boolean>((resolve) =>
+              Alert.alert('Activar estrés', `Puntaje medido: ${score} (nivel ${level}). ¿Lo escribo en la pulsera como calibración?`, [
+                { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
+                { text: 'Activar', onPress: () => resolve(true) },
+              ], { cancelable: false }),
+            ),
+        });
         return;
       }
-      if (write === 'setup') {
-        // Configuration writes (time, agreements, setup status...): only from the confirmed button.
-        const results = await setupDevice(link, caps, {
-          now: Math.floor(Date.now() / 1000),
-          offsetMinutes: -new Date().getTimezoneOffset(),
-          deviceName: device.name ?? 'HUAWEI Band 10',
-        });
-        for (const r of results) {
-          append(`  ${r.step}: ${r.outcome}${r.outcome === 'rejected' ? ` (${r.status})` : r.outcome === 'failed' ? ` (${r.error})` : ''}`);
-        }
-      }
+      if (write === 'stressOff') return disableStress(link, caps);
+      // Configuration writes: only from the confirmed buttons.
+      if (write) await configureSteps(link, caps, [write === 'setup' ? 'time' : write], () => undefined);
       append(`Batería: ${(await readBatteryPercent(link.exchange)) ?? '?'} %`);
       await readHealthData(link, caps, device.address);
     });
@@ -221,7 +196,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         append(`  ${new Date(e.endTime * 1000).toLocaleString()}: puntaje ${e.score}, nivel ${e.level}, algoritmo ${e.algorithm}`);
       }
     } catch (error) {
-      append(`Estrés sin leer: ${errorText(error)}`, { error: true });
+      append(noDataYet(error) ? 'Estrés: la pulsera todavía no tiene mediciones' : `Estrés sin leer: ${errorText(error)}`, { error: !noDataYet(error) });
     }
   }
 
@@ -242,7 +217,8 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       `Desde ${new Date(reading.from * 1000).toLocaleString()}: ${reading.minutes} minutos leídos, ` +
         `${reading.saved} nuevos o cambiados, ${reading.malformed} ilegibles`,
     );
-    if (reading.sleepError) append(`Sueño sin leer: ${reading.sleepError}`, { error: true });
+    if (reading.sleepError && noDataYet(reading.sleepError)) append('Sueño: la pulsera todavía no tiene una noche registrada');
+    else if (reading.sleepError) append(`Sueño sin leer: ${reading.sleepError}`, { error: true });
     else append(`Sueño: ${reading.nights.length} registros`);
     for (const { recordStart, summary, segments } of reading.nights) {
       const minutes = (stage: string) => segments.filter((s) => s.stage === stage).reduce((n, s) => n + (s.end - s.start) / 60, 0);
@@ -251,82 +227,6 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           `profundo ${minutes('deep')} / ligero ${minutes('light')} / REM ${minutes('rem')} / despierto ${minutes('awake')} min`,
       );
     }
-  }
-
-  /** Configuration write, only from the confirmed buttons: calibrates (60 s of live RR) and turns automatic stress on, or off. */
-  async function writeStress(link: HuaweiLink, caps: Capabilities, on: boolean) {
-    if (!supportsCommand(caps, STRESS_SERVICE_ID, AUTOMATIC_STRESS_ID) || (on && !supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01))) {
-      append('Estrés: la pulsera no declara los comandos, no se escribió nada');
-      return;
-    }
-    const emotion =
-      hasExpandCapability(caps.expandCapabilities, EMOTION_CAPABILITY_BIT) &&
-      hasExpandCapability(caps.expandCapabilities, DATA_SYNC_CONFIG_CAPABILITY_BIT);
-    let calibration: ReturnType<typeof stressCalibration>;
-    if (on) {
-      // Huawhoop only got RR after the full post-auth init in the same session: run the setup writes first.
-      const setup = await setupDevice(link, caps, {
-        now: Math.floor(Date.now() / 1000),
-        offsetMinutes: -new Date().getTimezoneOffset(),
-        deviceName: 'HUAWEI Band 10',
-      });
-      append(`Configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
-      append('Midiendo: 60 s quieto, sentado, con la pulsera ajustada…');
-      setRunning({ title: 'Calibrando estrés', until: Date.now() + 60_000 });
-      // Diagnostic while the protocol is unverified: what the band pushes during the test.
-      const seen = new Map<string, { n: number; first: string }>();
-      const stop = link.onUnsolicited((m) => {
-        const key = `${hex(m.serviceId)}/${hex(m.commandId)}`;
-        const body = m.kind === 'tlv' ? m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') : `raw ${m.payload.length}`;
-        const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
-        entry.n++;
-        seen.set(key, entry);
-        // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
-        if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
-          const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
-          if (permission) {
-            append(`La pulsera pidió el permiso ${Array.from(permission, hex).join('')}: confirmado`);
-            link
-              .send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x38, tlv: [{ tag: 0x01, value: permission }, { tag: 0x02, value: Uint8Array.of(0, 0) }], sliced: true })
-              .catch(() => undefined);
-          }
-        }
-        // Acks GB and Huawhoop send: weather request 0x0F/0x04 (unencrypted) and music status 0x25/0x01.
-        const ok = Uint8Array.of(0x00, 0x01, 0x86, 0xa0);
-        if (m.serviceId === 0x0f && m.commandId === 0x04) {
-          link.send({ serviceId: 0x0f, commandId: 0x04, tlv: [{ tag: 0x01, value: ok }], sliced: true, encrypt: false }).catch(() => undefined);
-        }
-        if (m.serviceId === 0x25 && m.commandId === 0x01) {
-          link.send({ serviceId: 0x25, commandId: 0x01, tlv: [{ tag: 0x7f, value: ok }], sliced: true }).catch(() => undefined);
-        }
-      });
-      const measurement = await measureRri(link);
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      stop();
-      setRunning({ title: 'Calibrando estrés' });
-      append(`${measurement.rri.length} intervalos RR válidos`, {
-        detail: [`primeros: ${measurement.rri.slice(0, 12).join(' ')}`, ...[...seen].map(([key, { n, first }]) => `${key} ×${n}: ${first}`)],
-      });
-      calibration = stressCalibration(measurement);
-      if (!calibration) {
-        append('Estrés: muy poca señal para calibrar, no se escribió nada', { error: true });
-        return;
-      }
-      append(`Puntaje ${calibration.score}, nivel ${calibration.level} (1 relajado a 4 alto)`);
-      const accepted = await new Promise<boolean>((resolve) =>
-        Alert.alert('Activar estrés', `Puntaje medido: ${calibration!.score} (nivel ${calibration!.level}). ¿Lo escribo en la pulsera como calibración?`, [
-          { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Activar', onPress: () => resolve(true) },
-        ], { cancelable: false }),
-      );
-      if (!accepted) {
-        append('Estrés: cancelado, no se escribió nada');
-        return;
-      }
-    }
-    const result = await setAutomaticStress(link, calibration, emotion);
-    const answer = (a?: boolean) => (a === undefined ? 'no enviado' : a ? 'respondió' : 'sin respuesta');
-    append(`Estrés automático ${on ? 'activado' : 'desactivado'}: emotion ${answer(result.emotionAnswered)}, estrés ${answer(result.stressAnswered)}`);
   }
 
   function confirmStress(device: ScanResult, on: boolean) {
@@ -495,6 +395,18 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('Configuración inicial', confirmSetup)}
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>
+
+      {running ? (
+        <Label size="note" muted>
+          Esperá a que termine {running.title}: los botones vuelven al terminar.
+        </Label>
+      ) : (
+        last && (
+          <Label size="note" color={last.ok ? undefined : colors.error}>
+            {last.ok ? `Terminó bien: ${last.title}, ${last.at}` : `Falló: ${last.title}, ${last.at}. ${last.error}`}
+          </Label>
+        )
+      )}
 
       <View style={styles.row}>
         <Label size="note" muted style={styles.heading}>REGISTRO</Label>

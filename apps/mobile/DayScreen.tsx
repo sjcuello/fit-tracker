@@ -8,6 +8,7 @@ import {
   getCursor,
   heartRateCoverage,
   pendingSync,
+  noDataYet,
   readableError,
   readHours,
   readHeartRate,
@@ -230,7 +231,11 @@ export function DayScreen({
       `Lectura: ${plural(reading.saved, 'minuto nuevo o corregido', 'minutos nuevos o corregidos')} desde el ` +
       `${new Date(reading.from * 1000).toLocaleDateString('es-AR')} ${time(reading.from * 1000)}` +
       (reading.malformed ? `, ${plural(reading.malformed, 'ilegible', 'ilegibles')}` : '') +
-      (reading.sleepError ? `. Sueño sin leer (${readableError(reading.sleepError)})` : `. Noches: ${reading.nights.length}`);
+      (reading.sleepError
+        ? noDataYet(reading.sleepError)
+          ? '. Todavía no hay sueño registrado en la pulsera'
+          : `. Sueño sin leer (${readableError(reading.sleepError)})`
+        : `. Noches: ${reading.nights.length}`);
     log(reading.sleepError ? `${read} [${reading.sleepError}]` : read);
     // Shown before sending: without a connection the reading is safe in the phone anyway.
     setResult(read);

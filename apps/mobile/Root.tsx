@@ -13,19 +13,20 @@ import { DayScreen } from './DayScreen';
 import { History } from './History';
 import { log } from './log';
 import { Login } from './Login';
+import { PairScreen } from './PairScreen';
 import { Settings } from './Settings';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { refreshLocation, weatherEnabled } from './weather';
 
 type Tab = 'today' | 'history' | 'settings';
-type Screen = Tab | 'login' | 'simulated' | 'diagnostic';
+type Screen = Tab | 'login' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
 const TABS: readonly { value: Tab; label: string }[] = [
   { value: 'today', label: 'Hoy' },
   { value: 'history', label: 'Historial' },
   { value: 'settings', label: 'Ajustes' },
 ];
 /** Where Android's back button goes from each screen; Hoy has none, so it leaves the app. */
-const BACK: Partial<Record<Screen, Screen>> = { history: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings' };
+const BACK: Partial<Record<Screen, Screen>> = { history: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings', pair: 'settings', configure: 'settings' };
 
 export default function Root() {
   const system = useColorScheme();
@@ -98,6 +99,9 @@ export default function Root() {
         );
       case 'diagnostic':
         return <Diagnostic onClose={() => setScreen('settings')} />;
+      case 'pair':
+      case 'configure':
+        return <PairScreen start={screen === 'pair' ? 'prepare' : 'configure'} onDone={setScreen} />;
       case 'today':
       case 'simulated':
         return (

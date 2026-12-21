@@ -5,17 +5,30 @@ import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
-import { bandDetails, pairedBand, readPairedBand, storedBattery, unpairBand, type BandDetails, type BatteryReading } from './band';
+import {
+  bandDetails,
+  pairedBand,
+  readPairedBand,
+  storedAutomatic,
+  storedBattery,
+  unpairBand,
+  type BandAutomatic,
+  type BandDetails,
+  type BatteryReading,
+} from './band';
 import { useTheme } from './theme';
 import { Action, Card, Label } from './ui';
 
+const day = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' });
 const when = (at: number) => new Date(at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export function BandCard() {
+/** `onPair` opens the pairing flow; `onConfigure` its configuration step, with the band already paired. */
+export function BandCard({ onPair, onConfigure }: { onPair: () => void; onConfigure: () => void }) {
   const { colors } = useTheme();
   const [paired, setPaired] = useState<boolean>();
   const [details, setDetails] = useState<BandDetails>();
   const [battery, setBattery] = useState<BatteryReading>();
+  const [automatic, setAutomatic] = useState<BandAutomatic>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -23,6 +36,7 @@ export function BandCard() {
     setPaired((await pairedBand()) !== undefined);
     setDetails(await bandDetails());
     setBattery(await storedBattery());
+    setAutomatic(await storedAutomatic());
   };
   useEffect(() => void load(), []);
 
@@ -57,7 +71,8 @@ export function BandCard() {
       <Label size="note" muted>
         Pulsera
       </Label>
-      <Label>{paired ? 'Huawei Band 10 vinculada a este teléfono' : 'No hay una pulsera vinculada. Se vincula desde Diagnóstico.'}</Label>
+      <Label>{paired ? 'Huawei Band 10 vinculada a este teléfono' : 'No hay una pulsera vinculada.'}</Label>
+      {!paired && <Action title="Vincular la pulsera" onPress={onPair} />}
       {paired && (
         <>
           <Label size="note" muted>
@@ -74,6 +89,16 @@ export function BandCard() {
               Capacidades: {caps.services} servicios, {caps.commands} comandos
             </Label>
           )}
+          <Label size="note" muted>
+            Mediciones automáticas
+          </Label>
+          {/* What this app turned on and the band accepted: the band cannot be asked, so anything else is unknown, not off. */}
+          <Label size="note">Frecuencia cardíaca: {automatic.heartRate ? `activada el ${day(automatic.heartRate.at)}` : 'sin registro en esta app'}</Label>
+          <Label size="note">SpO2: {automatic.spo2 ? `activado el ${day(automatic.spo2.at)}` : 'sin registro en esta app'}</Label>
+          <Label size="note">
+            Estrés: {automatic.stress ? `calibrado el ${day(automatic.stress.at)} (puntaje ${automatic.stress.score})` : 'sin registro en esta app'}
+          </Label>
+          <Action kind="secondary" title="Cambiar" onPress={onConfigure} disabled={busy} />
           {error && (
             <Label size="note" color={colors.error}>
               {error}

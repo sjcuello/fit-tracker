@@ -2,6 +2,21 @@
 
 import {
   HuaweiLink,
+  AUTOMATIC_HEART_RATE_ID,
+  AUTOMATIC_SPO2_ID,
+  AUTOMATIC_STRESS_ID,
+  DATA_SYNC_CONFIG_CAPABILITY_BIT,
+  EMOTION_CAPABILITY_BIT,
+  enableAutomaticHeartRate,
+  enableAutomaticSpo2,
+  FITNESS_SERVICE_ID,
+  hasExpandCapability,
+  measureRri,
+  RRI_TEST_SERVICE_ID,
+  setAutomaticStress,
+  setupDevice,
+  STRESS_SERVICE_ID,
+  stressCalibration,
   authenticate,
   DEVICE_CONFIG_SERVICE_ID,
   discoverCapabilities,
@@ -25,7 +40,7 @@ import {
   type Tlv,
   type WeatherReport,
 } from '@fit-tracker/protocols/huawei';
-import { errorText, getCursor, readBand, saveStressEntries, saveWorkouts, upsertDevice, type BandReading } from '@fit-tracker/storage';
+import { errorText, getCursor, readableError, readBand, saveStressEntries, saveWorkouts, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
@@ -182,6 +197,9 @@ export async function pairedBand(): Promise<{ id: string; address: string } | un
   return device && (await secureStore.get(authTokenKey(device.address))) ? device : undefined;
 }
 
+/** Pairs a band that was just reset by hand: the person accepts on the band within 30 s. */
+export const bindBand = (address: string) => withBand(address, (link) => openSession(link, address, true));
+
 /**
  * Local only (change band-unpair): deletes the session key, so the app stops reading the band. The device row stays,
  * because what was read still uploads with its id; nothing is written to the band.
@@ -189,6 +207,8 @@ export async function pairedBand(): Promise<{ id: string; address: string } | un
 export async function unpairBand(): Promise<void> {
   const device = await bandDevice();
   if (device) await secureStore.delete(authTokenKey(device.address));
+  // Re-pairing needs a reset, which turns every automatic measurement off.
+  await writeSetting(AUTOMATIC_KEY, {});
   log('Pulsera desvinculada en este teléfono');
   await reportPairing(false);
 }
@@ -252,3 +272,144 @@ async function saveBattery(percent: number | undefined): Promise<void> {
 
 /** The last battery level read from the band, if any. */
 export const storedBattery = () => readSetting<BatteryReading>(BATTERY_KEY);
+
+const AUTOMATIC_KEY = 'band.automatic';
+
+/** What this app turned on in the band and the band accepted, with when. The band cannot be asked. */
+export interface BandAutomatic {
+  heartRate?: { at: number };
+  spo2?: { at: number };
+  stress?: { at: number; score: number };
+}
+
+export const storedAutomatic = async () => (await readSetting<BandAutomatic>(AUTOMATIC_KEY)) ?? {};
+
+async function remember(change: BandAutomatic): Promise<void> {
+  await writeSetting(AUTOMATIC_KEY, { ...(await storedAutomatic()), ...change });
+}
+
+/** Configuration writes, each only after the person chose it. `time` is the initial setup: time, agreements, pairing end. */
+export type ConfigStep = 'time' | 'heartRate' | 'spo2';
+export type StepState = 'writing' | 'done' | 'unsupported' | { failed: string };
+
+const setupNow = (link: HuaweiLink, caps: Capabilities, deviceName = 'HUAWEI Band 10') =>
+  setupDevice(link, caps, { now: Math.floor(Date.now() / 1000), offsetMinutes: -new Date().getTimezoneOffset(), deviceName });
+
+async function writeStep(link: HuaweiLink, caps: Capabilities, step: ConfigStep): Promise<StepState> {
+  if (step === 'time') {
+    const results = await setupNow(link, caps);
+    log(`Configuración: ${results.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
+    const bad = results.filter((r) => r.outcome === 'rejected' || r.outcome === 'failed').map((r) => r.step);
+    return bad.length ? { failed: `la pulsera no aceptó ${bad.join(', ')}` } : 'done';
+  }
+  const [command, enable, key] =
+    step === 'heartRate'
+      ? ([AUTOMATIC_HEART_RATE_ID, enableAutomaticHeartRate, 'heartRate'] as const)
+      : ([AUTOMATIC_SPO2_ID, enableAutomaticSpo2, 'spo2'] as const);
+  if (!supportsCommand(caps, FITNESS_SERVICE_ID, command)) return 'unsupported';
+  await enable(link.exchange);
+  await remember({ [key]: { at: Date.now() } });
+  return 'done';
+}
+
+/** Runs the chosen writes in order on one session. A failed one does not stop the rest. */
+export async function configureSteps(
+  link: HuaweiLink,
+  caps: Capabilities,
+  steps: readonly ConfigStep[],
+  onStep: (step: ConfigStep, state: StepState) => void,
+): Promise<void> {
+  for (const step of steps) {
+    onStep(step, 'writing');
+    const state = await writeStep(link, caps, step).catch((failure: unknown): StepState => ({ failed: readableError(failure) }));
+    log(`${step}: ${typeof state === 'string' ? state : `falló (${state.failed})`}`);
+    onStep(step, state);
+  }
+}
+
+export type StressOutcome = 'activated' | 'skipped' | 'lowSignal' | 'unsupported';
+
+const hex = (n: number) => n.toString(16).padStart(2, '0');
+
+/**
+ * Configuration write: 60 s of live RR (the person still and seated), then, if `confirm` accepts the score, the
+ * calibration and automatic stress. After the RR test the band answers reads badly: read in another session.
+ */
+export async function calibrateStress(
+  link: HuaweiLink,
+  caps: Capabilities,
+  hooks: { onMeasuring: (until: number) => void; confirm: (score: number, level: number) => Promise<boolean> },
+): Promise<StressOutcome> {
+  if (!supportsCommand(caps, STRESS_SERVICE_ID, AUTOMATIC_STRESS_ID) || !supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01)) {
+    log('Estrés: la pulsera no declara los comandos, no se escribió nada');
+    return 'unsupported';
+  }
+  // Huawhoop only got RR after the full post-auth init in the same session: run the setup writes first.
+  const setup = await setupNow(link, caps);
+  log(`Configuración: ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
+  log('Midiendo: 60 s quieto, sentado, con la pulsera ajustada…');
+  hooks.onMeasuring(Date.now() + 60_000);
+  // Diagnostic while the protocol is unverified: what the band pushes during the test.
+  const seen = new Map<string, { n: number; first: string }>();
+  const stop = link.onUnsolicited((m) => {
+    const key = `${hex(m.serviceId)}/${hex(m.commandId)}`;
+    const body = m.kind === 'tlv' ? m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') : `raw ${m.payload.length}`;
+    const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
+    entry.n++;
+    seen.set(key, entry);
+    // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
+    if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
+      const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
+      if (permission) {
+        log(`La pulsera pidió el permiso ${Array.from(permission, hex).join('')}: confirmado`);
+        link
+          .send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x38, tlv: [{ tag: 0x01, value: permission }, { tag: 0x02, value: Uint8Array.of(0, 0) }], sliced: true })
+          .catch(() => undefined);
+      }
+    }
+    // Acks GB and Huawhoop send: weather request 0x0F/0x04 (unencrypted) and music status 0x25/0x01.
+    const ok = Uint8Array.of(0x00, 0x01, 0x86, 0xa0);
+    if (m.serviceId === 0x0f && m.commandId === 0x04) {
+      link.send({ serviceId: 0x0f, commandId: 0x04, tlv: [{ tag: 0x01, value: ok }], sliced: true, encrypt: false }).catch(() => undefined);
+    }
+    if (m.serviceId === 0x25 && m.commandId === 0x01) {
+      link.send({ serviceId: 0x25, commandId: 0x01, tlv: [{ tag: 0x7f, value: ok }], sliced: true }).catch(() => undefined);
+    }
+  });
+  const measurement = await measureRri(link);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  stop();
+  log(`${measurement.rri.length} intervalos RR válidos`, {
+    detail: [`primeros: ${measurement.rri.slice(0, 12).join(' ')}`, ...[...seen].map(([key, { n, first }]) => `${key} ×${n}: ${first}`)],
+  });
+  const calibration = stressCalibration(measurement);
+  if (!calibration) {
+    log('Estrés: muy poca señal para calibrar, no se escribió nada');
+    return 'lowSignal';
+  }
+  log(`Puntaje ${calibration.score}, nivel ${calibration.level} (1 relajado a 4 alto)`);
+  if (!(await hooks.confirm(calibration.score, calibration.level))) {
+    log('Estrés: omitido, no se escribió nada');
+    return 'skipped';
+  }
+  const result = await setAutomaticStress(link, calibration, emotionCapable(caps));
+  log(`Estrés automático activado: emotion ${answer(result.emotionAnswered)}, estrés ${answer(result.stressAnswered)}`);
+  await remember({ stress: { at: Date.now(), score: calibration.score } });
+  return 'activated';
+}
+
+/** Configuration write: turns automatic stress off. */
+export async function disableStress(link: HuaweiLink, caps: Capabilities): Promise<void> {
+  if (!supportsCommand(caps, STRESS_SERVICE_ID, AUTOMATIC_STRESS_ID)) {
+    log('Estrés: la pulsera no declara los comandos, no se escribió nada');
+    return;
+  }
+  const result = await setAutomaticStress(link, undefined, emotionCapable(caps));
+  log(`Estrés automático desactivado: emotion ${answer(result.emotionAnswered)}, estrés ${answer(result.stressAnswered)}`);
+  const { stress: _off, ...rest } = await storedAutomatic();
+  await writeSetting(AUTOMATIC_KEY, rest);
+}
+
+const emotionCapable = (caps: Capabilities) =>
+  hasExpandCapability(caps.expandCapabilities, EMOTION_CAPABILITY_BIT) && hasExpandCapability(caps.expandCapabilities, DATA_SYNC_CONFIG_CAPABILITY_BIT);
+const answer = (a?: boolean) => (a === undefined ? 'no enviado' : a ? 'respondió' : 'sin respuesta');

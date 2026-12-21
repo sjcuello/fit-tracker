@@ -1,7 +1,7 @@
 // One run of the periodic task on the phone: the same reading and sending as "Actualizar", except that nothing may
 // ask the person anything. Pure, so it runs under node --test: the phone parts come as functions.
 
-import { readableError } from './readable-error.ts';
+import { noDataYet, readableError } from './readable-error.ts';
 
 export interface BackgroundSteps {
   /** Checks, never asks: there is no screen to show a dialog on. */
@@ -28,7 +28,11 @@ export async function backgroundRun(steps: BackgroundSteps, at = Date.now()): Pr
       const reading = await steps.read();
       read =
         `Lectura: ${reading.saved} ${reading.saved === 1 ? 'minuto nuevo o corregido' : 'minutos nuevos o corregidos'}` +
-        (reading.sleepError ? `, sueño sin leer (${readableError(reading.sleepError)})` : '');
+        (reading.sleepError
+          ? noDataYet(reading.sleepError)
+            ? ', todavía no hay sueño registrado en la pulsera'
+            : `, sueño sin leer (${readableError(reading.sleepError)})`
+          : '');
     } catch (error) {
       // Nothing read is lost: the next run starts again from the last saved stretch.
       return { at, ok: false, detail: `Lectura: ${readableError(error)}` };

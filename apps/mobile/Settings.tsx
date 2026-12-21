@@ -32,7 +32,7 @@ export function Settings({
   session?: Session;
   onSession: (session?: Session) => void;
   onLogin: () => void;
-  onOpen: (screen: 'simulated' | 'diagnostic') => void;
+  onOpen: (screen: 'simulated' | 'diagnostic' | 'pair' | 'configure') => void;
 }) {
   const { colors, theme, setTheme } = useTheme();
   const [busy, setBusy] = useState(false);
@@ -101,7 +101,7 @@ export function Settings({
         </Label>
         <BackgroundControl />
       </Card>
-      <BandCard />
+      <BandCard onPair={() => onOpen('pair')} onConfigure={() => onOpen('configure')} />
       <WeatherCard />
       <Card>
         <Label size="note" muted>

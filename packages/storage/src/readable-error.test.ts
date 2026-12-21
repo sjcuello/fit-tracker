@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { readableError } from './readable-error.ts';
+import { noDataYet, readableError } from './readable-error.ts';
 
 const REJECTED = "Call to function 'HuaweiBle.connect' has been rejected.\n→ Caused by: ";
 
@@ -24,6 +24,13 @@ test('a request the band never answered says the same', () => {
     readableError(new Error('No reply to 0x07/0x0b in 5000 ms')),
     'La pulsera no respondió a tiempo. ¿Está cerca y con batería?',
   );
+});
+
+test('a file the band does not have yet is expected, not a failure', () => {
+  const refused = new Error('File download refused with status 144001');
+  assert.ok(noDataYet(refused));
+  assert.equal(readableError(refused), 'La pulsera todavía no tiene esos datos.');
+  assert.ok(!noDataYet(new Error('File download refused with status 144002')));
 });
 
 test('messages already meant for the person are kept', () => {
