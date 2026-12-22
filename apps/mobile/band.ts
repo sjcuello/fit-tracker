@@ -579,7 +579,7 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
       const last = pushes.at(-1)?.at ?? from;
       if (Date.now() - last < 10_000 || Date.now() - (reEnables.at(-1) ?? 0) < 10_000 || Date.now() - from >= ms) continue;
       reEnables.push(Date.now());
-      // A repeated ENABLE is refused (7f = 0x186A4) while the band thinks the sensor is on: cycle it.
+      // On the Band 10 neither a repeated ENABLE nor this cycle reopens the stream: all get 7f = 0x186A4.
       await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'DISABLE'), sliced: true });
       await new Promise((resolve) => setTimeout(resolve, 500));
       await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'ENABLE'), sliced: true });
