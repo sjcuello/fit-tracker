@@ -613,4 +613,5 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
     ],
     error: pushes.length === 0,
   });
+  return { packets: pushes.length, firstEpoch: pushes[0]?.epoch, lastEpoch: pushes.at(-1)?.epoch };
 }

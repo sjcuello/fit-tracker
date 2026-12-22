@@ -283,6 +283,34 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
+  /** A1 over several connections: the Band 10 refuses every DvLite command after its ~25 s burst on the same link. */
+  function confirmAccelerometerRounds(device: ScanResult) {
+    Alert.alert(
+      'Acelerómetro reconectando (4 × 20 s)',
+      'Cuatro veces: conecta, enciende el acelerómetro 20 s, lo apaga y desconecta. Mide si cada conexión nueva da otra ráfaga y cuánto tarda en volver. Dejá la pulsera quieta sobre la mesa.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Empezar',
+          onPress: () =>
+            void (async () => {
+              const bursts: Awaited<ReturnType<typeof accelerometerTest>>[] = [];
+              for (let round = 1; round <= 4; round++) {
+                await withLink(device, `Acelerómetro, ronda ${round} de 4`, async (link) => {
+                  await openSession(link, device.address);
+                  bursts.push(await accelerometerTest(link, 20_000, (phase, until) => setRunning({ title: `${phase} (${round}/4)`, until })));
+                });
+              }
+              logGroup('Acelerómetro reconectando');
+              const gaps = bursts.slice(1).map((b, i) => (b.firstEpoch && bursts[i].lastEpoch ? `${((b.firstEpoch - bursts[i].lastEpoch) / 1000).toFixed(1)} s` : '—'));
+              append(`Rondas con datos: ${bursts.filter((b) => b.packets > 0).length} de ${bursts.length}; paquetes ${bursts.map((b) => b.packets).join(', ')}; huecos entre ráfagas ${gaps.join(', ') || '—'}`);
+              endLogGroup();
+            })(),
+        },
+      ],
+    );
+  }
+
   /** Configuration write, only from the confirmed button: the forecast is fetched first, then written to the band. */
   async function sendWeatherNow(device: ScanResult) {
     const report = await fetchWeather();
@@ -436,6 +464,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('Prueba RRI 5 min', (d) => confirmRri(d, 5, 0))}
         {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
         {write('Prueba de acelerómetro (60 s)', confirmAccelerometer)}
+        {write('Acelerómetro reconectando (4 × 20 s)', confirmAccelerometerRounds)}
         {write('Configuración inicial', confirmSetup)}
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>
