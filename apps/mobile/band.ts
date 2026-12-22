@@ -562,7 +562,7 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
     const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
     const u64 = (at: number) => view.getUint32(at) * 2 ** 32 + view.getUint32(at + 4);
     const xyz: number[] = [];
-    for (let at = 17; at + 6 <= value.length; at += 2) xyz.push(view.getInt16(at, true));
+    for (let at = 17; at + 6 <= value.length; at += 6) xyz.push(view.getInt16(at, true), view.getInt16(at + 2, true), view.getInt16(at + 4, true));
     pushes.push({ at: Date.now(), counter: u64(1), epoch: u64(9), xyz, length: value.length });
   });
   const answers = answerBandRequests(link);
