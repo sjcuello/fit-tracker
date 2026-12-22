@@ -9,6 +9,7 @@ import {
   preferencesSchema,
   profileSchema,
   kcal,
+  workoutDistance,
   workoutDuration,
   workoutName,
   profileForm,
@@ -313,4 +314,6 @@ test('a workout says its confirmed type and its duration with seconds', () => {
   assert.equal(workoutName(undefined), 'Tipo sin confirmar');
   assert.equal(workoutDuration(1113), '18 min 33 s');
   assert.equal(workoutDuration(3910), '1 h 05 min 10 s');
+  assert.equal(workoutDistance(110), '0,11\u00a0km');
+  assert.equal(workoutDistance(1234), '1,23\u00a0km');
 });

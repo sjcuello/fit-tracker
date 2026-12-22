@@ -1,7 +1,7 @@
 // Historial: the last week or month of the band, one row per local day, from this phone's database.
 // Missing days stay "Sin datos", never 0; averages only count days with data.
 
-import { kcal, workoutDuration, workoutName } from '@fit-tracker/contracts';
+import { kcal, workoutDistance, workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { heartRateCoverage, readHours } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -33,7 +33,7 @@ interface DayRow {
   sleep?: number;
 }
 
-/** A workout as the band reported it; NULL = not measured. Distance waits for its unit (band-metrics-discovery 1.4). */
+/** A workout as the band reported it; NULL = not measured. */
 interface WorkoutRow {
   start_at: number;
   end_at: number;
@@ -41,6 +41,7 @@ interface WorkoutRow {
   duration_seconds: number | null;
   steps: number | null;
   calories_raw: number | null;
+  distance_raw: number | null;
   min_heart_rate: number | null;
   max_heart_rate: number | null;
 }
@@ -59,7 +60,7 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Worko
     [deviceId, from],
   );
   const workouts = await db.all<WorkoutRow>(
-    `SELECT start_at, end_at, activity_code, duration_seconds, steps, calories_raw, min_heart_rate, max_heart_rate FROM workouts
+    `SELECT start_at, end_at, activity_code, duration_seconds, steps, calories_raw, distance_raw, min_heart_rate, max_heart_rate FROM workouts
      WHERE device_id = ? AND source = ? AND start_at >= ? ORDER BY start_at DESC`,
     [deviceId, source, from],
   );
@@ -95,6 +96,7 @@ function workoutText(w: WorkoutRow): string {
     // Unlike per-minute calories, a workout's already come in kcal.
     w.calories_raw === null ? 'calorías sin dato' : `${w.calories_raw} kcal`,
     w.steps === null ? 'pasos sin dato' : `${w.steps.toLocaleString('es-AR')} pasos`,
+    w.distance_raw === null ? 'distancia sin dato' : workoutDistance(w.distance_raw),
     w.min_heart_rate === null || w.max_heart_rate === null ? 'FC sin dato' : `FC ${w.min_heart_rate}–${w.max_heart_rate} lpm`,
   ].join(' · ');
 }
@@ -207,7 +209,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
               <Label key={w.start_at}>{workoutText(w)}</Label>
             ))}
             <Label size="note" muted>
-              Lo que informa la pulsera. La distancia se va a mostrar cuando se confirme su unidad.
+              Lo que informa la pulsera.
             </Label>
           </Card>
           <Label size="note" muted>

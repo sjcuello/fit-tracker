@@ -27,3 +27,11 @@ La app y la web MUST mostrar la duración con segundos.
 #### Scenario: 1113 segundos
 - **WHEN** la duración es 1113 s
 - **THEN** dice "18 min 33 s"
+
+### Requirement: Distancia como en la pulsera
+
+La app y la web MUST mostrar la distancia de un entrenamiento en km con dos decimales, a partir de los metros que manda la pulsera, y "Sin datos" cuando falta.
+
+#### Scenario: Caminata del 22/12
+- **WHEN** el entrenamiento tiene `distanceRaw` 110
+- **THEN** la app y la web dicen "0,11 km", como la pantalla de la pulsera

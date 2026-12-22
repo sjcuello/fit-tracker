@@ -60,3 +60,7 @@ export function workoutDuration(seconds: number): string {
     ? `${h} h ${String(m).padStart(2, '0')} min ${s} s`
     : `${m} min ${s} s`;
 }
+
+/** "0,11 km", as the band shows it: a workout's distance comes in meters. */
+export const workoutDistance = (meters: number): string =>
+  `${(meters / 1000).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0km`;

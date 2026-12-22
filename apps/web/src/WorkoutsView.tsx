@@ -1,4 +1,5 @@
 import {
+  workoutDistance,
   workoutDuration,
   workoutName,
   type WorkoutItem,
@@ -17,10 +18,8 @@ export function WorkoutsView(props: {
   return (
     <section className="card" id="entrenamientos">
       <h2>Entrenamientos</h2>
-      {/* ponytail: distance stays hidden until a workout with distance confirms its unit (band-metrics-discovery 1.4). */}
       <p className="caption">
-        Los que empezaron este día, como los informa la pulsera. La distancia se
-        va a mostrar cuando se confirme su unidad.
+        Los que empezaron este día, como los informa la pulsera.
       </p>
       {workouts.length === 0 ? (
         <p className="empty">
@@ -38,6 +37,7 @@ export function WorkoutsView(props: {
                 <th scope="col">Duración</th>
                 <th scope="col">Calorías</th>
                 <th scope="col">Pasos</th>
+                <th scope="col">Distancia</th>
                 <th scope="col">FC mínima y máxima</th>
               </tr>
             </thead>
@@ -58,6 +58,9 @@ export function WorkoutsView(props: {
                     {w.caloriesRaw === undefined ? MISSING : `${w.caloriesRaw}\u00a0kcal`}
                   </td>
                   <td>{w.steps?.toLocaleString('es-AR') ?? MISSING}</td>
+                  <td>
+                    {w.distanceRaw === undefined ? MISSING : workoutDistance(w.distanceRaw)}
+                  </td>
                   <td>
                     {w.minHeartRateBpm === undefined ||
                     w.maxHeartRateBpm === undefined
