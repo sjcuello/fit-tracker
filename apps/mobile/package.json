@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@fit-tracker/algorithms": "workspace:*",
     "@fit-tracker/contracts": "workspace:*",
     "@fit-tracker/protocols": "workspace:*",
     "@fit-tracker/simulator": "workspace:*",

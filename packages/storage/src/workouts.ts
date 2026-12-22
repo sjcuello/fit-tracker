@@ -61,3 +61,36 @@ export function workoutDays(workouts: readonly StoredWorkout[], dayStarts: reado
     };
   });
 }
+
+/** The stored heart rate of each minute inside any stored workout, by start (for the observed maximum). */
+export async function readWorkoutMinutes(db: SqlDatabase, deviceId: string, source: Source): Promise<{ start: number; min: number; max: number }[]> {
+  return db.all<{ start: number; min: number; max: number }>(
+    `SELECT DISTINCT m.bucket_start AS start, m.heart_rate AS min, m.heart_rate AS max
+     FROM workouts w JOIN minute_metrics m
+       ON m.device_id = w.device_id AND m.source = w.source AND m.bucket_start >= w.start_at AND m.bucket_start < w.end_at
+     WHERE w.device_id = ? AND w.source = ? AND m.heart_rate IS NOT NULL
+     ORDER BY m.bucket_start`,
+    [deviceId, source],
+  );
+}
+
+export type WorkoutComparison =
+  | { kind: 'first' }
+  | { kind: 'longest'; total: number }
+  | { kind: 'average'; previous: number; /** This one minus the plain mean of the earlier ones. */ seconds: number };
+
+/**
+ * A workout against the earlier ones of the same type with a duration (workout-comparisons). Undefined without a
+ * type or a duration: nothing to compare. Earlier ones only, so an old workout's text does not change later.
+ */
+export function compareWorkout(workout: StoredWorkout, all: readonly StoredWorkout[]): WorkoutComparison | undefined {
+  const own = workout.duration_seconds;
+  if (own === null || workout.activity_code === null) return undefined;
+  const earlier = all
+    .filter((w) => w.activity_code === workout.activity_code && w.start_at < workout.start_at)
+    .map((w) => w.duration_seconds)
+    .filter((d): d is number => d !== null);
+  if (earlier.length === 0) return { kind: 'first' };
+  if (own > Math.max(...earlier)) return { kind: 'longest', total: earlier.length + 1 };
+  return { kind: 'average', previous: earlier.length, seconds: own - earlier.reduce((a, b) => a + b, 0) / earlier.length };
+}

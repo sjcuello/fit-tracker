@@ -1,38 +1,84 @@
-// Ejercicio: the band's workouts of the last 7 days, minutes per day on top and the chosen day below
-// (openspec/changes/workout-tab, workout-list-compact). From this phone's database; what the band did not send says so, never 0.
+// Ejercicio: the band's workouts, minutes per week of the last 12 weeks and the days of the chosen one on top, the
+// chosen day below with heart rate zones (openspec/changes/workout-tab, workout-list-compact, workout-zones-weeks). From this phone's database; what the band did not send says so, never 0.
 
+import {
+  edwardsTrimp,
+  intensityMinutes,
+  loadTrend,
+  TREND_WEEKS,
+  maxHeartRate,
+  MODERATE_PERCENT,
+  VIGOROUS_PERCENT,
+  WHO_WEEKLY_MODERATE,
+  type IntensityMinutes,
+  type MinuteHeartRate,
+  minuteHeartRate,
+  observedMaxHeartRate,
+  ZONE_FLOORS,
+  zoneMinutes,
+  zoneOf,
+  type MaxHeartRate,
+  type ZoneMinutes,
+} from '@fit-tracker/algorithms';
 import { workoutDistance, workoutDuration, workoutName } from '@fit-tracker/contracts';
-import { readHeartRate, readWorkouts, workoutDays, type HeartRateSpan, type WorkoutDay, type StoredWorkout } from '@fit-tracker/storage';
+import { compareWorkout, readHeartRate, readWorkoutMinutes, readWorkouts, workoutDays, type WorkoutComparison, type HeartRateSpan, type WorkoutDay, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Text as SvgText } from 'react-native-svg';
 
 import { time } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
 import { DAY_KINDS, storedDevice } from './syncDay';
 import { useTheme } from './theme';
 import { Card, Label, Screen } from './ui';
+import { BIRTH_YEAR_KEY, readSetting } from './weather';
 
-const DAYS = 7;
+const WEEKS = 12;
 const MINUTE = 60_000;
 const BAR_HEIGHT = 120;
+const WEEK_HEIGHT = 80;
 const NO_DATA = 'Sin datos';
 
 interface Loaded {
+  /** The last 12 weeks, Monday to Sunday, the current one last. */
+  weeks: WorkoutDay[];
+  /** Every day of those weeks, in order (7 per week). */
   days: WorkoutDay[];
+  /** Index of today in `days`. */
+  today: number;
   deviceId: string;
+  /** Undefined without a birth year on the phone: no zones then, never invented ones. */
+  max?: MaxHeartRate;
+  /** The heart rate of each minute inside any stored workout. */
+  minutes: MinuteHeartRate[];
+  /** Every stored workout, to compare each with the earlier ones of its type. */
+  all: StoredWorkout[];
 }
 
 async function load(): Promise<Loaded> {
   const { database, source } = DAY_KINDS.band;
   const db = await openLocalDatabase(database);
   const deviceId = (await storedDevice(db))?.id ?? '';
-  const today = new Date();
-  const starts = Array.from({ length: DAYS }, (_, i) =>
-    new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DAYS - 1 - i)).getTime(),
-  );
-  const workouts = await readWorkouts(db, deviceId, source, starts[0], Date.now() + 1);
-  return { days: workoutDays(workouts, starts), deviceId };
+  const now = new Date();
+  // Local midnights: the day of the month may run below 1, Date rolls it back.
+  const monday = now.getDate() - ((now.getDay() + 6) % 7);
+  const at = (day: number) => new Date(now.getFullYear(), now.getMonth(), day).getTime();
+  const firstDay = monday - 7 * (WEEKS - 1);
+  const weekStarts = Array.from({ length: WEEKS }, (_, i) => at(firstDay + 7 * i));
+  const dayStarts = Array.from({ length: WEEKS * 7 }, (_, i) => at(firstDay + i));
+  // All of them: the weeks only keep their own, the comparisons need the whole history.
+  const workouts = await readWorkouts(db, deviceId, source, 0, Date.now() + 1);
+  const birthYear = await readSetting<number | null>(BIRTH_YEAR_KEY);
+  const minutes = await readWorkoutMinutes(db, deviceId, source);
+  return {
+    weeks: workoutDays(workouts, weekStarts),
+    days: workoutDays(workouts, dayStarts),
+    today: (WEEKS - 1) * 7 + ((now.getDay() + 6) % 7),
+    deviceId,
+    minutes,
+    all: workouts,
+    ...(birthYear ? { max: maxHeartRate(now.getFullYear() - birthYear, observedMaxHeartRate(minutes)) } : {}),
+  };
 }
 
 /** The heart rate of each minute of one workout, read when it is first opened, not when the tab opens. */
@@ -43,6 +89,44 @@ async function loadHeart(deviceId: string, w: StoredWorkout): Promise<HeartRateS
 
 const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
 const dayName = (at: number, weekday: 'long' | 'short') => new Date(at).toLocaleDateString('es-AR', { weekday, day: 'numeric' });
+const shortDate = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' });
+/** Whole minutes of a workout: the last one usually starts a few seconds before the end and has no reading. */
+const wholeMinutes = (w: StoredWorkout) => Math.max(1, Math.floor((w.end_at - w.start_at) / MINUTE));
+/** The minutes with a reading inside a workout's whole minutes. */
+const minutesOf = (w: StoredWorkout, minutes: readonly MinuteHeartRate[]) =>
+  minutes.filter((m) => m.start >= w.start_at && m.start < w.start_at + wholeMinutes(w) * MINUTE);
+/** Intensity minutes of a week's workouts. */
+const weekIntensity = (week: WorkoutDay, minutes: readonly MinuteHeartRate[], max: number) =>
+  intensityMinutes(week.workouts.flatMap((w) => minutesOf(w, minutes)), max);
+
+/** Monday 00:00 of `weeks` weeks before (negative) or after the week starting at `from`. */
+const weekFrom = (from: number, weeks: number) => {
+  const d = new Date(from);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * weeks).getTime();
+};
+/** Edwards' load of the workouts that started in [from, to), and whether some minute had no reading. */
+const loadOf = (data: Loaded, max: number, from: number, to: number) => {
+  let load = 0;
+  let incomplete = false;
+  for (const w of data.all.filter((x) => x.start_at >= from && x.start_at < to)) {
+    const zones = zoneMinutes(minutesOf(w, data.minutes), max, wholeMinutes(w));
+    load += edwardsTrimp(zones);
+    incomplete ||= zones.missing > 0;
+  }
+  return { load, incomplete };
+};
+
+/** Without the type's name: ~110 names, each with its own gender. */
+const comparisonText = (c: WorkoutComparison) => {
+  if (c.kind === 'first') return 'Primer entrenamiento de este tipo';
+  if (c.kind === 'longest') return `El más largo de este tipo hasta ahora (${c.total} en total)`;
+  const diff = Math.round(Math.abs(c.seconds) / 60);
+  const of = `tu promedio de este tipo (${c.previous === 1 ? '1 anterior' : `${c.previous} anteriores`})`;
+  return diff === 0 ? `Igual a ${of}` : `${diff} min ${c.seconds > 0 ? 'más' : 'menos'} que ${of}`;
+};
+
+/** "semana del 22/12 al 28/12". */
+const weekName = (from: number) => `semana del ${shortDate(from)} al ${shortDate(from + 6 * 86_400_000 + 3_600_000)}`;
 /** "32 min, 2 entrenamientos" or "sin entrenamientos": a day without workouts has no minutes, not 0. */
 const daySummary = (day: WorkoutDay) =>
   day.workouts.length === 0
@@ -65,7 +149,7 @@ const typeSummary = (day: WorkoutDay) => {
 export function Workouts() {
   const { colors } = useTheme();
   const [loaded, setLoaded] = useState<Loaded>();
-  const [chosen, setChosen] = useState(DAYS - 1);
+  const [chosen, setChosen] = useState(0);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState<string>();
 
@@ -73,6 +157,13 @@ export function Workouts() {
   const choose = (days: WorkoutDay[], i: number) => {
     setChosen(i);
     setOpen(new Set(days[i].workouts.length === 1 ? [days[i].workouts[0].start_at] : []));
+  };
+  /** A week opens on its last day with workouts, or on its Sunday (today for the current week). */
+  const chooseWeek = (data: Loaded, week: number) => {
+    const last = Math.min(week * 7 + 6, data.today);
+    let i = last;
+    while (i > week * 7 && data.days[i].workouts.length === 0) i--;
+    choose(data.days, data.days[i].workouts.length ? i : last);
   };
   const toggle = (start: number) =>
     setOpen((was) => {
@@ -85,14 +176,17 @@ export function Workouts() {
     load().then(
       (data) => {
         setLoaded(data);
-        choose(data.days, DAYS - 1);
+        choose(data.days, data.today);
       },
       (failure: unknown) => setError(String(failure)),
     );
   }, []);
 
   const day = loaded?.days[chosen];
-  const highest = Math.max(1, ...(loaded?.days.map((d) => d.seconds ?? 0) ?? []));
+  const week = Math.floor(chosen / 7);
+  const highest = Math.max(1, ...(loaded?.weeks.map((w) => w.seconds ?? 0) ?? []));
+  const weekDays = loaded?.days.slice(week * 7, week * 7 + 7) ?? [];
+  const busiest = Math.max(1, ...weekDays.map((d) => d.seconds ?? 0));
   return (
     <Screen title="Entrenamientos">
       {error && <Label color={colors.error}>{error}</Label>}
@@ -100,30 +194,75 @@ export function Workouts() {
         <>
           <Card>
             <Label size="note" muted>
-              Minutos de entrenamiento por día
+              Minutos de entrenamiento por semana, últimas {WEEKS}
             </Label>
-            <View style={styles.week}>
-              {loaded.days.map((d, i) => {
-                const on = i === chosen;
+            <View style={styles.weeks}>
+              {loaded.weeks.map((w, i) => {
+                const on = i === week;
+                return (
+                  <Pressable
+                    key={w.from}
+                    style={[styles.track, { height: WEEK_HEIGHT }]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${weekName(w.from)}: ${daySummary(w)}`}
+                    onPress={() => chooseWeek(loaded, i)}
+                  >
+                    {w.seconds !== undefined && (
+                      <View
+                        style={[
+                          styles.bar,
+                          { height: Math.max(3, (w.seconds / highest) * WEEK_HEIGHT), backgroundColor: on ? colors.action : colors.text2 },
+                        ]}
+                      />
+                    )}
+                    {on && <View style={[styles.mark, { backgroundColor: colors.action }]} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.row}>
+              <Label size="note" muted>
+                {shortDate(loaded.weeks[0].from)}
+              </Label>
+              <Label size="note" muted>
+                esta semana
+              </Label>
+            </View>
+            <Label>
+              {weekName(loaded.weeks[week].from)}: {daySummary(loaded.weeks[week])}
+            </Label>
+            {loaded.max && loaded.weeks[week].workouts.length > 0 && (
+              <>
+                <Intensity minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)} max={loaded.max.bpm} />
+                <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
+              </>
+            )}
+            <View style={styles.days}>
+              {weekDays.map((d, i) => {
+                const index = week * 7 + i;
+                const on = index === chosen;
+                const future = index > loaded.today;
+                const size = d.seconds === undefined ? 8 : 14 + (d.seconds / busiest) * 26;
                 return (
                   <Pressable
                     key={d.from}
-                    style={styles.column}
+                    style={styles.day}
+                    disabled={future}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={`${dayName(d.from, 'long')}: ${daySummary(d)}`}
-                    onPress={() => choose(loaded.days, i)}
+                    accessibilityState={{ selected: on, disabled: future }}
+                    accessibilityLabel={`${dayName(d.from, 'long')}: ${future ? 'todavía no pasó' : daySummary(d)}`}
+                    onPress={() => choose(loaded.days, index)}
                   >
-                    <Label size="note" muted>
-                      {d.seconds === undefined ? '' : `${d.incomplete ? '!' : ''}${Math.round(d.seconds / 60)}`}
-                    </Label>
-                    <View style={[styles.track, { height: BAR_HEIGHT }]}>
-                      {d.seconds !== undefined && (
+                    <View style={styles.dot}>
+                      {!future && (
                         <View
-                          style={[
-                            styles.bar,
-                            { height: Math.max(3, (d.seconds / highest) * BAR_HEIGHT), backgroundColor: on ? colors.action : colors.text2 },
-                          ]}
+                          style={{
+                            width: size,
+                            height: size,
+                            borderRadius: size / 2,
+                            backgroundColor: d.seconds === undefined ? colors.missing : on ? colors.action : colors.text2,
+                          }}
                         />
                       )}
                     </View>
@@ -135,7 +274,7 @@ export function Workouts() {
               })}
             </View>
             <Label size="note" muted>
-              Tocá un día para ver sus entrenamientos. Un día sin barra no tiene entrenamientos. !: a algún entrenamiento le falta la duración.
+              Tocá una semana o un día. Cuanto más grande el círculo, más minutos; un punto gris es un día sin entrenamientos.
             </Label>
           </Card>
           <Label size="title">{dayName(day.from, 'long')}</Label>
@@ -152,7 +291,7 @@ export function Workouts() {
             </>
           )}
           {day.workouts.map((w) => (
-            <WorkoutRow key={w.start_at} workout={w} deviceId={loaded.deviceId} open={open.has(w.start_at)} onToggle={() => toggle(w.start_at)} />
+            <WorkoutRow key={w.start_at} workout={w} deviceId={loaded.deviceId} max={loaded.max} comparison={compareWorkout(w, loaded.all)} open={open.has(w.start_at)} onToggle={() => toggle(w.start_at)} />
           ))}
           <Label size="note" muted>
             Lo que informa la pulsera. Un entrenamiento cuenta en el día en que empezó, en la zona del teléfono.
@@ -164,7 +303,21 @@ export function Workouts() {
 }
 
 /** One line per workout; tapping it opens the band's values and the heart rate of each minute. */
-function WorkoutRow({ workout: w, deviceId, open, onToggle }: { workout: StoredWorkout; deviceId: string; open: boolean; onToggle: () => void }) {
+function WorkoutRow({
+  workout: w,
+  deviceId,
+  max,
+  comparison,
+  open,
+  onToggle,
+}: {
+  workout: StoredWorkout;
+  deviceId: string;
+  max?: MaxHeartRate;
+  comparison?: WorkoutComparison;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const { colors } = useTheme();
   const name = workoutName(w.activity_code ?? undefined);
   const line = `${time(w.start_at)} · ${w.duration_seconds === null ? 'duración sin datos' : minutes(w.duration_seconds)} · ${
@@ -187,12 +340,13 @@ function WorkoutRow({ workout: w, deviceId, open, onToggle }: { workout: StoredW
         </View>
         <Label muted>{open ? '▲' : '▼'}</Label>
       </Pressable>
-      {open && <WorkoutDetail workout={w} deviceId={deviceId} color={colors.error} />}
+      {open && comparison && <Label size="note">{comparisonText(comparison)}</Label>}
+      {open && <WorkoutDetail workout={w} deviceId={deviceId} max={max} color={colors.error} />}
     </Card>
   );
 }
 
-function WorkoutDetail({ workout: w, deviceId, color }: { workout: StoredWorkout; deviceId: string; color: string }) {
+function WorkoutDetail({ workout: w, deviceId, max, color }: { workout: StoredWorkout; deviceId: string; max?: MaxHeartRate; color: string }) {
   const [heart, setHeart] = useState<HeartRateSpan[]>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -223,20 +377,22 @@ function WorkoutDetail({ workout: w, deviceId, color }: { workout: StoredWorkout
           Cargando FC por minuto…
         </Label>
       )}
-      {heart && <HeartLine workout={w} heart={heart} />}
+      {heart && <HeartLine workout={w} heart={heart} max={max} />}
     </>
   );
 }
 
 const GRID = 10;
 const LEFT = 32;
+/** Zones 1 to 5 as a sequential ramp of the heart colour: ordered, and the zone bar also says them in numbers. */
+const ZONE_OPACITY = [0.25, 0.4, 0.6, 0.8, 1] as const;
 
 /**
- * The heart rate of each minute of the workout as a line, from the band's per-minute records. A minute without it
- * breaks the line, never 0 and never bridged. Grid lines every 10 bpm. Labelled apart from the workout's own
- * min–max, which comes from another record and may differ.
+ * The heart rate of each minute of the workout as a line, from the band's per-minute records, each stretch in the
+ * colour of its zone when there is a maximum. A minute without it breaks the line, never 0 and never bridged.
+ * Grid lines every 10 bpm. Labelled apart from the workout's own min–max, which comes from another record.
  */
-function HeartLine({ workout, heart }: { workout: StoredWorkout; heart: HeartRateSpan[] }) {
+function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: HeartRateSpan[]; max?: MaxHeartRate }) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
   if (heart.length === 0)
@@ -245,24 +401,26 @@ function HeartLine({ workout, heart }: { workout: StoredWorkout; heart: HeartRat
         FC por minuto: {NO_DATA}
       </Label>
     );
-  const low = Math.min(...heart.map((s) => s.min));
-  const high = Math.max(...heart.map((s) => s.max));
+  // Only whole minutes: the last one usually starts a few seconds before the end and has no reading.
+  const count = Math.max(1, Math.floor((workout.end_at - workout.start_at) / MINUTE));
+  const byMinute = new Map(heart.map((s) => [Math.round((s.start - workout.start_at) / MINUTE), s]));
+  const shown = [...byMinute].filter(([i]) => i < count).map(([, s]) => s);
+  if (shown.length === 0)
+    return (
+      <Label size="note" muted>
+        FC por minuto: {NO_DATA}
+      </Label>
+    );
+  const low = Math.min(...shown.map((s) => s.min));
+  const high = Math.max(...shown.map((s) => s.max));
   const bottom = Math.floor(low / GRID) * GRID;
   const top = Math.max(bottom + GRID, Math.ceil(high / GRID) * GRID);
   const grid = Array.from({ length: (top - bottom) / GRID + 1 }, (_, i) => bottom + i * GRID);
-  // Only whole minutes: the last one usually starts a few seconds before the end and has no reading.
-  const count = Math.max(1, Math.floor((workout.end_at - workout.start_at) / MINUTE));
   const plot = width - LEFT;
   const x = (i: number) => LEFT + (count === 1 ? plot / 2 : (i / (count - 1)) * plot);
   const y = (bpm: number) => 6 + (1 - (bpm - bottom) / (top - bottom)) * (BAR_HEIGHT - 12);
-  // Runs of consecutive minutes with a reading; a gap starts a new run.
-  const runs: { i: number; s: HeartRateSpan }[][] = [];
-  for (let i = 0; i < count; i++) {
-    const s = heart.find((h) => h.start === workout.start_at + i * MINUTE);
-    if (!s) runs.push([]);
-    else (runs.at(-1) ?? runs[runs.push([]) - 1]).push({ i, s });
-  }
-  const mid = (s: HeartRateSpan) => (s.min + s.max) / 2;
+  const opacity = (s: HeartRateSpan) => (max ? ZONE_OPACITY[Math.max(1, zoneOf(minuteHeartRate(s), max.bpm)) - 1] : 1);
+  const zones = max && zoneMinutes(shown, max.bpm, count);
   return (
     <>
       <Label size="note" muted>
@@ -270,7 +428,7 @@ function HeartLine({ workout, heart }: { workout: StoredWorkout; heart: HeartRat
       </Label>
       <View
         accessible
-        accessibilityLabel={`FC por minuto durante el entrenamiento: de ${low} a ${high} lpm, ${heart.length} de ${count} minutos con datos`}
+        accessibilityLabel={`FC por minuto durante el entrenamiento: de ${low} a ${high} lpm, ${shown.length} de ${count} minutos con datos`}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         style={{ height: BAR_HEIGHT, marginTop: 8 }}
       >
@@ -284,29 +442,33 @@ function HeartLine({ workout, heart }: { workout: StoredWorkout; heart: HeartRat
                 </SvgText>
               </G>
             ))}
-            {runs
-              .filter((run) => run.length > 0)
-              .map((run) =>
-                run.length === 1 ? (
-                  <Circle key={run[0].i} cx={x(run[0].i)} cy={y(mid(run[0].s))} r={3} fill={colors.heart} />
-                ) : (
-                  <Polyline
-                    key={run[0].i}
-                    points={run.map(({ i, s }) => `${x(i)},${y(mid(s))}`).join(' ')}
-                    fill="none"
-                    stroke={colors.heart}
-                    strokeWidth={2.5}
-                    strokeLinejoin="round"
-                  />
-                ),
-              )}
-            {/* A minute with more than one reading also shows its range. */}
-            {heart
-              .filter((s) => s.min !== s.max)
-              .map((s) => {
-                const i = (s.start - workout.start_at) / MINUTE;
-                return i < count ? <Line key={s.start} x1={x(i)} x2={x(i)} y1={y(s.min)} y2={y(s.max)} stroke={colors.heart} strokeWidth={1.5} /> : null;
-              })}
+            {Array.from({ length: count }, (_, i) => {
+              const s = byMinute.get(i);
+              if (!s) return null;
+              const before = byMinute.get(i - 1);
+              const after = byMinute.get(i + 1);
+              // A minute alone between gaps is a dot; otherwise a stretch from the minute before, in this minute's zone.
+              if (!before && !(after && i + 1 < count))
+                return <Circle key={i} cx={x(i)} cy={y(minuteHeartRate(s))} r={3} fill={colors.heart} fillOpacity={opacity(s)} />;
+              return (
+                <G key={i}>
+                  {before && (
+                    <Line
+                      x1={x(i - 1)}
+                      y1={y(minuteHeartRate(before))}
+                      x2={x(i)}
+                      y2={y(minuteHeartRate(s))}
+                      stroke={colors.heart}
+                      strokeOpacity={opacity(s)}
+                      strokeWidth={2.5}
+                      strokeLinecap="round"
+                    />
+                  )}
+                  {/* A minute with more than one reading also shows its range. */}
+                  {s.min !== s.max && <Line x1={x(i)} x2={x(i)} y1={y(s.min)} y2={y(s.max)} stroke={colors.heart} strokeWidth={1.5} />}
+                </G>
+              );
+            })}
           </Svg>
         )}
       </View>
@@ -318,15 +480,131 @@ function HeartLine({ workout, heart }: { workout: StoredWorkout; heart: HeartRat
           {time(workout.end_at)}
         </Label>
       </View>
+      {zones && max ? (
+        <Zones zones={zones} max={max} />
+      ) : (
+        <Label size="note" muted>
+          Para ver las zonas de FC, abrí Ajustes → Perfil con conexión y cargá tu año de nacimiento.
+        </Label>
+      )}
     </>
   );
 }
 
+/** A week's intensity minutes, with the thresholds in bpm and the WHO reference as a fact, not a goal. */
+function Intensity({ minutes: m, max }: { minutes: IntensityMinutes; max: number }) {
+  const bpm = (percent: number) => Math.ceil((max * percent) / 100);
+  return (
+    <>
+      <Label>Minutos de intensidad: {m.equivalent}</Label>
+      <Label size="note" muted>
+        {m.moderate} moderados (desde {bpm(MODERATE_PERCENT)} lpm) + 2 × {m.vigorous} vigorosos (desde {bpm(VIGOROUS_PERCENT)} lpm). Solo
+        cuenta minutos dentro de entrenamientos. La OMS sugiere al menos {WHO_WEEKLY_MODERATE} moderados o {WHO_WEEKLY_MODERATE / 2} vigorosos
+        por semana.
+      </Label>
+    </>
+  );
+}
+
+const TREND_TEXT = { lower: 'más baja que lo habitual', similar: 'parecida a lo habitual', higher: 'más alta que lo habitual' } as const;
+
+/** The week's Edwards load and, with 4 weeks of history before, how it compares with their mean. Descriptive only. */
+function WeekLoad({ data, max, from }: { data: Loaded; max: number; from: number }) {
+  const week = loadOf(data, max, from, weekFrom(from, 1));
+  const previous = Array.from({ length: TREND_WEEKS }, (_, i) => loadOf(data, max, weekFrom(from, i - TREND_WEEKS), weekFrom(from, i - TREND_WEEKS + 1)).load);
+  // History is enough when the first stored workout falls in the 4th week before or earlier.
+  const first = data.all[0]?.start_at ?? from;
+  const enough = first < weekFrom(from, 1 - TREND_WEEKS);
+  const trend = enough ? loadTrend(week.load, previous) : undefined;
+  const day = new Date(first);
+  const firstMonday = new Date(day.getFullYear(), day.getMonth(), day.getDate() - ((day.getDay() + 6) % 7)).getTime();
+  const since = shortDate(weekFrom(firstMonday, TREND_WEEKS));
+  return (
+    <>
+      <Label>
+        Carga de la semana: {week.load}
+        {trend ? `, ${TREND_TEXT[trend.trend]}` : ''}
+      </Label>
+      <Label size="note" muted>
+        Minutos en cada zona × el número de la zona (TRIMP de Edwards).
+        {week.incomplete ? ' Incompleta: algún minuto no tiene FC.' : ''}{' '}
+        {trend
+          ? `Promedio de tus 4 semanas anteriores: ${Math.round(trend.usual)}.`
+          : enough
+            ? 'Tus 4 semanas anteriores no tienen carga para comparar.'
+            : `Se va a poder comparar con tus 4 semanas anteriores desde la semana del ${since}.`}
+      </Label>
+    </>
+  );
+}
+
+/** Minutes in each zone, in numbers and as a stacked bar, with the maximum they come from. */
+function Zones({ zones, max }: { zones: ZoneMinutes; max: MaxHeartRate }) {
+  const { colors } = useTheme();
+  const total = zones.zones.reduce((a, b) => a + b, 0) + zones.below;
+  const bpm = (tenths: number) => Math.round((max.bpm * tenths) / 10);
+  const source =
+    max.source === 'estimated'
+      ? 'estimada por edad'
+      : `observada el ${new Date(max.at ?? 0).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })}`;
+  const rows: [string, number, number][] = [
+    ...zones.zones.map((n, i): [string, number, number] => [
+      `Zona ${i + 1}: ${bpm(ZONE_FLOORS[i])}${i < 4 ? `–${bpm(ZONE_FLOORS[i] + 1) - 1}` : ' o más'} lpm`,
+      n,
+      ZONE_OPACITY[i],
+    ]),
+    [`Debajo de zona 1 (menos de ${bpm(ZONE_FLOORS[0])} lpm)`, zones.below, 0],
+  ];
+  const label = `${rows.map(([name, n]) => `${name}, ${n} min`).join('; ')}${zones.missing ? `; sin dato, ${zones.missing} min` : ''}. FC máxima ${max.bpm} lpm, ${source}.`;
+  return (
+    <View accessible accessibilityLabel={label} style={{ gap: 4, marginTop: 8 }}>
+      <Label size="note" muted>
+        Minutos en cada zona de FC
+      </Label>
+      {total > 0 && (
+        <View style={[styles.stack, { backgroundColor: colors.missing }]}>
+          {rows.map(([name, n, o]) =>
+            n > 0 ? <View key={name} style={{ flex: n, backgroundColor: colors.heart, opacity: o || 0.1 }} /> : null,
+          )}
+        </View>
+      )}
+      {rows.map(([name, n, o]) => (
+        <View key={name} style={styles.row}>
+          <View style={styles.legend}>
+            <View style={[styles.swatch, { backgroundColor: o ? colors.heart : colors.missing, opacity: o || 1 }]} />
+            <Label size="note" muted>
+              {name}
+            </Label>
+          </View>
+          <Label size="note">{n} min</Label>
+        </View>
+      ))}
+      {zones.missing > 0 && (
+        <View style={styles.row}>
+          <Label size="note" muted>
+            Sin dato
+          </Label>
+          <Label size="note">{zones.missing} min</Label>
+        </View>
+      )}
+      <Label size="note" muted>
+        FC máxima {max.bpm} lpm, {source}. Es una estimación (la fórmula de edad puede errar ~10 lpm); si entrenando llegás más alto, se usa esa.
+      </Label>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  week: { flexDirection: 'row', gap: 4, marginTop: 8 },
-  // Seven columns on a ~360dp phone: each ~45dp wide, tall enough to tap.
-  column: { flex: 1, alignItems: 'center', gap: 4, minHeight: 48 },
-  track: { alignSelf: 'stretch', justifyContent: 'flex-end' },
+  // Twelve weeks on a ~360dp phone: ~22dp each, the full chart height to tap.
+  weeks: { flexDirection: 'row', gap: 3, marginTop: 8 },
+  track: { flex: 1, justifyContent: 'flex-end' },
+  mark: { height: 3, borderRadius: 2, marginTop: 3 },
+  days: { flexDirection: 'row', marginTop: 8 },
+  day: { flex: 1, alignItems: 'center', gap: 4, minHeight: 48 },
+  dot: { height: 40, justifyContent: 'center', alignItems: 'center' },
+  stack: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swatch: { width: 10, height: 10, borderRadius: 2 },
   bar: { borderRadius: 4 },
   chosen: { fontWeight: '700' },
   row: { flexDirection: 'row', justifyContent: 'space-between' },

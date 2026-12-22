@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { migrate } from './database.ts';
 import { openNodeDatabase } from './node-sqlite.ts';
 import { upsertDevice } from './repositories.ts';
-import { readWorkouts, workoutDays, type StoredWorkout } from './workouts.ts';
+import { compareWorkout, readWorkoutMinutes, readWorkouts, workoutDays, type StoredWorkout } from './workouts.ts';
 
 const HOUR = 3_600_000;
 
@@ -68,4 +68,55 @@ test('workoutDays adds the band kcal and marks a day missing some, never countin
     ],
   );
   assert.deepEqual(workoutDays([kcal(1, null)], [0]).map((d) => [d.calories, d.caloriesIncomplete]), [[undefined, true]]);
+});
+
+test('readWorkoutMinutes keeps the minutes with heart rate inside a workout of this band and source', async () => {
+  const db = openNodeDatabase();
+  await migrate(db);
+  for (const id of ['dev-1', 'dev-2']) await upsertDevice(db, { id, address: id, model: 'Band 10' }, 1);
+  const MIN = 60_000;
+  await db.run(
+    `INSERT INTO workouts (device_id, source, start_at, end_at, activity_code, duration_seconds, received_at) VALUES ('dev-1', 'huawei_history', ?, ?, 2, 180, 1)`,
+    [10 * MIN, 13 * MIN],
+  );
+  const minute = (device: string, at: number, bpm: number | null) =>
+    db.run(`INSERT INTO minute_metrics (device_id, bucket_start, source, heart_rate, received_at) VALUES (?, ?, 'huawei_history', ?, 1)`, [device, at * MIN, bpm]);
+  await minute('dev-1', 9, 150); // before the workout
+  await minute('dev-1', 10, 120);
+  await minute('dev-1', 11, null);
+  await minute('dev-1', 12, 130);
+  await minute('dev-1', 13, 170); // the workout's end is open
+  await minute('dev-2', 11, 190);
+  assert.deepEqual(await readWorkoutMinutes(db, 'dev-1', 'huawei_history'), [
+    { start: 10 * MIN, min: 120, max: 120 },
+    { start: 12 * MIN, min: 130, max: 130 },
+  ]);
+});
+
+test('workoutDays by week: a workout from Sunday 23:40 to Monday counts in the week of that Sunday', () => {
+  const DAY = 24 * HOUR;
+  const days = workoutDays([workout(6 * 24 + 23.5, 2400, 7 * 24 + 0.5)], [0, 7 * DAY]);
+  assert.deepEqual(days.map((d) => [d.workouts.length, d.seconds]), [
+    [1, 2400],
+    [0, undefined],
+  ]);
+});
+
+test('compareWorkout: first, longest so far, against the plain mean of the earlier ones of its type', () => {
+  const walk = (hour: number, minutes: number | null, code: number | null = 2): StoredWorkout => ({
+    ...workout(hour, minutes === null ? null : minutes * 60),
+    activity_code: code,
+  });
+  const all = [walk(1, 13), walk(2, 56), walk(3, 20), walk(4, 56), walk(5, null), walk(6, 99, 140)];
+  assert.deepEqual(compareWorkout(all[0]!, all), { kind: 'first' });
+  assert.deepEqual(compareWorkout(all[1]!, all), { kind: 'longest', total: 2 });
+  assert.deepEqual(compareWorkout(all[2]!, all), { kind: 'average', previous: 2, seconds: -14.5 * 60 });
+  // A tie with the longest is not a new longest.
+  assert.equal(compareWorkout(all[3]!, all)?.kind, 'average');
+  // No duration: not compared, and not counted for the others.
+  assert.equal(compareWorkout(all[4]!, all), undefined);
+  assert.deepEqual(compareWorkout(walk(7, 10), all), { kind: 'average', previous: 4, seconds: 10 * 60 - ((13 + 56 + 20 + 56) * 60) / 4 });
+  // Another type, and no type.
+  assert.deepEqual(compareWorkout(all[5]!, all), { kind: 'first' });
+  assert.equal(compareWorkout(walk(8, 30, null), all), undefined);
 });

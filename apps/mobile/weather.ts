@@ -29,6 +29,8 @@ export interface WeatherPush {
 }
 
 const settings = () => openLocalDatabase(DAY_KINDS.band.database);
+/** The account's birth year, kept on the phone by Perfil for the heart rate zones (workout-zones-weeks). */
+export const BIRTH_YEAR_KEY = 'birthYear';
 export async function readSetting<T>(key: string): Promise<T | undefined> {
   const [row] = await (await settings()).all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [key]);
   return row && (JSON.parse(row.value) as T);

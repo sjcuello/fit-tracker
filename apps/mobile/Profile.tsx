@@ -1,12 +1,13 @@
 // Perfil: each person's own data, kept in the account only (nothing goes to the band). Needs the API.
 
-import { parseProfileForm, profileForm, type ProfileForm } from '@fit-tracker/contracts';
+import { parseProfileForm, profileForm, type Profile, type ProfileForm } from '@fit-tracker/contracts';
 import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { profile, type Session } from './api';
 import { useTheme } from './theme';
+import { BIRTH_YEAR_KEY, writeSetting } from './weather';
 import { Action, Card, Label, Segmented } from './ui';
 
 const SEXES: readonly { value: ProfileForm['sex']; label: string }[] = [
@@ -27,9 +28,15 @@ export function ProfileCard({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
 
+  /** Shows the saved profile and keeps the birth year on the phone, for the heart rate zones without a network. */
+  const show = (saved: Profile) => {
+    setForm(profileForm(saved));
+    void writeSetting(BIRTH_YEAR_KEY, saved.birthYear);
+  };
+
   useEffect(() => {
     profile(session).then(
-      saved => setForm(profileForm(saved)),
+      show,
       (failure: unknown) => setMessage({ text: `No se pudo leer: ${errorText(failure)}`, error: true }),
     );
   }, [session]);
@@ -42,7 +49,7 @@ export function ProfileCard({ session }: { session: Session }) {
     setMessage(undefined);
     profile(session, change).then(
       saved => {
-        setForm(profileForm(saved));
+        show(saved);
         setMessage({ text: 'Guardado' });
       },
       (failure: unknown) => setMessage({ text: `No se guardó: ${errorText(failure)}`, error: true }),
