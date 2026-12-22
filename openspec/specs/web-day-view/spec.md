@@ -48,3 +48,11 @@ La web SHALL distinguir API caída, sesión vencida y pedido rechazado.
 #### Scenario: Sesión vencida
 - **WHEN** la API responde 401
 - **THEN** vuelve a la elección de usuario y explica el motivo
+
+### Requirement: Textos sin jerga
+
+Los textos de la vista MUST evitar términos internos como "fuente".
+
+#### Scenario: Día sin datos
+- **WHEN** el día no tiene datos
+- **THEN** dice "No hay datos para este día" y aclara que no significa 0

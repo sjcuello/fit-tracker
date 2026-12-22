@@ -17,4 +17,4 @@
 
 - [x] 3.1 `pnpm typecheck`, `pnpm lint` y tests de `apps/web`
 - [x] 3.2 Playwright: Hoy, Tendencias, Ajustes, Desarrollo y login a 1440 px y 390 px; tema claro y oscuro
-- [ ] 3.3 Santiago revisa la web con sus datos reales y marca lo que no le guste
+- [ ] 3.3 Santiago revisa la web con sus datos reales y marca lo que no le guste. Revisión del agente con los datos de Santiago (22/12): siete hallazgos, arreglados en el change `web-review-fixes`; falta la mirada de Santiago

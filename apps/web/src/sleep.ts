@@ -42,6 +42,16 @@ export function pieces(night: SleepNight): Piece[] {
   return result;
 }
 
+/** The parts of stages the band sent before the session began or after it ended: the session keeps its own times. */
+export function outsideSession(all: readonly Piece[], night: SleepNight): Piece[] {
+  const start = Date.parse(night.startAt);
+  const end = Date.parse(night.endAt);
+  return all.flatMap(p => [
+    ...(p.from < start ? [{ ...p, to: Math.min(p.to, start) }] : []),
+    ...(p.to > end ? [{ ...p, from: Math.max(p.from, end) }] : []),
+  ]);
+}
+
 /** Milliseconds in a stage, or without one. Undefined when there is none. */
 export function total(
   all: readonly Piece[],

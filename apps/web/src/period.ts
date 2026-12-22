@@ -86,3 +86,34 @@ export function heartCoverage(
     incomplete: day.date < today && hours < INCOMPLETE_DAY_HOURS,
   };
 }
+
+const hasData = (d: DaySummary) =>
+  Boolean(d.steps ?? d.calories ?? d.heartRate ?? d.sleep);
+
+/** Where the period starts to count: its first day with any data. 0 when no day has any. */
+export function firstDataIndex(days: readonly DaySummary[]): number {
+  return Math.max(0, days.findIndex(hasData));
+}
+
+/**
+ * Average of the days that have the value and are not incomplete; `skipped` counts the incomplete
+ * ones that had it. Undefined when no complete day has it.
+ */
+export function completeAverage(
+  days: readonly DaySummary[],
+  read: (day: DaySummary) => number | undefined,
+  today: string,
+  todayHours: number,
+): { average: number; days: number; skipped: number } | undefined {
+  const withValue = days.filter(d => read(d) !== undefined);
+  const complete = withValue.filter(
+    d => !heartCoverage(d, today, todayHours)?.incomplete,
+  );
+  if (complete.length === 0) return undefined;
+  const sum = complete.reduce((s, d) => s + read(d)!, 0);
+  return {
+    average: sum / complete.length,
+    days: complete.length,
+    skipped: withValue.length - complete.length,
+  };
+}

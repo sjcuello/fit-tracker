@@ -8,7 +8,13 @@ import type { ReactNode } from 'react';
 import { Chart, type Scale } from './Chart.tsx';
 import { MINUTE, ticks } from './day.ts';
 import { MISSING, MissingKey, Tile } from './parts.tsx';
-import { heartCoverage, longDay, shortDay } from './period.ts';
+import {
+  completeAverage,
+  firstDataIndex,
+  heartCoverage,
+  longDay,
+  shortDay,
+} from './period.ts';
 import { duration } from './sleep.ts';
 
 const number = (value: number) => Math.round(value).toLocaleString('es-AR');
@@ -26,11 +32,23 @@ export function PeriodView(props: {
   data: PeriodData;
   onOpenDay: (date: string) => void;
 }) {
-  const { days, total } = props.data.summary;
-  const { steps, calories, heartRate, sleep } = total;
-  const passed = days.filter(d => d.date <= props.data.today);
-  const of = (withData: number) => `${withData} de ${passed.length} días`;
+  const { total } = props.data.summary;
+  const { steps, heartRate, sleep } = total;
   const { today, todayHours } = props.data;
+  // The days before the first measured one are not gaps: the period counts from it.
+  const start = firstDataIndex(
+    props.data.summary.days.filter(d => d.date <= today),
+  );
+  const days = props.data.summary.days.slice(start);
+  const passed = days.filter(d => d.date <= today);
+  const of = (withData: number) => `${withData} de ${passed.length} días`;
+  const average = (read: (d: DaySummary) => number | undefined) =>
+    completeAverage(passed, read, today, todayHours);
+  /** "Promedio de 2 de 4 días; 1 incompleto afuera". */
+  const averageDetail = (a: { days: number; skipped: number }) =>
+    `Promedio de ${of(a.days)}${a.skipped ? `; ${a.skipped} ${a.skipped === 1 ? 'incompleto afuera' : 'incompletos afuera'}` : ''}`;
+  const stepsAverage = average(d => d.steps?.total);
+  const caloriesAverage = average(d => d.calories && kcal(d.calories.cal));
   const coverage = (d: DaySummary) => heartCoverage(d, today, todayHours);
   const incomplete = passed.filter(d => coverage(d)?.incomplete).length;
   /** "9 de 24 h, día incompleto". */
@@ -44,7 +62,7 @@ export function PeriodView(props: {
   if (!steps && !heartRate && !sleep)
     return (
       <p className="empty">
-        No hay datos de esta pulsera y fuente en este período. No significa 0:
+        No hay datos en este período. No significa 0:
         no se midió, o todavía no se sincronizó.
       </p>
     );
@@ -57,7 +75,9 @@ export function PeriodView(props: {
     <>
       <p className="caption">
         Cada día se cuenta en la zona {props.data.summary.timezone}; el sueño,
-        en el día en que terminó. Los promedios usan solo los días con datos.
+        en el día en que terminó. Los promedios usan solo los días con datos
+        que no son incompletos.
+        {start > 0 && ` Se cuenta desde el ${longDay(passed[0]!.date)}, el primer día con datos.`}
       </p>
       <dl className="tiles">
         <Tile
@@ -69,13 +89,13 @@ export function PeriodView(props: {
         />
         <Tile
           label="Pasos por día con datos"
-          value={steps && number(steps.total / steps.days)}
-          detail={steps && `Promedio de ${of(steps.days)}`}
+          value={stepsAverage && number(stepsAverage.average)}
+          detail={stepsAverage && averageDetail(stepsAverage)}
         />
         <Tile
           label="Calorías por día con datos"
-          value={calories && `${number(kcal(calories.cal / calories.days))}\u00a0kcal`}
-          detail={calories && `Promedio de ${of(calories.days)}, según la pulsera`}
+          value={caloriesAverage && `${number(caloriesAverage.average)}\u00a0kcal`}
+          detail={caloriesAverage && `${averageDetail(caloriesAverage)}, según la pulsera`}
         />
         <Tile
           label="FC promedio"
@@ -86,9 +106,9 @@ export function PeriodView(props: {
           }
         />
         <Tile
-          label="Sesión de sueño más larga"
+          label="Sueño promedio"
           value={sleep && hours(sleep.averageLongestMinutes)}
-          detail={sleep && `Promedio de ${of(sleep.days)}`}
+          detail={sleep && `La sesión más larga de cada día; promedio de ${of(sleep.days)}`}
         />
         <Tile
           label="Puntaje de sueño"
@@ -230,7 +250,7 @@ export function PeriodView(props: {
                     </button>
                   </th>
                   <td>{d.steps ? number(d.steps.total) : MISSING}</td>
-                  <td>{d.steps?.minutes ?? 0}</td>
+                  <td>{d.steps ? d.steps.minutes : MISSING}</td>
                   <td>
                     {d.calories ? `${number(kcal(d.calories.cal))} kcal` : MISSING}
                   </td>
@@ -246,7 +266,7 @@ export function PeriodView(props: {
                   </td>
                   <td>{hoursWithHeart(d) ?? MISSING}</td>
                   <td>{d.sleep ? hours(d.sleep.longestMinutes) : MISSING}</td>
-                  <td>{d.sleep?.sessions ?? 0}</td>
+                  <td>{d.sleep ? d.sleep.sessions : MISSING}</td>
                   <td>
                     {d.sleep?.sleepScore === undefined
                       ? MISSING

@@ -312,9 +312,9 @@ export function DayScreen({
           <Pill tone="error">Lectura automática: {autoError}</Pill>
         ) : unsent ? (
           <Pill>{plural(unsent, 'dato sin enviar', 'datos sin enviar')}</Pill>
-        ) : (
-          <Pill>{day?.stored.last ? `Al día · último dato ${time(day.stored.last)}` : 'Al día'}</Pill>
-        )}
+        ) : day ? (
+          <Pill>{day.stored.last ? `Al día · último dato ${time(day.stored.last)}` : 'Al día'}</Pill>
+        ) : null}
         {busy && <ActivityIndicator accessibilityLabel="Trabajando" color={colors.action} />}
       </View>
       {day?.battery && (

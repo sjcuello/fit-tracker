@@ -9,6 +9,7 @@ import {
   BASELINE_DAYS,
   BASELINE_MIN_NIGHTS,
   duration,
+  outsideSession,
   pieces,
   STAGES,
   total,
@@ -131,6 +132,7 @@ function Night({ night, timeZone }: { night: SleepNight; timeZone: string }) {
     s => !s.optional || all.some(p => p.stage === s.stage),
   );
   const unmeasured = total(all, undefined);
+  const outside = outsideSession(all, night).filter(p => p.stage);
   const label = (piece: Piece) =>
     STAGES.find(s => s.stage === piece.stage)?.label ?? MISSING;
 
@@ -202,6 +204,19 @@ function Night({ night, timeZone }: { night: SleepNight; timeZone: string }) {
               )}
             </tbody>
           </table>
+          {outside.length > 0 && (
+            <p className="caption">
+              La pulsera mandó etapas fuera de la sesión, que suman al total
+              pero no a la duración:{' '}
+              {outside
+                .map(
+                  p =>
+                    `${duration(p.to - p.from)} ${label(p).toLowerCase()} ${p.to <= start ? 'antes del inicio' : 'después del fin'} de la sesión (${time(p.from)} a ${time(p.to)})`,
+                )
+                .join('; ')}
+              .
+            </p>
+          )}
           <details>
             <summary>Ver como tabla, tramo por tramo</summary>
             <div className="scroll">

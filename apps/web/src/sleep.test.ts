@@ -8,6 +8,7 @@ import {
   baseline,
   duration,
   mainNight,
+  outsideSession,
   pieces,
   total,
   type Stage,
@@ -108,4 +109,16 @@ test('the baseline is the median of the main night of each day with the value, a
     median: undefined,
     last: undefined,
   });
+});
+
+test('stages before the start or after the end of the session are told apart, the session unchanged', () => {
+  const n = night([-21, 0, 'awake'], [0, 50, 'light'], [50, 66, 'awake']);
+  const outside = (x: SleepNight) =>
+    outsideSession(pieces(x), x).map(p => [p.from / MINUTE, p.to / MINUTE, p.stage]);
+  assert.deepEqual(outside(n), [
+    [-21, 0, 'awake'],
+    [60, 66, 'awake'],
+  ]);
+  assert.deepEqual(outside(night([0, 60, 'light'])), []);
+  assert.deepEqual(outside(night([-5, 10, 'light'])), [[-5, 0, 'light']]);
 });

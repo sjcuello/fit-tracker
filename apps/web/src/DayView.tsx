@@ -75,7 +75,7 @@ export function DayView({ data }: { data: DayData }) {
   if (!totalSteps && !heart && nights.length === 0)
     return (
       <p className="empty">
-        No hay datos de esta pulsera y fuente para este día. No significa 0
+        No hay datos para este día. No significa 0
         pasos: no se midió, o todavía no se sincronizó.
       </p>
     );

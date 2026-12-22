@@ -84,3 +84,11 @@ Con una sola pulsera, la web MUST NOT mostrar los selectores de pulsera y de fue
 #### Scenario: Unidad en la tarjeta de FC
 - **WHEN** la tarjeta de FC mínima y máxima se ve a 1280 px y a 320 px
 - **THEN** "lpm" no queda sola en otra línea debajo del número
+
+### Requirement: Estado de envío sin adivinar
+
+La pantalla Hoy de la app MUST NOT decir "Al día" hasta haber leído cuántos datos faltan enviar.
+
+#### Scenario: Pantalla cargando
+- **WHEN** Hoy todavía no leyó la base local
+- **THEN** no muestra la píldora de estado de envío
