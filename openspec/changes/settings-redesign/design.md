@@ -168,7 +168,7 @@ Encabezados de sección con rol `header`; cada fila de estado es un elemento acc
 
 Sin datos ni API: se reemplazan las tarjetas. Volver atrás = revertir el commit.
 
-## Decisiones abiertas para Santiago (con valor por defecto recomendado)
+## Decisiones (Santiago aceptó los seis valores recomendados el 22/12)
 
 1. **Aviso breve propio o `ToastAndroid`.** `ToastAndroid` es nativo y no suma código, pero no existe en iOS ni sigue el tema. **Recomendado: propio en `ui.tsx`** (~40 líneas), sirve para Meli.
 2. **Cerrar sesión sin red.** Hoy falla ("la sesión sigue abierta") porque primero cierra en el servidor. Opción: ofrecer "Cerrar solo en este teléfono" (el token sigue válido en el servidor hasta vencer). **Recomendado: dejarlo como está** (más seguro), con mensaje claro y "Reintentar".

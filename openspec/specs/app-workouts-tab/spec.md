@@ -19,39 +19,47 @@ La app MUST tener una cuarta pestaña abajo, entre Historial y Ajustes, que abre
 
 ### Requirement: Gráfico de 7 días
 
-La pantalla MUST mostrar una columna por cada uno de los últimos 7 días locales (hoy a la derecha) cuya altura es la suma de las duraciones (`duration_seconds`, fuente `huawei_history`, tipo `device_estimate`) de los entrenamientos que empezaron ese día, en minutos, con la escala de 0 al día con más minutos. Un entrenamiento MUST contarse en el día local de su inicio. La duración MUST salir solo de la pulsera, nunca de fin menos inicio.
+La pantalla MUST mostrar arriba una barra por cada una de las últimas 12 semanas (lunes a domingo locales, la actual a la derecha) cuya altura es la suma de las duraciones (`duration_seconds`, fuente `huawei_history`, tipo `device_estimate`) de los entrenamientos que empezaron esa semana, en minutos, con la escala de 0 a la semana con más minutos. Debajo MUST mostrar los 7 días de la semana elegida, con un círculo por día con entrenamientos cuyo tamaño crece con sus minutos. Un entrenamiento MUST contarse en el día y la semana locales de su inicio. La duración MUST salir solo de la pulsera, nunca de fin menos inicio.
 
 #### Scenario: Semana con entrenamientos
-- **WHEN** hay entrenamientos en los últimos 7 días
-- **THEN** cada día con entrenamientos muestra una barra proporcional a sus minutos y la escala va de 0 a los minutos del día con más
+- **WHEN** hay entrenamientos en las últimas 12 semanas
+- **THEN** cada semana con entrenamientos muestra una barra proporcional a sus minutos y la escala va de 0 a los minutos de la semana con más
+
+#### Scenario: Semana sin entrenamientos
+- **WHEN** una semana no tiene ningún entrenamiento
+- **THEN** su barra no se dibuja y su texto dice "sin entrenamientos", nunca "0 min"
 
 #### Scenario: Día sin entrenamientos
-- **WHEN** un día no tiene ningún entrenamiento
-- **THEN** su columna no tiene barra y su texto dice "sin entrenamientos", nunca "0 min"
+- **WHEN** un día de la semana elegida no tiene entrenamientos
+- **THEN** se ve un punto chico gris y su texto dice "sin entrenamientos", nunca "0 min"
 
 #### Scenario: Duración ausente
-- **WHEN** un entrenamiento del día no trae duración
-- **THEN** la barra suma solo las duraciones que llegaron y el día se marca como incompleto con "!"
+- **WHEN** un entrenamiento no trae duración
+- **THEN** su semana y su día suman solo las duraciones que llegaron y se marcan como incompletos
 
 #### Scenario: Entrenamiento que cruza medianoche
-- **WHEN** un entrenamiento empieza a las 23:40 y termina a las 00:20 del día siguiente
-- **THEN** sus minutos cuentan enteros en el día en que empezó
+- **WHEN** un entrenamiento empieza el domingo a las 23:40 y termina el lunes a las 00:20
+- **THEN** sus minutos cuentan enteros en el domingo y en la semana de ese domingo
 
 #### Scenario: Lector de pantalla
-- **WHEN** un lector de pantalla recorre el gráfico
-- **THEN** cada columna se lee como botón con su día, los minutos y la cantidad de entrenamientos (o "sin entrenamientos"), y si está elegida
+- **WHEN** un lector de pantalla recorre las semanas y los días
+- **THEN** cada semana y cada día se leen como botón con sus fechas, los minutos y la cantidad de entrenamientos (o "sin entrenamientos"), y si están elegidos
 
 ### Requirement: Elegir el día
 
-La pantalla MUST mostrar debajo del gráfico el detalle del día elegido; por defecto, hoy. Tocar una columna MUST elegir ese día y marcarla como elegida.
+La pantalla MUST mostrar debajo de los días el detalle del día elegido; por defecto, la semana actual y hoy. Tocar una semana MUST elegirla y elegir su último día con entrenamientos, o su domingo (hoy si es la actual) si no tiene. Tocar un día MUST elegir ese día. Lo elegido MUST verse marcado.
 
 #### Scenario: Por defecto
 - **WHEN** se abre la pestaña
-- **THEN** el día elegido es hoy y su columna está marcada
+- **THEN** están elegidas la semana actual y hoy
+
+#### Scenario: Tocar otra semana
+- **WHEN** el usuario toca una semana pasada cuyo último entrenamiento fue el miércoles
+- **THEN** la semana queda marcada, la tira muestra sus 7 días y el detalle, el miércoles
 
 #### Scenario: Tocar otro día
-- **WHEN** el usuario toca la columna del lunes
-- **THEN** la columna del lunes queda marcada y el detalle muestra los entrenamientos del lunes
+- **WHEN** el usuario toca el lunes de la semana elegida
+- **THEN** el lunes queda marcado y el detalle muestra los entrenamientos del lunes
 
 ### Requirement: Detalle del entrenamiento
 
@@ -124,3 +132,71 @@ La pantalla MUST mostrar solo los entrenamientos de la pulsera vinculada guardad
 #### Scenario: Otra cuenta en el servidor
 - **WHEN** Bob tiene entrenamientos en la API y Alice abre la pestaña en su teléfono
 - **THEN** Alice ve solo los entrenamientos de su base local, nunca los de Bob
+
+### Requirement: Zonas de FC en el detalle
+
+Dentro del detalle desplegado de un entrenamiento, la línea "FC por minuto" MUST pintar cada tramo con el color de la zona de su minuto, y debajo MUST haber una barra con los minutos en cada zona, rotulada con números (no solo con colores), más los minutos debajo de zona 1 y los sin dato. La pantalla MUST decir la FC máxima usada y su fuente ("estimada por edad" u "observada el <fecha>") y que es una estimación. Sin año de nacimiento MUST decir "Cargá tu año de nacimiento en Ajustes → Perfil para ver las zonas" y mostrar la línea sin zonas. El año de nacimiento MUST guardarse en el teléfono cada vez que el Perfil se lee o se guarda, para que las zonas anden sin red.
+
+#### Scenario: Con año de nacimiento
+- **WHEN** se despliega las pesas del 22/12 con FC máxima 186 estimada
+- **THEN** la línea va pintada por zona, la barra dice los minutos de cada zona y se lee "FC máxima 186 lpm, estimada por edad"
+
+#### Scenario: Sin año de nacimiento
+- **WHEN** el Perfil nunca tuvo año de nacimiento
+- **THEN** la línea se ve sin zonas y dice cómo cargarlo
+
+#### Scenario: Sin red
+- **WHEN** el Perfil se cargó una vez y después el teléfono no tiene red
+- **THEN** las zonas se ven igual
+
+#### Scenario: Lector de pantalla
+- **WHEN** un lector de pantalla llega a la barra de zonas
+- **THEN** lee los minutos de cada zona, los de debajo de zona 1, los sin dato y la FC máxima con su fuente
+
+### Requirement: Minutos de intensidad de la semana
+
+Debajo del resumen de la semana elegida, la pantalla MUST mostrar sus minutos de intensidad (moderados, vigorosos y el equivalente), los lpm de cada umbral y la referencia de la OMS (150 minutos moderados o 75 vigorosos por semana) como dato, sin metas, rachas ni premios. MUST decir que solo cuenta minutos dentro de entrenamientos. Sin año de nacimiento MUST NOT mostrar minutos de intensidad.
+
+#### Scenario: Semana con entrenamientos
+- **WHEN** la semana elegida tiene entrenamientos con FC y hay FC máxima
+- **THEN** se lee "Minutos de intensidad: N" con los moderados, los vigorosos, los umbrales en lpm y la referencia de la OMS
+
+#### Scenario: Sin año de nacimiento
+- **WHEN** no hay año de nacimiento en el teléfono
+- **THEN** no hay minutos de intensidad
+
+#### Scenario: Semana sin entrenamientos
+- **WHEN** la semana elegida no tiene entrenamientos
+- **THEN** no se muestran minutos de intensidad, nunca "0"
+
+### Requirement: Comparar con los propios entrenamientos
+
+En el detalle de cada entrenamiento con duración y tipo, la pantalla MUST compararlo por duración con los entrenamientos anteriores del mismo tipo (mismo `activity_code`, inicio anterior, con duración) de todo lo guardado en el teléfono: "Primer entrenamiento de este tipo" si no hay anteriores; "El más largo de este tipo hasta ahora (N en total)" si dura más que todos; si no, "X min más que tu promedio de este tipo (N anteriores)" o "X min menos…". Un entrenamiento sin duración o sin tipo MUST NOT compararse. Sin medallas, rachas ni premios.
+
+#### Scenario: Primero de su tipo
+- **WHEN** las pesas del 22/12 son el primer levantamiento de pesas guardado
+- **THEN** se lee "Primer entrenamiento de este tipo"
+
+#### Scenario: El más largo
+- **WHEN** la caminata de 14:50 (56 min) sigue a la de 14:28 (13 min)
+- **THEN** se lee "El más largo de este tipo hasta ahora (2 en total)"
+
+#### Scenario: Contra el promedio
+- **WHEN** una caminata de 20 min sigue a caminatas de 13 y 56 min
+- **THEN** se lee "15 min menos que tu promedio de este tipo (2 anteriores)" (promedio 34,5 min, redondeado)
+
+#### Scenario: Sin duración
+- **WHEN** un entrenamiento no trae duración
+- **THEN** no hay comparación, y como anterior no cuenta
+
+### Requirement: Carga de la semana
+
+Debajo de los minutos de intensidad, la pantalla MUST mostrar la carga de la semana elegida (TRIMP de Edwards) y, si se puede, si fue más baja, parecida o más alta que el promedio de las 4 semanas anteriores, con ese promedio. Si todavía no se puede comparar MUST decir desde qué semana se podrá. MUST NOT dar consejos de entrenamiento ni hablar de riesgo de lesión. Si algún minuto de los entrenamientos de la semana no tiene FC, MUST decir que la carga está incompleta. Sin año de nacimiento o sin entrenamientos en la semana MUST NOT mostrar carga.
+
+#### Scenario: Sin historia suficiente
+- **WHEN** la semana elegida es la del 21/12 y el primer entrenamiento es del 22/12
+- **THEN** se ve su carga y "Se va a poder comparar con tus 4 semanas anteriores desde la semana del 18/1"
+
+#### Scenario: Con historia
+- **WHEN** hay 4 semanas anteriores completas
+- **THEN** se ve la carga, el promedio de las 4 anteriores y "más baja", "parecida" o "más alta que lo habitual"

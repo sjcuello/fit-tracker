@@ -1,7 +1,9 @@
-// Settings → the paired band (master §11.5): battery, last reading, firmware, what it supports, read now, and how to
-// let it go (change band-unpair). Unpairing is local plus a notice to the API: nothing is written to the band.
+// Settings → the paired band (master §11.5, settings-redesign): battery and when it was read on one line, "Leer ahora",
+// and the details folded: firmware, automatic measurements and how to let it go (change band-unpair). Unpairing is
+// local plus a notice to the API: nothing is written to the band. Services and commands live in Diagnóstico.
 
-import { errorText } from '@fit-tracker/storage';
+import { shortTime } from '@fit-tracker/contracts';
+import { readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -16,15 +18,15 @@ import {
   type BandDetails,
   type BatteryReading,
 } from './band';
-import { useTheme } from './theme';
-import { Action, Card, Label } from './ui';
+import { log } from './log';
+import { Action, Card, Disclosure, InlineError, Label, LinkRow, useNotice } from './ui';
 
 const day = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' });
-const when = (at: number) => new Date(at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const NOT_HERE = 'no activada desde esta app';
 
 /** `onPair` opens the pairing flow; `onConfigure` its configuration step, with the band already paired. */
 export function BandCard({ onPair, onConfigure }: { onPair: () => void; onConfigure: () => void }) {
-  const { colors } = useTheme();
+  const notify = useNotice();
   const [paired, setPaired] = useState<boolean>();
   const [details, setDetails] = useState<BandDetails>();
   const [battery, setBattery] = useState<BatteryReading>();
@@ -45,69 +47,66 @@ export function BandCard({ onPair, onConfigure }: { onPair: () => void; onConfig
     setError(undefined);
     try {
       await readPairedBand(true);
+      notify('Pulsera leída');
     } catch (failure) {
-      setError(`No se pudo leer: ${errorText(failure)}`);
+      setError(`No se pudo leer la pulsera. ${readableError(failure)}`);
     } finally {
       await load();
       setBusy(false);
     }
   };
 
+  const unpair = () =>
+    unpairBand().then(
+      async () => {
+        notify('Pulsera desvinculada');
+        await load();
+      },
+      (failure: unknown) => {
+        log(`Desvincular: ${readableError(failure)}`);
+        setError(`No se pudo desvincular. ${readableError(failure)}`);
+      },
+    );
   const confirm = () =>
     Alert.alert(
-      'Desvincular la pulsera',
-      'La app deja de leer la pulsera, también en segundo plano. Lo que ya leyó queda en el teléfono y se sigue enviando.\n\n' +
-        'Para volver a vincularla, con esta app o con otra, hay que resetear la pulsera desde su menú, y el reset borra lo que todavía no se leyó.',
+      '¿Desvincular la pulsera?',
+      'La app deja de leerla, también en segundo plano; lo ya leído queda en el teléfono. Para volver a vincularla hay que resetearla desde su menú, y el reset borra lo que todavía no se leyó.',
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Desvincular', style: 'destructive', onPress: () => void unpairBand().then(load) },
+        { text: 'Desvincular', style: 'destructive', onPress: () => void unpair() },
       ],
     );
 
   if (paired === undefined) return null;
-  const caps = details?.capabilities;
+  if (!paired)
+    return (
+      <Card>
+        <Label>No hay una pulsera vinculada.</Label>
+        <Action title="Vincular la pulsera" onPress={onPair} />
+      </Card>
+    );
+  const summary = `Batería ${battery ? `${battery.percent} %` : 'sin dato'} · ${details?.lastSeenAt ? `leída ${shortTime(details.lastSeenAt)}` : 'todavía sin leer'}`;
+  // What this app turned on and the band accepted: the band cannot be asked, so anything else is unknown, not off.
+  const measurements = [
+    `FC: ${automatic.heartRate ? `activada el ${day(automatic.heartRate.at)}` : NOT_HERE}`,
+    `SpO2: ${automatic.spo2 ? `activado el ${day(automatic.spo2.at)}` : NOT_HERE}`,
+    `Estrés: ${automatic.stress ? `calibrado el ${day(automatic.stress.at)} (puntaje ${automatic.stress.score})` : NOT_HERE}`,
+  ].join(' · ');
   return (
     <Card>
+      <Label>Huawei Band 10</Label>
       <Label size="note" muted>
-        Pulsera
+        {summary}
       </Label>
-      <Label>{paired ? 'Huawei Band 10 vinculada a este teléfono' : 'No hay una pulsera vinculada.'}</Label>
-      {!paired && <Action title="Vincular la pulsera" onPress={onPair} />}
-      {paired && (
-        <>
-          <Label size="note" muted>
-            Batería: {battery ? `${battery.percent} %, el ${when(battery.at)}` : 'sin dato'}
-          </Label>
-          <Label size="note" muted>
-            Última lectura: {details?.lastSeenAt ? when(details.lastSeenAt) : 'todavía no'}
-          </Label>
-          <Label size="note" muted>
-            Firmware: {details?.firmware ?? 'sin dato (se lee en la próxima lectura)'}
-          </Label>
-          {caps && (
-            <Label size="note" muted>
-              Capacidades: {caps.services} servicios, {caps.commands} comandos
-            </Label>
-          )}
-          <Label size="note" muted>
-            Mediciones automáticas
-          </Label>
-          {/* What this app turned on and the band accepted: the band cannot be asked, so anything else is unknown, not off. */}
-          <Label size="note">Frecuencia cardíaca: {automatic.heartRate ? `activada el ${day(automatic.heartRate.at)}` : 'sin registro en esta app'}</Label>
-          <Label size="note">SpO2: {automatic.spo2 ? `activado el ${day(automatic.spo2.at)}` : 'sin registro en esta app'}</Label>
-          <Label size="note">
-            Estrés: {automatic.stress ? `calibrado el ${day(automatic.stress.at)} (puntaje ${automatic.stress.score})` : 'sin registro en esta app'}
-          </Label>
-          <Action kind="secondary" title="Cambiar" onPress={onConfigure} disabled={busy} />
-          {error && (
-            <Label size="note" color={colors.error}>
-              {error}
-            </Label>
-          )}
-          <Action kind="secondary" title={busy ? 'Leyendo…' : 'Leer ahora'} onPress={() => void readNow()} disabled={busy} />
-          <Action kind="secondary" title="Desvincular la pulsera" onPress={confirm} disabled={busy} />
-        </>
-      )}
+      <Action title={busy ? 'Leyendo…' : 'Leer ahora'} onPress={() => void readNow()} disabled={busy} />
+      {error && <InlineError text={error} onRetry={() => void readNow()} />}
+      <Disclosure title="Detalles">
+        <Label size="note" muted>
+          Firmware {details?.firmware ?? 'sin dato (se lee en la próxima lectura)'}
+        </Label>
+        <LinkRow title="Mediciones automáticas" detail={measurements} onPress={onConfigure} disabled={busy} />
+        <LinkRow title="Desvincular la pulsera" destructive onPress={confirm} disabled={busy} />
+      </Disclosure>
     </Card>
   );
 }

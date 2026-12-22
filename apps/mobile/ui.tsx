@@ -1,11 +1,13 @@
 // The few pieces every screen is built from (openspec/changes/app-design/design.md): calm surfaces, one action color,
 // touch targets of 48 dp or more.
 
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
   type RefreshControlProps,
@@ -141,6 +143,167 @@ export function Segmented<T extends string>({
   );
 }
 
+/** A section's title; screen readers can jump from one to the next. */
+export function SectionHeader({ title }: { title: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[type.note, styles.header, { color: colors.text2 }]}>
+      {title.toUpperCase()}
+    </Text>
+  );
+}
+
+/**
+ * A failure where it happened (settings-redesign): it stays until the next try, the reader announces it, and
+ * "Reintentar" when trying again makes sense. Never only in the brief notice.
+ */
+export function InlineError({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  const { colors } = useTheme();
+  useEffect(() => AccessibilityInfo.announceForAccessibility(text), [text]);
+  return (
+    <View accessibilityLiveRegion="polite" style={styles.inlineError}>
+      <Label size="note" color={colors.error}>
+        {text}
+      </Label>
+      {onRetry && <Action kind="secondary" title="Reintentar" onPress={onRetry} />}
+    </View>
+  );
+}
+
+const NoticeContext = createContext<(text: string) => void>(() => undefined);
+/** Shows a brief notice for a success that does not show where it happened. */
+export const useNotice = () => useContext(NoticeContext);
+const NOTICE_MS = 4_000;
+
+/** Holds the brief notice: one at a time (a new one replaces it), 4 s, announced; placed above the tabs. */
+export function NoticeHost({ children }: { children: ReactNode }) {
+  const { colors } = useTheme();
+  const [text, setText] = useState<string>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const notify = useCallback((next: string) => {
+    clearTimeout(timer.current);
+    setText(next);
+    AccessibilityInfo.announceForAccessibility(next);
+    timer.current = setTimeout(() => setText(undefined), NOTICE_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <NoticeContext.Provider value={notify}>
+      <View style={styles.fill}>
+        {children}
+        {text && (
+          <View pointerEvents="none" style={[styles.notice, { backgroundColor: colors.text }]}>
+            <Text style={[type.body, { color: colors.page }]}>{text}</Text>
+          </View>
+        )}
+      </View>
+    </NoticeContext.Provider>
+  );
+}
+
+/** A row that opens what it holds; the state stays visible in `summary` while closed. */
+export function Disclosure({ title, summary, children }: { title: string; summary?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={summary ? `${title}, ${summary}` : title}
+        onPress={() => setOpen(!open)}
+        style={styles.row}
+      >
+        <View style={styles.fill}>
+          <Label>{title}</Label>
+          {summary && (
+            <Label size="note" muted>
+              {summary}
+            </Label>
+          )}
+        </View>
+        <Label muted>{open ? '▲' : '▼'}</Label>
+      </Pressable>
+      {open && children}
+    </>
+  );
+}
+
+/** An on/off setting: the label names it, the switch says its state, `status` what it is doing. */
+export function SwitchRow({
+  label,
+  status,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  status?: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.row}>
+      <View style={styles.fill} importantForAccessibility="no-hide-descendants">
+        <Label>{label}</Label>
+        {status && (
+          <Label size="note" muted>
+            {status}
+          </Label>
+        )}
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        accessibilityHint={status}
+        value={value}
+        onValueChange={onChange}
+        disabled={disabled}
+        trackColor={{ true: colors.action, false: colors.surface2 }}
+      />
+    </View>
+  );
+}
+
+/** A row that goes somewhere (another screen, a link) or, `destructive`, does something that cannot be undone. */
+export function LinkRow({
+  title,
+  detail,
+  onPress,
+  role = 'button',
+  destructive,
+  disabled,
+}: {
+  title: string;
+  detail?: string;
+  onPress: () => void;
+  role?: 'button' | 'link';
+  destructive?: boolean;
+  disabled?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.row, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
+    >
+      <View style={styles.fill}>
+        <Label color={destructive ? colors.error : role === 'link' ? colors.action : colors.text}>{title}</Label>
+        {detail && (
+          <Label size="note" muted>
+            {detail}
+          </Label>
+        )}
+      </View>
+      {!destructive && role === 'button' && <Label muted>›</Label>}
+    </Pressable>
+  );
+}
+
 export const type = StyleSheet.create({
   big: { fontSize: 40, lineHeight: 46, fontWeight: '700', fontVariant: ['tabular-nums'] },
   title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
@@ -150,6 +313,10 @@ export const type = StyleSheet.create({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  header: { marginTop: 12, letterSpacing: 0.8, fontWeight: '600' },
+  inlineError: { gap: 8 },
+  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notice: { position: 'absolute', left: 16, right: 16, bottom: 12, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   screen: { padding: 20, paddingTop: 56, paddingBottom: 32, gap: 12 },
   card: { borderRadius: 20, padding: 16, gap: 4 },
   action: { minHeight: 48, borderRadius: 999, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },

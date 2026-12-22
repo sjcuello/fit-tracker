@@ -16,7 +16,6 @@ import {
   sleepStages,
   syncOwner,
   upsertDevice,
-  UPLOAD_EVERY_MS,
   type HourSummary,
   type HeartRateSpan,
   type PendingSync,
@@ -27,8 +26,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { storedSession, type Session } from './api';
-import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
-import type { BackgroundRun } from '@fit-tracker/storage';
 import { readPairedBand, storedBattery, type BatteryReading } from './band';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
@@ -351,44 +348,6 @@ function Arrow({ label, glyph, onPress, disabled }: { label: string; glyph: stri
     >
       <Text style={{ color: colors.text, fontSize: 24 }}>{glyph}</Text>
     </Pressable>
-  );
-}
-
-/** The periodic task: off by default, with what its last run did. */
-export function BackgroundControl() {
-  const { colors } = useTheme();
-  const [state, setState] = useState<{ on: boolean; available: boolean; last?: BackgroundRun; next?: number }>();
-  const [error, setError] = useState<string>();
-  const refresh = () =>
-    Promise.all([isOn(), isAvailable(), lastRun(), nextUpload('band')]).then(
-      ([on, available, last, next]) => setState({ on, available, last, next }),
-      (failure: unknown) => setError(String(failure)),
-    );
-  useEffect(() => {
-    void refresh();
-    // A run happens while the app is away: show it on return.
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refresh());
-    return () => sub.remove();
-  }, []);
-  if (error) return <Label color={colors.error}>Segundo plano: {error}</Label>;
-  if (!state) return null;
-  const toggle = () => setOn(!state.on).then(refresh, (failure: unknown) => setError(String(failure)));
-  return (
-    <>
-      <Label>
-        {!state.available
-          ? 'Android no lo permite para esta app'
-          : state.on
-            ? `Lee cada ${INTERVAL_MINUTES} min o más; sube cada ${UPLOAD_EVERY_MS / 3_600_000} h, con red${state.next ? `; próximo envío ${time(state.next)}` : ''}`
-            : 'Apagado: solo se lee al tocar «Actualizar»'}
-      </Label>
-      {state.last && (
-        <Label size="note" color={state.last.ok ? colors.text2 : colors.error}>
-          Última corrida: {new Date(state.last.at).toLocaleDateString('es-AR')} {time(state.last.at)}. {state.last.detail}
-        </Label>
-      )}
-      <Action kind="secondary" title={state.on ? 'Apagar' : 'Encender'} onPress={() => void toggle()} disabled={!state.available} />
-    </>
   );
 }
 

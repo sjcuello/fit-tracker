@@ -36,3 +36,27 @@ export function parseProfileForm(form: ProfileForm): Profile | undefined {
     sex: form.sex || null,
   }).data;
 }
+
+/** What each field accepts, as the form says it under the field. */
+export const PROFILE_RANGES: Record<Exclude<keyof Profile, 'sex'>, string> = {
+  heightCm: 'Entre 100 y 250 cm',
+  weightKg: 'Entre 20 y 300 kg, con un decimal como mucho',
+  birthYear: `Desde 1900 hasta ${new Date().getFullYear()}`,
+};
+
+/** The fields of a form that are out of range, each with what it accepts; empty when the form can be saved. */
+export function profileFormErrors(form: ProfileForm): Partial<Record<keyof Profile, string>> {
+  const number = (text: string) => (text.trim() === '' ? null : Number(text.trim().replace(',', '.')));
+  const result = profileSchema.safeParse({
+    heightCm: number(form.heightCm),
+    weightKg: number(form.weightKg),
+    birthYear: number(form.birthYear),
+    sex: form.sex || null,
+  });
+  const errors: Partial<Record<keyof Profile, string>> = {};
+  for (const issue of result.error?.issues ?? []) {
+    const key = issue.path[0] as keyof Profile;
+    if (key !== 'sex') errors[key] = PROFILE_RANGES[key];
+  }
+  return errors;
+}

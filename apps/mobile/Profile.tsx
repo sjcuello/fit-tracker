@@ -1,14 +1,16 @@
-// Perfil: each person's own data, kept in the account only (nothing goes to the band). Needs the API.
+// Perfil: each person's own data, kept in the account only (nothing goes to the band). Needs the API. In Ajustes it is a
+// folded row with a summary (settings-redesign): each field says its range under it, "Guardar" only with a change.
 
-import { parseProfileForm, profileForm, type Profile, type ProfileForm } from '@fit-tracker/contracts';
+import { parseProfileForm, profileForm, profileFormErrors, type Profile, type ProfileForm } from '@fit-tracker/contracts';
 import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { profile, type Session } from './api';
+import { log } from './log';
 import { useTheme } from './theme';
+import { Action, Disclosure, InlineError, Label, Segmented, useNotice } from './ui';
 import { BIRTH_YEAR_KEY, writeSetting } from './weather';
-import { Action, Card, Label, Segmented } from './ui';
 
 const SEXES: readonly { value: ProfileForm['sex']; label: string }[] = [
   { value: '', label: 'Sin dato' },
@@ -22,74 +24,97 @@ const FIELDS = [
   { key: 'birthYear', label: 'Año de nacimiento', keyboard: 'number-pad' },
 ] as const;
 
-export function ProfileCard({ session }: { session: Session }) {
+/** "178 cm · 74,5 kg · 1990 · Hombre", or "Sin cargar". */
+function summary(p: ProfileForm): string {
+  const parts = [p.heightCm && `${p.heightCm} cm`, p.weightKg && `${p.weightKg} kg`, p.birthYear, SEXES.find((s) => s.value === p.sex && p.sex)?.label];
+  return parts.filter(Boolean).join(' · ') || 'Sin cargar';
+}
+
+export function ProfileRow({ session }: { session: Session }) {
   const { colors } = useTheme();
+  const notify = useNotice();
+  const [saved, setSaved] = useState<ProfileForm>();
   const [form, setForm] = useState<ProfileForm>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
+  const [error, setError] = useState<{ text: string; retry: () => void }>();
 
   /** Shows the saved profile and keeps the birth year on the phone, for the heart rate zones without a network. */
-  const show = (saved: Profile) => {
-    setForm(profileForm(saved));
-    void writeSetting(BIRTH_YEAR_KEY, saved.birthYear);
+  const show = (p: Profile) => {
+    setSaved(profileForm(p));
+    setForm(profileForm(p));
+    void writeSetting(BIRTH_YEAR_KEY, p.birthYear);
   };
 
-  useEffect(() => {
-    profile(session).then(
-      show,
-      (failure: unknown) => setMessage({ text: `No se pudo leer: ${errorText(failure)}`, error: true }),
-    );
-  }, [session]);
+  const read = () => {
+    setError(undefined);
+    profile(session).then(show, (failure: unknown) => {
+      log(`Perfil: ${errorText(failure)}`);
+      setError({ text: `No se pudo leer el perfil. ${errorText(failure)}`, retry: read });
+    });
+  };
+  useEffect(read, [session]);
 
-  const save = (current: ProfileForm) => {
-    const change = parseProfileForm(current);
-    if (!change)
-      return setMessage({ text: 'Revisá: altura de 100 a 250 cm, peso de 20 a 300 kg, año desde 1900', error: true });
+  if (!form || !saved)
+    return error ? <InlineError text={error.text} onRetry={error.retry} /> : <Label muted>Perfil: leyendo…</Label>;
+
+  const fieldErrors = profileFormErrors(form);
+  const changed = JSON.stringify(form) !== JSON.stringify(saved);
+  const save = () => {
+    const change = parseProfileForm(form);
+    if (!change) return;
     setBusy(true);
-    setMessage(undefined);
-    profile(session, change).then(
-      saved => {
-        show(saved);
-        setMessage({ text: 'Guardado' });
-      },
-      (failure: unknown) => setMessage({ text: `No se guardó: ${errorText(failure)}`, error: true }),
-    ).finally(() => setBusy(false));
+    setError(undefined);
+    profile(session, change)
+      .then(
+        (p) => {
+          show(p);
+          notify('Perfil guardado');
+        },
+        (failure: unknown) => {
+          log(`Perfil: ${errorText(failure)}`);
+          setError({ text: `No se guardó el perfil. ${errorText(failure)}`, retry: save });
+        },
+      )
+      .finally(() => setBusy(false));
   };
 
   const input = [styles.input, { backgroundColor: colors.surface2, color: colors.text }];
   return (
-    <Card>
-      <Label size="note" muted>
-        Perfil
-      </Label>
-      {form && (
-        <>
-          {FIELDS.map(({ key, label, keyboard }) => (
-            <View key={key}>
-              <Label size="note" muted>
-                {label}
-              </Label>
-              <TextInput
-                style={input}
-                accessibilityLabel={label}
-                keyboardType={keyboard}
-                value={form[key]}
-                onChangeText={text => setForm({ ...form, [key]: text })}
-              />
-            </View>
-          ))}
+    <Disclosure title="Perfil" summary={summary(saved)}>
+      {FIELDS.map(({ key, label, keyboard }) => (
+        <View key={key}>
           <Label size="note" muted>
-            Sexo
+            {label}
           </Label>
-          <Segmented label="Sexo" options={SEXES} value={form.sex} onChange={sex => setForm({ ...form, sex })} />
-          <Action title="Guardar" onPress={() => save(form)} disabled={busy} />
-        </>
-      )}
-      {message && <Label color={message.error ? colors.error : colors.text2}>{message.text}</Label>}
+          <TextInput
+            style={input}
+            accessibilityLabel={label}
+            accessibilityHint={fieldErrors[key]}
+            keyboardType={keyboard}
+            value={form[key]}
+            onChangeText={(text) => setForm({ ...form, [key]: text })}
+          />
+          {fieldErrors[key] && (
+            <Label size="note" color={colors.error}>
+              {fieldErrors[key]}
+            </Label>
+          )}
+        </View>
+      ))}
+      <Label size="note" muted>
+        Sexo
+      </Label>
+      <Segmented label="Sexo" options={SEXES} value={form.sex} onChange={(sex) => setForm({ ...form, sex })} />
+      <Action
+        title={busy ? 'Guardando…' : 'Guardar'}
+        onPress={save}
+        disabled={busy || !changed || Object.keys(fieldErrors).length > 0}
+      />
+      {error && <InlineError text={error.text} onRetry={error.retry} />}
       <Label size="note" muted>
         Solo en tu cuenta: no se manda a la pulsera. Lo vacío queda sin dato.
       </Label>
-    </Card>
+    </Disclosure>
   );
 }
 

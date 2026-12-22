@@ -17,6 +17,7 @@ import { PairScreen } from './PairScreen';
 import { Settings } from './Settings';
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
+import { NoticeHost } from './ui';
 import { refreshLocation, weatherEnabled } from './weather';
 
 type Tab = 'today' | 'history' | 'workouts' | 'settings';
@@ -137,7 +138,7 @@ export default function Root() {
     <ThemeContext.Provider value={{ colors, theme, setTheme }}>
       <View style={[styles.fill, { backgroundColor: colors.page }]}>
         <StatusBar style={colors === colorsFor('dark', null) ? 'light' : 'dark'} />
-        <View style={styles.fill}>{body()}</View>
+        <NoticeHost>{body()}</NoticeHost>
         {tab && (
           <View style={[styles.tabs, { backgroundColor: colors.surface }]} accessibilityRole="tablist">
             {TABS.map((t) => {
