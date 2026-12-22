@@ -310,8 +310,9 @@ test('the sync status leaves out what never arrived instead of a null or a 0', (
 
 test('a workout says its confirmed type and its duration with seconds', () => {
   assert.equal(workoutName(140), 'Levantamiento de pesas');
-  assert.equal(workoutName(2), 'Tipo sin confirmar');
-  assert.equal(workoutName(undefined), 'Tipo sin confirmar');
+  assert.equal(workoutName(2), 'Caminata al aire libre');
+  assert.equal(workoutName(144), 'Tipo desconocido (código 144)');
+  assert.equal(workoutName(undefined), 'Tipo sin dato');
   assert.equal(workoutDuration(1113), '18 min 33 s');
   assert.equal(workoutDuration(3910), '1 h 05 min 10 s');
   assert.equal(workoutDistance(110), '0,11\u00a0km');
