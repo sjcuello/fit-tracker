@@ -13,7 +13,7 @@
 
 ## 4. Cierre
 
-- [ ] 4.1 `docs/PROGRESS.md` y mensaje de commit.
+- [x] 4.1 `docs/PROGRESS.md` y mensaje de commit.
 
 ## Notas (22/12)
 

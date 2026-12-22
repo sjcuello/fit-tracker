@@ -17,14 +17,15 @@
 
 ## 4. Verificación en el teléfono (moto g84)
 
-- [ ] 4.1 Instalar y revisar: 12 semanas con la actual a la derecha, la tira de esta semana con el círculo del 22/12, las zonas de las pesas y de las caminatas del 22/12 y la FC máxima con su fuente. Lo que no haya en los datos (semana pasada con entrenamientos, sin año de nacimiento): `blocked/unverified` o probado en el emulador, dicho así.
+- [x] 4.1 Instalar y revisar: 12 semanas con la actual a la derecha, la tira de esta semana con el círculo del 22/12, las zonas de las pesas y de las caminatas del 22/12 y la FC máxima con su fuente. Lo que no haya en los datos (semana pasada con entrenamientos, sin año de nacimiento): `blocked/unverified` o probado en el emulador, dicho así.
 
 ## 5. Cierre
 
-- [ ] 5.1 `docs/PROGRESS.md`, `docs/DEVICE_CAPABILITIES.md` si cambia algo de la pulsera (no se espera) y mensaje de commit.
+- [x] 5.1 `docs/PROGRESS.md`, `docs/DEVICE_CAPABILITIES.md` si cambia algo de la pulsera (no se espera) y mensaje de commit.
 
 ## Notas (22/12)
 
 - `packages/algorithms` creado (`recovery-index` todavía no lo había creado): 4 pruebas. Storage: 72 pruebas (nuevas: `readWorkoutMinutes`, semana domingo → lunes). `pnpm typecheck` y `pnpm lint` en verde.
 - En el moto g84: 12 semanas con la actual a la derecha ("semana del 21/12 al 27/12: 88 min, 3 entrenamientos"), tira con el lunes 21 en gris, el martes 22 grande y los días que no pasaron sin punto. Sin año de nacimiento en el teléfono, el detalle de las pesas dice cómo cargarlo y la línea sale sin zonas.
 - Pendiente de 4.1: el Perfil de la cuenta de Santiago no tiene año de nacimiento; las zonas con datos reales se ven cuando lo cargue (no lo cargo yo: es un dato suyo).
+- Con el año de nacimiento cargado (22/12, 17:18): FC máxima 186, estimada por edad (ninguna FC observada la supera). Caminata de 14:28: 2 min en zona 1 (93–111 lpm) y 11 debajo de zona 1; caminata de 14:50: 56 min debajo de zona 1. Se corrigió en el momento que la línea casi no se veía en entrenamientos suaves (tono de zona 1 muy claro): debajo de zona 1 va en gris, y las zonas, del 45 al 100 % del rojo. Semana con un entrenamiento por encima de zona 1 para ver más colores: sin datos todavía.

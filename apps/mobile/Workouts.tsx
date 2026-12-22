@@ -232,12 +232,6 @@ export function Workouts() {
             <Label>
               {weekName(loaded.weeks[week].from)}: {daySummary(loaded.weeks[week])}
             </Label>
-            {loaded.max && loaded.weeks[week].workouts.length > 0 && (
-              <>
-                <Intensity minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)} max={loaded.max.bpm} />
-                <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
-              </>
-            )}
             <View style={styles.days}>
               {weekDays.map((d, i) => {
                 const index = week * 7 + i;
@@ -276,6 +270,12 @@ export function Workouts() {
             <Label size="note" muted>
               Tocá una semana o un día. Cuanto más grande el círculo, más minutos; un punto gris es un día sin entrenamientos.
             </Label>
+            {loaded.max && loaded.weeks[week].workouts.length > 0 && (
+              <>
+                <Intensity minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)} max={loaded.max.bpm} />
+                <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
+              </>
+            )}
           </Card>
           <Label size="title">{dayName(day.from, 'long')}</Label>
           {day.workouts.length === 0 ? (
@@ -385,7 +385,7 @@ function WorkoutDetail({ workout: w, deviceId, max, color }: { workout: StoredWo
 const GRID = 10;
 const LEFT = 32;
 /** Zones 1 to 5 as a sequential ramp of the heart colour: ordered, and the zone bar also says them in numbers. */
-const ZONE_OPACITY = [0.25, 0.4, 0.6, 0.8, 1] as const;
+const ZONE_OPACITY = [0.45, 0.6, 0.75, 0.88, 1] as const;
 
 /**
  * The heart rate of each minute of the workout as a line, from the band's per-minute records, each stretch in the
@@ -419,7 +419,11 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
   const plot = width - LEFT;
   const x = (i: number) => LEFT + (count === 1 ? plot / 2 : (i / (count - 1)) * plot);
   const y = (bpm: number) => 6 + (1 - (bpm - bottom) / (top - bottom)) * (BAR_HEIGHT - 12);
-  const opacity = (s: HeartRateSpan) => (max ? ZONE_OPACITY[Math.max(1, zoneOf(minuteHeartRate(s), max.bpm)) - 1] : 1);
+  /** The colour of a minute: its zone's shade of the heart colour, grey below zone 1, plain heart colour without zones. */
+  const paint = (s: HeartRateSpan) => {
+    const zone = max ? zoneOf(minuteHeartRate(s), max.bpm) : 5;
+    return zone === 0 ? { color: colors.text2, opacity: 1 } : { color: colors.heart, opacity: ZONE_OPACITY[zone - 1] };
+  };
   const zones = max && zoneMinutes(shown, max.bpm, count);
   return (
     <>
@@ -449,7 +453,7 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
               const after = byMinute.get(i + 1);
               // A minute alone between gaps is a dot; otherwise a stretch from the minute before, in this minute's zone.
               if (!before && !(after && i + 1 < count))
-                return <Circle key={i} cx={x(i)} cy={y(minuteHeartRate(s))} r={3} fill={colors.heart} fillOpacity={opacity(s)} />;
+                return <Circle key={i} cx={x(i)} cy={y(minuteHeartRate(s))} r={3} fill={paint(s).color} fillOpacity={paint(s).opacity} />;
               return (
                 <G key={i}>
                   {before && (
@@ -458,8 +462,8 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
                       y1={y(minuteHeartRate(before))}
                       x2={x(i)}
                       y2={y(minuteHeartRate(s))}
-                      stroke={colors.heart}
-                      strokeOpacity={opacity(s)}
+                      stroke={paint(s).color}
+                      strokeOpacity={paint(s).opacity}
                       strokeWidth={2.5}
                       strokeLinecap="round"
                     />
@@ -564,14 +568,14 @@ function Zones({ zones, max }: { zones: ZoneMinutes; max: MaxHeartRate }) {
       {total > 0 && (
         <View style={[styles.stack, { backgroundColor: colors.missing }]}>
           {rows.map(([name, n, o]) =>
-            n > 0 ? <View key={name} style={{ flex: n, backgroundColor: colors.heart, opacity: o || 0.1 }} /> : null,
+            n > 0 ? <View key={name} style={{ flex: n, backgroundColor: o ? colors.heart : colors.text2, opacity: o || 1 }} /> : null,
           )}
         </View>
       )}
       {rows.map(([name, n, o]) => (
         <View key={name} style={styles.row}>
           <View style={styles.legend}>
-            <View style={[styles.swatch, { backgroundColor: o ? colors.heart : colors.missing, opacity: o || 1 }]} />
+            <View style={[styles.swatch, { backgroundColor: o ? colors.heart : colors.text2, opacity: o || 1 }]} />
             <Label size="note" muted>
               {name}
             </Label>
