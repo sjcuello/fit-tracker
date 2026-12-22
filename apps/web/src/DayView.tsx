@@ -102,7 +102,19 @@ export function DayView({ data }: { data: DayData }) {
           }
         />
         <Tile
-          label={<a href="#sueno">Sueño</a>}
+          label={
+            <a
+              href="#sueno"
+              // The hash is the route: scroll to the section instead of navigating.
+              onClick={e => {
+                e.preventDefault();
+                const sleep = document.getElementById('sueno');
+                sleep?.scrollIntoView({ block: 'start' });
+                sleep?.focus({ preventScroll: true });
+              }}>
+              Sueño
+            </a>
+          }
           value={
             night &&
             duration(Date.parse(night.endAt) - Date.parse(night.startAt))

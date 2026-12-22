@@ -102,6 +102,9 @@ function Login(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [shown, setShown] = useState(false);
+  useEffect(() => {
+    document.title = 'Entrar · Fit Tracker';
+  }, []);
   /** `missing`: what a 404 means, when the route exists only in some modes. */
   const enter = async (
     open: () => Promise<Session>,
@@ -368,16 +371,20 @@ function Dashboard(props: {
     ...(DEV ? [['desarrollo', 'Desarrollo'] as [Section, string]] : []),
   ];
   const real = devices.filter(d => sourceOf(d) !== 'simulator');
+  const sectionName = sections.find(([s]) => s === route.section)?.[1];
+  useEffect(() => {
+    document.title = `${sectionName} · Fit Tracker`;
+  }, [sectionName]);
 
   return (
     <>
-      {source === 'simulator' && (
-        <p className="simulated">
-          <span aria-hidden="true">⚠</span> Datos simulados: son inventados, no
-          son mediciones de nadie.
-        </p>
-      )}
       <header className="bar">
+        {source === 'simulator' && (
+          <p className="simulated">
+            <span aria-hidden="true">⚠</span> Datos simulados: son inventados,
+            no son mediciones de nadie.
+          </p>
+        )}
         <div className="bar-inner">
           <strong className="brand">Fit Tracker</strong>
           <nav aria-label="Secciones">

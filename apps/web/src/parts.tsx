@@ -19,7 +19,10 @@ export function Tile(props: {
     <div className="tile">
       <dt>{props.label}</dt>
       <dd>
-        <span className="value">{props.value === undefined ? '—' : emphasize(props.value)}</span>
+        <span className="value">
+          {/* The dash is only visual: "Sin datos" below says it. */}
+          {props.value === undefined ? <span aria-hidden="true">—</span> : emphasize(props.value)}
+        </span>
         <small>{props.value === undefined ? MISSING : props.detail}</small>
       </dd>
     </div>

@@ -12,7 +12,7 @@ export const SEEDS = '../../infra/db/seeds';
 // The development server of docker-compose.yml, unless another one is given.
 const SERVER =
   process.env['TEST_DATABASE_SERVER'] ??
-  'postgres://fit_tracker:fit_tracker_dev@127.0.0.1:5432';
+  'postgres://fit_tracker:fit_tracker_dev@127.0.0.1:5434';
 
 /** Recreates an empty database of its own for a test file; never the development one. */
 export async function freshDatabase(name: string): Promise<string> {

@@ -213,13 +213,24 @@ nav a[aria-current='page'] {
   opacity: 0;
   cursor: pointer;
 }
-.when:has(input:focus-visible) {
+.when:focus-within {
   outline: 2px solid var(--action);
   outline-offset: 4px;
   border-radius: 8px;
 }
 .today {
   color: var(--action);
+}
+/* While typing a date the field shows what is being typed, over the title. */
+.when input:focus {
+  opacity: 1;
+  background: var(--surface);
+  border: 0;
+}
+.tile dt a {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
 }
 .segmented {
   display: inline-flex;

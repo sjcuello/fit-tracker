@@ -27,7 +27,7 @@ Límite: una sentencia que no admite transacción (`CREATE INDEX CONCURRENTLY`) 
 
 ### Ejecución
 
-La API corre en la Mac, en `127.0.0.1:3000`; PostgreSQL en Docker, en `127.0.0.1:5432`. Nada queda expuesto a la red. Se compila con `tsc` porque los decoradores de Nest no corren con el type stripping de Node.
+La API corre en la Mac, en `127.0.0.1:3000`; PostgreSQL en Docker, en `127.0.0.1:5434` (5432 queda libre para otros proyectos). Nada queda expuesto a la red. Se compila con `tsc` porque los decoradores de Nest no corren con el type stripping de Node.
 
 ## Consecuencias
 

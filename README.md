@@ -132,6 +132,6 @@ docker stop ft-itest
 | Error 500 en una base nueva | Falta `pnpm db:migrate:local`                              |
 | Alice o Bob no existen      | Falta `pnpm db:seed:local`                                 |
 | Demasiados intentos         | Esperar 15 minutos o usar `pnpm user:password`             |
-| `port is already allocated` | Otra API, web o PostgreSQL usa el 3000, 5173 o 5432        |
+| `port is already allocated` | Otra API, web o PostgreSQL usa el 3000, 5173 o 5434        |
 | La API o la web no ven un cambio de `packages/contracts` | `docker compose restart api web` (no releen el contrato solas) |
 | Error 500 en todo después de cambiar una entidad | Falta aplicar su migración: `pnpm db:migrate:local` |
