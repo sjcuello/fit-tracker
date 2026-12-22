@@ -1,6 +1,6 @@
 ## 0. Bloqueo
 
-- [ ] 0.1 Santiago hace un entrenamiento y anota su pantalla de resumen; se compara con la lectura (`band-metrics-discovery` 1.4). El 21/12 Santiago decidió adelantar la parte de datos (1.x) sin esperar esto: calorías y distancia viajan como `*Raw`, sin convertir
+- [x] 0.1 Santiago hace un entrenamiento y anota su pantalla de resumen; se compara con la lectura (`band-metrics-discovery` 1.4). El 21/12 Santiago decidió adelantar la parte de datos (1.x) sin esperar esto: calorías y distancia viajan como `*Raw`, sin convertir. **Hecho el 22/12:** levantamiento de pesas de 18:33, 50 kcal, FC 61–84 (promedio 71); la lectura coincide y las calorías son kcal
 
 ## 1. Datos
 
@@ -17,4 +17,4 @@
 ## 3. Verificación
 
 - [x] 3.1 lint, typecheck, tests (simulador 8, storage 66) y 80 pruebas de integración
-- [ ] 3.2 El entrenamiento de 0.1 se ve igual en la pulsera, la app y la web
+- [x] 3.2 El entrenamiento de 0.1 se ve igual en la pulsera, la app y la web. 22/12: app (Historial) y web (Día) dicen "13:42 a 14:00 · 19 min · 0 pasos · FC 61–84"; la pulsera dice 18:33, porque la app y la web redondean a minutos
