@@ -1,7 +1,7 @@
 // Historial: the last week or month of the band, one row per local day, from this phone's database.
 // Missing days stay "Sin datos", never 0; averages only count days with data.
 
-import { kcal } from '@fit-tracker/contracts';
+import { kcal, workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { heartRateCoverage, readHours } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -33,12 +33,14 @@ interface DayRow {
   sleep?: number;
 }
 
-/** A workout as the band reported it; NULL = not measured. Calories and distance wait for workout-screens 0.1. */
+/** A workout as the band reported it; NULL = not measured. Distance waits for its unit (band-metrics-discovery 1.4). */
 interface WorkoutRow {
   start_at: number;
   end_at: number;
+  activity_code: number | null;
   duration_seconds: number | null;
   steps: number | null;
+  calories_raw: number | null;
   min_heart_rate: number | null;
   max_heart_rate: number | null;
 }
@@ -57,7 +59,7 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Worko
     [deviceId, from],
   );
   const workouts = await db.all<WorkoutRow>(
-    `SELECT start_at, end_at, duration_seconds, steps, min_heart_rate, max_heart_rate FROM workouts
+    `SELECT start_at, end_at, activity_code, duration_seconds, steps, calories_raw, min_heart_rate, max_heart_rate FROM workouts
      WHERE device_id = ? AND source = ? AND start_at >= ? ORDER BY start_at DESC`,
     [deviceId, source, from],
   );
@@ -84,14 +86,14 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Worko
   return { rows, workouts };
 }
 
-/** "44 min", "1 h 05": the band's duration, without the pauses. */
-const minutes = (seconds: number) => (seconds >= 3600 ? hm(seconds * 1000) : `${Math.round(seconds / 60)} min`);
-
 function workoutText(w: WorkoutRow): string {
   const day = new Date(w.start_at).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' });
   return [
     `${day}, ${time(w.start_at)} a ${time(w.end_at)}`,
-    w.duration_seconds === null ? 'duración sin dato' : minutes(w.duration_seconds),
+    workoutName(w.activity_code ?? undefined),
+    w.duration_seconds === null ? 'duración sin dato' : workoutDuration(w.duration_seconds),
+    // Unlike per-minute calories, a workout's already come in kcal.
+    w.calories_raw === null ? 'calorías sin dato' : `${w.calories_raw} kcal`,
     w.steps === null ? 'pasos sin dato' : `${w.steps.toLocaleString('es-AR')} pasos`,
     w.min_heart_rate === null || w.max_heart_rate === null ? 'FC sin dato' : `FC ${w.min_heart_rate}–${w.max_heart_rate} lpm`,
   ].join(' · ');
@@ -205,7 +207,7 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
               <Label key={w.start_at}>{workoutText(w)}</Label>
             ))}
             <Label size="note" muted>
-              Lo que informa la pulsera. Las calorías y la distancia se van a mostrar cuando se confirme su unidad contra la pantalla de la pulsera.
+              Lo que informa la pulsera. La distancia se va a mostrar cuando se confirme su unidad.
             </Label>
           </Card>
           <Label size="note" muted>

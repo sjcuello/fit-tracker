@@ -1,8 +1,11 @@
-import type { WorkoutItem } from '@fit-tracker/contracts';
+import {
+  workoutDuration,
+  workoutName,
+  type WorkoutItem,
+} from '@fit-tracker/contracts';
 
 import { localTime } from './day.ts';
 import { MISSING } from './parts.tsx';
-import { duration } from './sleep.ts';
 
 /** The workouts that started this day, as the band reported them. */
 export function WorkoutsView(props: {
@@ -14,10 +17,10 @@ export function WorkoutsView(props: {
   return (
     <section className="card" id="entrenamientos">
       <h2>Entrenamientos</h2>
-      {/* ponytail: calories and distance stay hidden until workout-screens 0.1 confirms their units. */}
+      {/* ponytail: distance stays hidden until a workout with distance confirms its unit (band-metrics-discovery 1.4). */}
       <p className="caption">
-        Los que empezaron este día. Las calorías y la distancia se van a mostrar
-        cuando se confirme su unidad contra la pantalla de la pulsera.
+        Los que empezaron este día, como los informa la pulsera. La distancia se
+        va a mostrar cuando se confirme su unidad.
       </p>
       {workouts.length === 0 ? (
         <p className="empty">
@@ -31,7 +34,9 @@ export function WorkoutsView(props: {
             <thead>
               <tr>
                 <th scope="col">Horario</th>
+                <th scope="col">Tipo</th>
                 <th scope="col">Duración</th>
+                <th scope="col">Calorías</th>
                 <th scope="col">Pasos</th>
                 <th scope="col">FC mínima y máxima</th>
               </tr>
@@ -42,10 +47,15 @@ export function WorkoutsView(props: {
                   <th scope="row">
                     {time(w.startAt)} a {time(w.endAt)}
                   </th>
+                  <td>{workoutName(w.activityCode)}</td>
                   <td>
                     {w.durationSeconds === undefined
                       ? MISSING
-                      : duration(w.durationSeconds * 1000)}
+                      : workoutDuration(w.durationSeconds)}
+                  </td>
+                  <td>
+                    {/* Unlike per-minute calories, a workout's already come in kcal. */}
+                    {w.caloriesRaw === undefined ? MISSING : `${w.caloriesRaw}\u00a0kcal`}
                   </td>
                   <td>{w.steps?.toLocaleString('es-AR') ?? MISSING}</td>
                   <td>

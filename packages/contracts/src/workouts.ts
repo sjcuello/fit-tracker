@@ -41,3 +41,22 @@ export type WorkoutQuery = z.infer<typeof workoutQuerySchema>;
 export type WorkoutItem = z.infer<typeof workoutItemSchema>;
 export type Workouts = z.infer<typeof workoutsSchema>;
 export type WorkoutDetail = z.infer<typeof workoutDetailSchema>;
+
+/** Only the codes checked against the band's own summary screen; Gadgetbridge's longer list is untested on the Band 10. */
+const WORKOUT_NAMES: Readonly<Record<number, string>> = {
+  140: 'Levantamiento de pesas',
+};
+
+/** The name of a confirmed activity code; anything else is said to be unconfirmed, never guessed. */
+export const workoutName = (code: number | undefined): string =>
+  (code !== undefined && WORKOUT_NAMES[code]) || 'Tipo sin confirmar';
+
+/** "18 min 33 s", "1 h 05 min 10 s": with seconds, as the band shows it. */
+export function workoutDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return h > 0
+    ? `${h} h ${String(m).padStart(2, '0')} min ${s} s`
+    : `${m} min ${s} s`;
+}
