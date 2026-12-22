@@ -15,6 +15,7 @@ import {
   type Notified,
   type WeatherAlert,
 } from '@fit-tracker/storage';
+import { dayAndHour } from '@fit-tracker/contracts';
 import * as Notifications from 'expo-notifications';
 
 import { log } from './log';
@@ -55,9 +56,9 @@ export async function allowAlertNotifications(ask: boolean): Promise<boolean> {
   return current.granted || (ask && (await Notifications.requestPermissionsAsync()).granted);
 }
 
-const until = (at: number) => new Date(at).toLocaleString('es-AR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+/** "Nivel grave, desde hoy 21:00 hasta mañana 02:59 (SMN)": 24 hours and relative to today (alert-times). */
 export const alertSummary = (alert: WeatherAlert) =>
-  `Nivel ${severityLabel(alert.severity)}, ${alert.onset && alert.onset > Date.now() ? `desde el ${until(alert.onset)} ` : ''}hasta el ${until(alert.expires)} (${alert.source})`;
+  `Nivel ${severityLabel(alert.severity)}, ${alert.onset && alert.onset > Date.now() ? `desde ${dayAndHour(alert.onset)} ` : ''}hasta ${dayAndHour(alert.expires)} (${alert.source})`;
 
 const fetchText = async (url: string) => {
   const response = await fetch(url);

@@ -19,3 +19,19 @@ export function shortTime(at: number, now = Date.now()): string {
   if (at >= yesterday && at < midnight) return `ayer ${hour(at)}`;
   return new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
 }
+
+const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const;
+
+/**
+ * A day and hour that may lie ahead (openspec/changes/alert-times): "hoy 20:59", "mañana 02:59", "ayer 22:10" or
+ * "el jue 24 02:59", with its article so it reads after "desde" or "hasta". 24 hours, built by hand.
+ */
+export function dayAndHour(at: number, now = Date.now()): string {
+  const today = new Date(now);
+  const start = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset).getTime();
+  if (at >= start(0) && at < start(1)) return `hoy ${hour(at)}`;
+  if (at >= start(1) && at < start(2)) return `mañana ${hour(at)}`;
+  if (at >= start(-1) && at < start(0)) return `ayer ${hour(at)}`;
+  const d = new Date(at);
+  return `el ${WEEKDAYS[d.getDay()]} ${d.getDate()} ${hour(at)}`;
+}
