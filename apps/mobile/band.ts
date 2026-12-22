@@ -548,6 +548,8 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
   const replies: string[] = [];
   let afterOff = 0;
   let off = false;
+  let seq = 1;
+  const reEnables: number[] = [];
   const stop = link.onUnsolicited((m) => {
     if (m.serviceId !== DVLITE_SERVICE_ID) return;
     if (m.commandId !== DVLITE_DATA_ID || m.kind !== 'tlv') {
@@ -568,13 +570,23 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
   const answers = answerBandRequests(link);
   const from = Date.now();
   try {
-    await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, 1, 'ENABLE'), sliced: true });
+    await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'ENABLE'), sliced: true });
     log('Acelerómetro: ENABLE enviado. Dejá la pulsera quieta sobre la mesa y girala 90° a los 30 s');
     onPhase('Acelerómetro: midiendo', from + ms);
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    // SAA re-enables the sensor after 10 s without samples: the Band 10 stops by itself at ~25 s.
+    while (Date.now() - from < ms) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const last = pushes.at(-1)?.at ?? from;
+      if (Date.now() - last < 10_000 || Date.now() - (reEnables.at(-1) ?? 0) < 10_000 || Date.now() - from >= ms) continue;
+      reEnables.push(Date.now());
+      // A repeated ENABLE is refused (7f = 0x186A4) while the band thinks the sensor is on: cycle it.
+      await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'DISABLE'), sliced: true });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'ENABLE'), sliced: true });
+    }
   } finally {
     await link
-      .send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, 2, 'DISABLE'), sliced: true })
+      .send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'DISABLE'), sliced: true })
       .catch((e: unknown) => log(`Acelerómetro: DISABLE sin enviar (${errorText(e)})`, { error: true }));
     off = true;
     await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -593,10 +605,11 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
   log(`Acelerómetro: ${pushes.length} paquetes, ${samples} muestras; ${span ? `${(samples / span).toFixed(1)} Hz según el reloj de la pulsera` : 'sin frecuencia'}; ${afterOff} paquetes después del DISABLE`, {
     detail: [
       ...windows,
+      `reactivaciones: ${reEnables.length ? reEnables.map((t) => `${Math.round((t - from) / 1000)} s`).join(', ') : 'ninguna'}`,
       `contador: ${pushes[0]?.counter ?? '—'} a ${pushes.at(-1)?.counter ?? '—'}`,
       `último paquete a los ${pushes.length ? Math.round((pushes.at(-1)!.at - from) / 1000) : '—'} s; largos: ${[...new Set(pushes.map((p) => p.length))].join(', ') || '—'} B`,
       ...raw.map((r) => `crudo ${r}`),
-      `respuestas de 0x30: ${replies.length ? replies.slice(0, 4).join(' · ') : 'ninguna'}`,
+      `respuestas de 0x30: ${replies.length ? replies.slice(0, 8).join(' · ') : 'ninguna'}`,
     ],
     error: pushes.length === 0,
   });
