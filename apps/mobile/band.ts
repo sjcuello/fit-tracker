@@ -518,3 +518,86 @@ export async function rriTest(
   await new Promise((resolve) => setTimeout(resolve, baselineMs));
   await battery('después de la línea base');
 }
+
+const DVLITE_SERVICE_ID = 0x30;
+const DVLITE_DATA_ID = 0x01;
+const DVLITE_CONTROL_ID = 0x02;
+const ACCELEROMETER = 33;
+/** MID; HIGH is unknown for the accelerometer (raw-signals-lab design). */
+const DVLITE_RATE_MID = 2;
+/** m/s² per LSB as Band 9 reports it (SAA DvLiteSensor.java); unverified on Band 10. */
+const BAND9_ACC_SCALE = 0.0023928226;
+
+// ponytail: inline until A1 passes; then port DvLiteSensor to packages/protocols with tests (raw-signals-lab design).
+/** DMSDP SET_PARAMETER as SAA sends it: TLV 0x01 = 00 02 + ASCII text ending in \0. */
+function dvLiteControl(sensorId: number, seq: number, method: 'ENABLE' | 'DISABLE'): Tlv {
+  const body = `msdp_trigger_method: ${method}`;
+  const text =
+    `SET_PARAMETER * DMSDP/1.0\r\nServiceType: 2048\r\nDataSessionID: ${sensorId}\r\nCSeq: ${seq}\r\nDataVersion: 2\r\n` +
+    `Rate: ${DVLITE_RATE_MID}\r\nContent-Type: text/parameters\r\nContent-Length: ${body.length}\r\n\r\n${body}\0`;
+  return [{ tag: 0x01, value: Uint8Array.from([0x00, 0x02, ...Array.from(text, (c) => c.charCodeAt(0))]) }];
+}
+
+/**
+ * Raw-signals lab A1, opt-in: turns the accelerometer on for `ms` (a new write path, DvLite 0x30/0x02) and off in
+ * `finally`, then waits 5 s to see that the stream stops. Logs replies, rate, scale and the dominant axis every 10 s.
+ */
+export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (title: string, until: number) => void) {
+  const pushes: { at: number; counter: number; epoch: number; xyz: number[]; length: number }[] = [];
+  const raw: string[] = [];
+  const replies: string[] = [];
+  let afterOff = 0;
+  let off = false;
+  const stop = link.onUnsolicited((m) => {
+    if (m.serviceId !== DVLITE_SERVICE_ID) return;
+    if (m.commandId !== DVLITE_DATA_ID || m.kind !== 'tlv') {
+      const body = m.kind === 'tlv' ? m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') : `raw ${m.payload.length}`;
+      return void replies.push(`${hex(m.serviceId)}/${hex(m.commandId)} ${body.slice(0, 120)}`);
+    }
+    const value = m.tlv.find((e) => e.tag === 0x01)?.value;
+    if (!value || value.length < 17 + 6 || value[0] !== ACCELEROMETER) return;
+    if (off) return void afterOff++;
+    // The Band 9 layout is unverified on Band 10: keep the first packets as they came.
+    if (raw.length < 3) raw.push(`${value.length} B: ${Array.from(value.slice(0, 48), hex).join('')}`);
+    const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
+    const u64 = (at: number) => view.getUint32(at) * 2 ** 32 + view.getUint32(at + 4);
+    const xyz: number[] = [];
+    for (let at = 17; at + 6 <= value.length; at += 2) xyz.push(view.getInt16(at, true));
+    pushes.push({ at: Date.now(), counter: u64(1), epoch: u64(9), xyz, length: value.length });
+  });
+  const answers = answerBandRequests(link);
+  const from = Date.now();
+  try {
+    await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, 1, 'ENABLE'), sliced: true });
+    log('Acelerómetro: ENABLE enviado. Dejá la pulsera quieta sobre la mesa y girala 90° a los 30 s');
+    onPhase('Acelerómetro: midiendo', from + ms);
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  } finally {
+    await link
+      .send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, 2, 'DISABLE'), sliced: true })
+      .catch((e: unknown) => log(`Acelerómetro: DISABLE sin enviar (${errorText(e)})`, { error: true }));
+    off = true;
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    stop();
+    answers.stop();
+  }
+  const samples = pushes.reduce((n, p) => n + Math.floor(p.xyz.length / 3), 0);
+  const span = pushes.length > 1 ? (pushes.at(-1)!.epoch - pushes[0].epoch) / 1000 : 0;
+  const windows = Array.from({ length: Math.ceil(ms / 10_000) }, (_, i) => {
+    const xyz = pushes.filter((p) => Math.floor((p.at - from) / 10_000) === i).flatMap((p) => p.xyz);
+    if (xyz.length < 3) return `${i * 10}–${i * 10 + 10} s: sin muestras`;
+    const mean = [0, 1, 2].map((axis) => (xyz.filter((_, j) => j % 3 === axis).reduce((a, b) => a + b, 0) / (xyz.length / 3)) * BAND9_ACC_SCALE);
+    const dominant = 'xyz'[mean.reduce((best, v, j) => (Math.abs(v) > Math.abs(mean[best]) ? j : best), 0)];
+    return `${i * 10}–${i * 10 + 10} s: x ${mean[0].toFixed(2)} y ${mean[1].toFixed(2)} z ${mean[2].toFixed(2)} m/s², |a| ${Math.hypot(...mean).toFixed(2)}, eje ${dominant}`;
+  });
+  log(`Acelerómetro: ${pushes.length} paquetes, ${samples} muestras; ${span ? `${(samples / span).toFixed(1)} Hz según el reloj de la pulsera` : 'sin frecuencia'}; ${afterOff} paquetes después del DISABLE`, {
+    detail: [
+      ...windows,
+      `contador: ${pushes[0]?.counter ?? '—'} a ${pushes.at(-1)?.counter ?? '—'}`,
+      `último paquete a los ${pushes.length ? Math.round((pushes.at(-1)!.at - from) / 1000) : '—'} s; largos: ${[...new Set(pushes.map((p) => p.length))].join(', ') || '—'} B`,
+      ...raw.map((r) => `crudo ${r}`),
+      `respuestas de 0x30: ${replies.length ? replies.slice(0, 4).join(' · ') : 'ninguna'}`,
+    ],
+    error: pushes.length === 0,
+  });
+}

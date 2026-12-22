@@ -27,7 +27,7 @@ import { errorText, noDataYet, readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, rriTest, withBand } from './band';
+import { accelerometerTest, calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, rriTest, withBand } from './band';
 import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
 import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
@@ -264,6 +264,25 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
+  /** Raw-signals lab A1, opt-in: a new write path, the accelerometer stream (DvLite). */
+  function confirmAccelerometer(device: ScanResult) {
+    Alert.alert(
+      'Prueba de acelerómetro (60 s)',
+      'Enciende 60 s el acelerómetro de la pulsera por un camino nuevo, que nunca se probó en la Band 10, y lo apaga al final. Dejá la pulsera quieta sobre la mesa y girala 90° a los 30 s.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Empezar',
+          onPress: () =>
+            void withLink(device, 'Prueba de acelerómetro', async (link) => {
+              await openSession(link, device.address);
+              await accelerometerTest(link, 60_000, (phase, until) => setRunning({ title: phase, until }));
+            }),
+        },
+      ],
+    );
+  }
+
   /** Configuration write, only from the confirmed button: the forecast is fetched first, then written to the band. */
   async function sendWeatherNow(device: ScanResult) {
     const report = await fetchWeather();
@@ -416,6 +435,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('Desactivar estrés', (d) => confirmStress(d, false))}
         {write('Prueba RRI 5 min', (d) => confirmRri(d, 5, 0))}
         {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
+        {write('Prueba de acelerómetro (60 s)', confirmAccelerometer)}
         {write('Configuración inicial', confirmSetup)}
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>
