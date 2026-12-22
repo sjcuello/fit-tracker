@@ -55,3 +55,17 @@ test('workoutDays groups by start day, adds the band durations and marks a day m
   );
   assert.deepEqual(workoutDays([workout(1, null)], [0]).map((d) => [d.seconds, d.incomplete]), [[undefined, true]]);
 });
+
+test('workoutDays adds the band kcal and marks a day missing some, never counting the missing as 0', () => {
+  const kcal = (startHour: number, calories: number | null): StoredWorkout => ({ ...workout(startHour, 60), calories_raw: calories });
+  const days = workoutDays([kcal(1, 120), kcal(2, 50), kcal(30, null), kcal(31, 35)], [0, 24 * HOUR, 48 * HOUR]);
+  assert.deepEqual(
+    days.map((d) => [d.calories, d.caloriesIncomplete]),
+    [
+      [170, false],
+      [35, true],
+      [undefined, false],
+    ],
+  );
+  assert.deepEqual(workoutDays([kcal(1, null)], [0]).map((d) => [d.calories, d.caloriesIncomplete]), [[undefined, true]]);
+});

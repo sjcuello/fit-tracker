@@ -46,6 +46,7 @@ const HOUR = 3_600_000;
 /** One column of the heart rate chart. */
 const HEART_SPAN = 15 * 60_000;
 const CHART_HEIGHT = 120;
+const HOURS = ['00', '06', '12', '18', '24'];
 /** Below this, the band should be charged soon. */
 const LOW_BATTERY = 20;
 
@@ -493,20 +494,8 @@ function Stages({ stages }: { stages?: StageShare[] }) {
   );
 }
 
-/** A day chart: the scale on the left, the columns, and the hours below (the whole day unless `hours` says otherwise). */
-export function DayChart({
-  label,
-  top,
-  bottom,
-  hours = ['00', '06', '12', '18', '24'],
-  children,
-}: {
-  label: string;
-  top: string;
-  bottom: string;
-  hours?: readonly string[];
-  children: ReactNode;
-}) {
+/** A day chart: the scale on the left, the columns, and the hours below. */
+function DayChart({ label, top, bottom, children }: { label: string; top: string; bottom: string; children: ReactNode }) {
   return (
     <View accessible accessibilityLabel={label} style={styles.chart}>
       <View style={styles.chartScale}>
@@ -520,7 +509,7 @@ export function DayChart({
       <View style={{ flex: 1 }}>
         <View style={[styles.chartArea, { height: CHART_HEIGHT }]}>{children}</View>
         <View style={styles.chartHours}>
-          {hours.map((hour) => (
+          {HOURS.map((hour) => (
             <Label key={hour} size="note" muted>
               {hour}
             </Label>

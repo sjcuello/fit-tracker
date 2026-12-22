@@ -1,12 +1,13 @@
 // Ejercicio: the band's workouts of the last 7 days, minutes per day on top and the chosen day below
-// (openspec/changes/workout-tab). From this phone's database; what the band did not send says so, never 0.
+// (openspec/changes/workout-tab, workout-list-compact). From this phone's database; what the band did not send says so, never 0.
 
 import { workoutDistance, workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { readHeartRate, readWorkouts, workoutDays, type HeartRateSpan, type WorkoutDay, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
 
-import { DayChart, time } from './DayScreen';
+import { time } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
 import { DAY_KINDS, storedDevice } from './syncDay';
 import { useTheme } from './theme';
@@ -19,8 +20,7 @@ const NO_DATA = 'Sin datos';
 
 interface Loaded {
   days: WorkoutDay[];
-  /** Heart rate of each minute of each workout, by its start. */
-  heart: Map<number, HeartRateSpan[]>;
+  deviceId: string;
 }
 
 async function load(): Promise<Loaded> {
@@ -32,9 +32,13 @@ async function load(): Promise<Loaded> {
     new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DAYS - 1 - i)).getTime(),
   );
   const workouts = await readWorkouts(db, deviceId, source, starts[0], Date.now() + 1);
-  const heart = new Map<number, HeartRateSpan[]>();
-  for (const w of workouts) heart.set(w.start_at, await readHeartRate(db, deviceId, source, w.start_at, w.end_at, MINUTE));
-  return { days: workoutDays(workouts, starts), heart };
+  return { days: workoutDays(workouts, starts), deviceId };
+}
+
+/** The heart rate of each minute of one workout, read when it is first opened, not when the tab opens. */
+async function loadHeart(deviceId: string, w: StoredWorkout): Promise<HeartRateSpan[]> {
+  const { database, source } = DAY_KINDS.band;
+  return readHeartRate(await openLocalDatabase(database), deviceId, source, w.start_at, w.end_at, MINUTE);
 }
 
 const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
@@ -46,15 +50,45 @@ const daySummary = (day: WorkoutDay) =>
     : `${day.seconds === undefined ? 'duración sin datos' : minutes(day.seconds)}${day.incomplete ? ' (falta la duración de alguno)' : ''}, ${
         day.workouts.length === 1 ? '1 entrenamiento' : `${day.workouts.length} entrenamientos`
       }`;
+const kcalSummary = (day: WorkoutDay) =>
+  `${day.calories === undefined ? 'kcal sin datos' : `${day.calories} kcal`}${day.caloriesIncomplete && day.calories !== undefined ? ' (falta la de alguno)' : ''}`;
+/** "3 × Caminata al aire libre · 1 × Levantamiento de pesas", in the order each type first appears. */
+const typeSummary = (day: WorkoutDay) => {
+  const counts = new Map<string, number>();
+  for (const w of day.workouts) {
+    const name = workoutName(w.activity_code ?? undefined);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts].map(([name, n]) => `${n} × ${name}`).join(' · ');
+};
 
 export function Workouts() {
   const { colors } = useTheme();
   const [loaded, setLoaded] = useState<Loaded>();
   const [chosen, setChosen] = useState(DAYS - 1);
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState<string>();
 
+  /** Choosing a day closes every workout, except a day's only one, which starts open. */
+  const choose = (days: WorkoutDay[], i: number) => {
+    setChosen(i);
+    setOpen(new Set(days[i].workouts.length === 1 ? [days[i].workouts[0].start_at] : []));
+  };
+  const toggle = (start: number) =>
+    setOpen((was) => {
+      const now = new Set(was);
+      if (!now.delete(start)) now.add(start);
+      return now;
+    });
+
   useEffect(() => {
-    load().then(setLoaded, (failure: unknown) => setError(String(failure)));
+    load().then(
+      (data) => {
+        setLoaded(data);
+        choose(data.days, DAYS - 1);
+      },
+      (failure: unknown) => setError(String(failure)),
+    );
   }, []);
 
   const day = loaded?.days[chosen];
@@ -78,7 +112,7 @@ export function Workouts() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     accessibilityLabel={`${dayName(d.from, 'long')}: ${daySummary(d)}`}
-                    onPress={() => setChosen(i)}
+                    onPress={() => choose(loaded.days, i)}
                   >
                     <Label size="note" muted>
                       {d.seconds === undefined ? '' : `${d.incomplete ? '!' : ''}${Math.round(d.seconds / 60)}`}
@@ -105,10 +139,20 @@ export function Workouts() {
             </Label>
           </Card>
           <Label size="title">{dayName(day.from, 'long')}</Label>
-          <Label muted>{daySummary(day)}</Label>
-          {day.workouts.length === 0 && <Label muted>No hay entrenamientos este día.</Label>}
+          {day.workouts.length === 0 ? (
+            <Label muted>No hay entrenamientos este día.</Label>
+          ) : (
+            <>
+              <Label muted>
+                {daySummary(day)} · {kcalSummary(day)}
+              </Label>
+              <Label size="note" muted>
+                {typeSummary(day)}
+              </Label>
+            </>
+          )}
           {day.workouts.map((w) => (
-            <WorkoutCard key={w.start_at} workout={w} heart={loaded.heart.get(w.start_at) ?? []} />
+            <WorkoutRow key={w.start_at} workout={w} deviceId={loaded.deviceId} open={open.has(w.start_at)} onToggle={() => toggle(w.start_at)} />
           ))}
           <Label size="note" muted>
             Lo que informa la pulsera. Un entrenamiento cuenta en el día en que empezó, en la zona del teléfono.
@@ -119,8 +163,43 @@ export function Workouts() {
   );
 }
 
-function WorkoutCard({ workout: w, heart }: { workout: StoredWorkout; heart: HeartRateSpan[] }) {
+/** One line per workout; tapping it opens the band's values and the heart rate of each minute. */
+function WorkoutRow({ workout: w, deviceId, open, onToggle }: { workout: StoredWorkout; deviceId: string; open: boolean; onToggle: () => void }) {
+  const { colors } = useTheme();
+  const name = workoutName(w.activity_code ?? undefined);
+  const line = `${time(w.start_at)} · ${w.duration_seconds === null ? 'duración sin datos' : minutes(w.duration_seconds)} · ${
+    w.calories_raw === null ? 'kcal sin datos' : `${w.calories_raw} kcal`
+  }`;
+  return (
+    <Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${name}, ${line}`}
+        onPress={onToggle}
+        style={styles.head}
+      >
+        <View style={{ flex: 1 }}>
+          <Label>{name}</Label>
+          <Label size="note" muted>
+            {line}
+          </Label>
+        </View>
+        <Label muted>{open ? '▲' : '▼'}</Label>
+      </Pressable>
+      {open && <WorkoutDetail workout={w} deviceId={deviceId} color={colors.error} />}
+    </Card>
+  );
+}
+
+function WorkoutDetail({ workout: w, deviceId, color }: { workout: StoredWorkout; deviceId: string; color: string }) {
+  const [heart, setHeart] = useState<HeartRateSpan[]>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    loadHeart(deviceId, w).then(setHeart, (failure: unknown) => setError(String(failure)));
+  }, [deviceId, w]);
   const rows: [string, string][] = [
+    ['Horario', `${time(w.start_at)} a ${time(w.end_at)}`],
     ['Duración', w.duration_seconds === null ? NO_DATA : workoutDuration(w.duration_seconds)],
     // Unlike per-minute calories, a workout's already come in kcal.
     ['Calorías', w.calories_raw === null ? NO_DATA : `${w.calories_raw} kcal`],
@@ -129,11 +208,7 @@ function WorkoutCard({ workout: w, heart }: { workout: StoredWorkout; heart: Hea
     ['FC mínima y máxima', w.min_heart_rate === null || w.max_heart_rate === null ? NO_DATA : `${w.min_heart_rate}–${w.max_heart_rate} lpm`],
   ];
   return (
-    <Card>
-      <Label size="title">{workoutName(w.activity_code ?? undefined)}</Label>
-      <Label muted>
-        {time(w.start_at)} a {time(w.end_at)}
-      </Label>
+    <>
       {rows.map(([label, value]) => (
         <View key={label} style={styles.row}>
           <Label size="note" muted>
@@ -142,17 +217,28 @@ function WorkoutCard({ workout: w, heart }: { workout: StoredWorkout; heart: Hea
           <Label size="note">{value}</Label>
         </View>
       ))}
-      <HeartCurve workout={w} heart={heart} />
-    </Card>
+      {error && <Label color={color}>{error}</Label>}
+      {!error && !heart && (
+        <Label size="note" muted>
+          Cargando FC por minuto…
+        </Label>
+      )}
+      {heart && <HeartLine workout={w} heart={heart} />}
+    </>
   );
 }
 
+const GRID = 10;
+const LEFT = 32;
+
 /**
- * The heart rate of each minute of the workout, from the band's per-minute records; a minute without it is grey,
- * never 0. Labelled apart from the workout's own min–max, which comes from another record and may differ.
+ * The heart rate of each minute of the workout as a line, from the band's per-minute records. A minute without it
+ * breaks the line, never 0 and never bridged. Grid lines every 10 bpm. Labelled apart from the workout's own
+ * min–max, which comes from another record and may differ.
  */
-function HeartCurve({ workout, heart }: { workout: StoredWorkout; heart: HeartRateSpan[] }) {
+function HeartLine({ workout, heart }: { workout: StoredWorkout; heart: HeartRateSpan[] }) {
   const { colors } = useTheme();
+  const [width, setWidth] = useState(0);
   if (heart.length === 0)
     return (
       <Label size="note" muted>
@@ -161,42 +247,77 @@ function HeartCurve({ workout, heart }: { workout: StoredWorkout; heart: HeartRa
     );
   const low = Math.min(...heart.map((s) => s.min));
   const high = Math.max(...heart.map((s) => s.max));
-  const bottom = low - 5;
-  const range = high + 5 - bottom;
-  const y = (value: number) => ((value - bottom) / range) * BAR_HEIGHT;
-  const spans = Array.from({ length: Math.max(1, Math.ceil((workout.end_at - workout.start_at) / MINUTE)) }, (_, i) => workout.start_at + i * MINUTE);
+  const bottom = Math.floor(low / GRID) * GRID;
+  const top = Math.max(bottom + GRID, Math.ceil(high / GRID) * GRID);
+  const grid = Array.from({ length: (top - bottom) / GRID + 1 }, (_, i) => bottom + i * GRID);
+  // Only whole minutes: the last one usually starts a few seconds before the end and has no reading.
+  const count = Math.max(1, Math.floor((workout.end_at - workout.start_at) / MINUTE));
+  const plot = width - LEFT;
+  const x = (i: number) => LEFT + (count === 1 ? plot / 2 : (i / (count - 1)) * plot);
+  const y = (bpm: number) => 6 + (1 - (bpm - bottom) / (top - bottom)) * (BAR_HEIGHT - 12);
+  // Runs of consecutive minutes with a reading; a gap starts a new run.
+  const runs: { i: number; s: HeartRateSpan }[][] = [];
+  for (let i = 0; i < count; i++) {
+    const s = heart.find((h) => h.start === workout.start_at + i * MINUTE);
+    if (!s) runs.push([]);
+    else (runs.at(-1) ?? runs[runs.push([]) - 1]).push({ i, s });
+  }
+  const mid = (s: HeartRateSpan) => (s.min + s.max) / 2;
   return (
     <>
       <Label size="note" muted>
-        FC por minuto
+        FC por minuto (de los minutos guardados; puede no llegar a la mínima y máxima de arriba)
       </Label>
-      <DayChart
-        label={`FC por minuto durante el entrenamiento: de ${low} a ${high} lpm, ${heart.length} de ${spans.length} minutos con datos`}
-        top={String(high)}
-        bottom={String(low)}
-        hours={[time(workout.start_at), time(workout.end_at)]}
+      <View
+        accessible
+        accessibilityLabel={`FC por minuto durante el entrenamiento: de ${low} a ${high} lpm, ${heart.length} de ${count} minutos con datos`}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        style={{ height: BAR_HEIGHT, marginTop: 8 }}
       >
-        {spans.map((start) => {
-          const span = heart.find((s) => s.start === start);
-          return (
-            <View key={start} style={[styles.minute, !span && { backgroundColor: colors.missing }]}>
-              {span && (
-                <View
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: y(span.min),
-                    height: Math.max(3, y(span.max) - y(span.min)),
-                    borderRadius: 2,
-                    backgroundColor: colors.heart,
-                  }}
-                />
+        {width > LEFT && (
+          <Svg width={width} height={BAR_HEIGHT}>
+            {grid.map((bpm) => (
+              <G key={bpm}>
+                <Line x1={LEFT} x2={width} y1={y(bpm)} y2={y(bpm)} stroke={colors.missing} strokeWidth={1} />
+                <SvgText x={0} y={y(bpm) + 4} fontSize={11} fill={colors.text2}>
+                  {bpm}
+                </SvgText>
+              </G>
+            ))}
+            {runs
+              .filter((run) => run.length > 0)
+              .map((run) =>
+                run.length === 1 ? (
+                  <Circle key={run[0].i} cx={x(run[0].i)} cy={y(mid(run[0].s))} r={3} fill={colors.heart} />
+                ) : (
+                  <Polyline
+                    key={run[0].i}
+                    points={run.map(({ i, s }) => `${x(i)},${y(mid(s))}`).join(' ')}
+                    fill="none"
+                    stroke={colors.heart}
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                  />
+                ),
               )}
-            </View>
-          );
-        })}
-      </DayChart>
+            {/* A minute with more than one reading also shows its range. */}
+            {heart
+              .filter((s) => s.min !== s.max)
+              .map((s) => {
+                const i = (s.start - workout.start_at) / MINUTE;
+                return i < count ? <Line key={s.start} x1={x(i)} x2={x(i)} y1={y(s.min)} y2={y(s.max)} stroke={colors.heart} strokeWidth={1.5} /> : null;
+              })}
+          </Svg>
+        )}
+      </View>
+      <View style={[styles.row, { marginLeft: LEFT }]}>
+        <Label size="note" muted>
+          {time(workout.start_at)}
+        </Label>
+        <Label size="note" muted>
+          {time(workout.end_at)}
+        </Label>
+      </View>
     </>
   );
 }
@@ -209,5 +330,5 @@ const styles = StyleSheet.create({
   bar: { borderRadius: 4 },
   chosen: { fontWeight: '700' },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
-  minute: { flex: 1, marginHorizontal: 0.5, borderRadius: 2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
 });

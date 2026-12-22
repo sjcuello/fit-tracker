@@ -1,4 +1,4 @@
-// Workouts as the band reported them, read back for the screens (openspec/changes/workout-tab).
+// Workouts as the band reported them, read back for the screens (openspec/changes/workout-tab, workout-list-compact).
 
 import type { SqlDatabase } from './database.ts';
 import type { Source } from './repositories.ts';
@@ -32,6 +32,16 @@ export interface WorkoutDay {
   seconds?: number;
   /** Some workout of the day came without a duration: `seconds` adds only the others. */
   incomplete: boolean;
+  /** Of the band's kcal; each workout is its own total, so adding them is right. Undefined without one. */
+  calories?: number;
+  /** Some workout of the day came without kcal: `calories` adds only the others. */
+  caloriesIncomplete: boolean;
+}
+
+/** The sum of the values that came, undefined when none did, and whether some are missing. */
+function addUp(values: (number | null)[]): { sum?: number; missing: boolean } {
+  const known = values.filter((v): v is number => v !== null);
+  return { ...(known.length ? { sum: known.reduce((n, v) => n + v, 0) } : {}), missing: known.length < values.length };
 }
 
 /** The workouts of each day, by the day they started; `dayStarts` are the days' starts in order, the last one open-ended. */
@@ -39,12 +49,15 @@ export function workoutDays(workouts: readonly StoredWorkout[], dayStarts: reado
   return dayStarts.map((from, i) => {
     const to = dayStarts[i + 1] ?? Infinity;
     const own = workouts.filter((w) => w.start_at >= from && w.start_at < to);
-    const timed = own.filter((w) => w.duration_seconds !== null);
+    const seconds = addUp(own.map((w) => w.duration_seconds));
+    const calories = addUp(own.map((w) => w.calories_raw));
     return {
       from,
       workouts: own,
-      ...(timed.length ? { seconds: timed.reduce((n, w) => n + w.duration_seconds!, 0) } : {}),
-      incomplete: timed.length < own.length,
+      ...(seconds.sum === undefined ? {} : { seconds: seconds.sum }),
+      incomplete: seconds.missing,
+      ...(calories.sum === undefined ? {} : { calories: calories.sum }),
+      caloriesIncomplete: calories.missing,
     };
   });
 }
