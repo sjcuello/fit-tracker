@@ -47,7 +47,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
-import { pushWeather, readSetting, weatherIfDue, writeSetting } from './weather';
+import { fetchWeather, pushWeather, readSetting, weatherIfDue, writeSetting } from './weather';
 import { checkAlerts } from './weatherAlerts';
 import { setDevicePaired, storedSession } from './api';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeHashes, nativeRandomBytes, secureStore } from './modules/huawei-ble';
@@ -333,7 +333,7 @@ export async function configureSteps(
  * During an RR test the band asks for permission, weather and music and waits for an answer; this answers them as
  * Huawhoop does. `seen` counts every push by service/command: a diagnostic while the protocol is unverified.
  */
-function answerBandRequests(link: HuaweiLink) {
+function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
   const seen = new Map<string, { n: number; first: string }>();
   const stop = link.onUnsolicited((m) => {
     const key = `${hex(m.serviceId)}/${hex(m.commandId)}`;
@@ -353,7 +353,8 @@ function answerBandRequests(link: HuaweiLink) {
     }
     // Acks GB and Huawhoop send: weather request 0x0F/0x04 (unencrypted) and music status 0x25/0x01.
     const ok = Uint8Array.of(0x00, 0x01, 0x86, 0xa0);
-    if (m.serviceId === 0x0f && m.commandId === 0x04) {
+    if (m.serviceId === 0x0f && m.commandId === 0x04 && onWeatherRequest) onWeatherRequest();
+    else if (m.serviceId === 0x0f && m.commandId === 0x04) {
       link.send({ serviceId: 0x0f, commandId: 0x04, tlv: [{ tag: 0x01, value: ok }], sliced: true, encrypt: false }).catch(() => undefined);
     }
     if (m.serviceId === 0x25 && m.commandId === 0x01) {
@@ -456,8 +457,27 @@ const describeRri = (samples: { rri: number; sqi: number; at: number }[], pushes
  * Raw-signals lab, opt-in (R1/R2): opens the RR stream for `ms` (the same write as the stress calibration) and logs
  * coverage, SQI, gaps and battery; with `baselineMs`, then stays connected without the stream to compare the battery.
  */
-export async function rriTest(link: HuaweiLink, caps: Capabilities, ms: number, baselineMs: number, onPhase: (title: string, until: number) => void) {
+export async function rriTest(
+  link: HuaweiLink,
+  caps: Capabilities,
+  ms: number,
+  baselineMs: number,
+  onPhase: (title: string, until: number) => void,
+  answerWeather = false,
+) {
   if (!supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01)) return log('RRI: la pulsera no declara el comando, no se envió nada');
+  // Experiment (raw-signals-lab 1.4): answer the band's weather request with the weather instead of an ack.
+  const report = answerWeather ? await fetchWeather() : undefined;
+  if (answerWeather && !report) return log('RRI: sin clima para contestar, no se envió nada');
+  let weatherSends = 0;
+  let lastWeather = 0;
+  const sendWeather = () => {
+    // At most one send a minute: the requests come several times a second.
+    if (!report || Date.now() - lastWeather < 60_000) return;
+    lastWeather = Date.now();
+    weatherSends++;
+    void pushWeather(link, caps, report).catch((e: unknown) => log(`Clima sin enviar: ${errorText(e)}`, { error: true }));
+  };
   const battery = async (when: string) =>
     log(`Batería ${when}: ${await readBatteryPercent(link.exchange).then((p) => `${p ?? '?'} %`, (e: unknown) => `sin leer (${errorText(e)})`)}`);
   const setup = await setupNow(link, caps);
@@ -465,7 +485,7 @@ export async function rriTest(link: HuaweiLink, caps: Capabilities, ms: number, 
   await battery('antes');
   const samples: { rri: number; sqi: number; at: number }[] = [];
   const pushes: number[] = [];
-  const { seen, stop } = answerBandRequests(link);
+  const { seen, stop } = answerBandRequests(link, answerWeather ? sendWeather : undefined);
   const stopRri = link.onUnsolicited((m) => {
     if (m.serviceId !== RRI_TEST_SERVICE_ID || m.commandId !== RRI_DATA_ID || m.kind !== 'tlv') return;
     const at = Date.now();
@@ -488,6 +508,7 @@ export async function rriTest(link: HuaweiLink, caps: Capabilities, ms: number, 
   const until = Date.now();
   describeRri(samples, pushes, from, until);
   const others = [...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`);
+  if (answerWeather) log(`Clima enviado como respuesta: ${weatherSends} ${weatherSends === 1 ? 'vez' : 'veces'}`);
   log(`Aperturas: ${opens}. Otros paquetes de la pulsera: ${others.map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`, {
     detail: others.map(([k, { first }]) => `${k} primero: ${first}`),
   });
