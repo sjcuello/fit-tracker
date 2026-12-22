@@ -243,13 +243,13 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
   }
 
   /** Raw-signals lab (R1/R2), opt-in: the RR stream keeps the band's measuring screen on. */
-  function confirmRri(device: ScanResult, minutes: number, baselineMinutes: number, answerWeather = false) {
-    const title = `Prueba RRI ${minutes} min${answerWeather ? ', contestando el clima' : ''}`;
+  function confirmRri(device: ScanResult, minutes: number, baselineMinutes: number) {
+    const title = `Prueba RRI ${minutes} min`;
     Alert.alert(
       title,
       `Abre ${minutes} min la medición de RR de la pulsera (la misma de Calibrar estrés: pantalla encendida, quieto y sentado)` +
         `${baselineMinutes ? ` y después queda ${baselineMinutes} min conectada sin medir, para comparar la batería` : ''}` +
-        `${answerWeather ? '. Si la pulsera pide el clima, se lo manda (como mucho una vez por minuto)' : ''}. No cambia ningún ajuste.`,
+        '. Si la pulsera pide el clima, se lo manda (como mucho una vez por minuto). No cambia ningún ajuste.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -257,7 +257,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           onPress: () =>
             void withLink(device, title, async (link) => {
               const caps = await openSession(link, device.address);
-              await rriTest(link, caps, minutes * 60_000, baselineMinutes * 60_000, (phase, until) => setRunning({ title: phase, until }), answerWeather);
+              await rriTest(link, caps, minutes * 60_000, baselineMinutes * 60_000, (phase, until) => setRunning({ title: phase, until }));
             }),
         },
       ],
@@ -416,7 +416,6 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('Desactivar estrés', (d) => confirmStress(d, false))}
         {write('Prueba RRI 5 min', (d) => confirmRri(d, 5, 0))}
         {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
-        {write('Prueba RRI 5 min, contestando el clima', (d) => confirmRri(d, 5, 0, true))}
         {write('Configuración inicial', confirmSetup)}
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>

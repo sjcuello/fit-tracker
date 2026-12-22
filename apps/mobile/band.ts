@@ -463,12 +463,11 @@ export async function rriTest(
   ms: number,
   baselineMs: number,
   onPhase: (title: string, until: number) => void,
-  answerWeather = false,
 ) {
   if (!supportsCommand(caps, RRI_TEST_SERVICE_ID, 0x01)) return log('RRI: la pulsera no declara el comando, no se envió nada');
-  // Experiment (raw-signals-lab 1.4): answer the band's weather request with the weather instead of an ack.
-  const report = answerWeather ? await fetchWeather() : undefined;
-  if (answerWeather && !report) return log('RRI: sin clima para contestar, no se envió nada');
+  // An ack makes the band ask for the weather several times a second during the stream; the weather itself stops it
+  // (raw-signals-lab 1.4). Not in the 60 s stress calibration: the send pauses the RR for about a minute.
+  const report = await fetchWeather();
   let weatherSends = 0;
   let lastWeather = 0;
   const sendWeather = () => {
@@ -485,7 +484,8 @@ export async function rriTest(
   await battery('antes');
   const samples: { rri: number; sqi: number; at: number }[] = [];
   const pushes: number[] = [];
-  const { seen, stop } = answerBandRequests(link, answerWeather ? sendWeather : undefined);
+  // Without a forecast the band gets the ack, as before.
+  const { seen, stop } = answerBandRequests(link, report ? sendWeather : undefined);
   const stopRri = link.onUnsolicited((m) => {
     if (m.serviceId !== RRI_TEST_SERVICE_ID || m.commandId !== RRI_DATA_ID || m.kind !== 'tlv') return;
     const at = Date.now();
@@ -508,7 +508,7 @@ export async function rriTest(
   const until = Date.now();
   describeRri(samples, pushes, from, until);
   const others = [...seen].filter(([k]) => k !== `${hex(RRI_TEST_SERVICE_ID)}/${hex(RRI_DATA_ID)}`);
-  if (answerWeather) log(`Clima enviado como respuesta: ${weatherSends} ${weatherSends === 1 ? 'vez' : 'veces'}`);
+  if (report) log(`Clima enviado como respuesta: ${weatherSends} ${weatherSends === 1 ? 'vez' : 'veces'}`);
   log(`Aperturas: ${opens}. Otros paquetes de la pulsera: ${others.map(([k, { n }]) => `${k}×${n}`).join(' ') || 'ninguno'}`, {
     detail: others.map(([k, { first }]) => `${k} primero: ${first}`),
   });
