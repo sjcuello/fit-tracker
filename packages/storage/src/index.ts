@@ -15,3 +15,4 @@ export * from './coverage.ts';
 export * from './local-export.ts';
 export * from './weather.ts';
 export * from './weather-alerts.ts';
+export * from './workouts.ts';

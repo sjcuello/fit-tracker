@@ -1,8 +1,8 @@
 // Historial: the last week or month of the band, one row per local day, from this phone's database.
 // Missing days stay "Sin datos", never 0; averages only count days with data.
 
-import { kcal, workoutDistance, workoutDuration, workoutName } from '@fit-tracker/contracts';
-import { heartRateCoverage, readHours } from '@fit-tracker/storage';
+import { kcal } from '@fit-tracker/contracts';
+import { heartRateCoverage, readHours, readWorkouts, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -33,20 +33,7 @@ interface DayRow {
   sleep?: number;
 }
 
-/** A workout as the band reported it; NULL = not measured. */
-interface WorkoutRow {
-  start_at: number;
-  end_at: number;
-  activity_code: number | null;
-  duration_seconds: number | null;
-  steps: number | null;
-  calories_raw: number | null;
-  distance_raw: number | null;
-  min_heart_rate: number | null;
-  max_heart_rate: number | null;
-}
-
-async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: WorkoutRow[] }> {
+async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: StoredWorkout[] }> {
   const { database, source } = DAY_KINDS.band;
   const db = await openLocalDatabase(database);
   const deviceId = (await storedDevice(db))?.id ?? '';
@@ -59,11 +46,7 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Worko
     'SELECT start_at, end_at FROM sleep_sessions WHERE device_id = ? AND end_at >= ?',
     [deviceId, from],
   );
-  const workouts = await db.all<WorkoutRow>(
-    `SELECT start_at, end_at, activity_code, duration_seconds, steps, calories_raw, distance_raw, min_heart_rate, max_heart_rate FROM workouts
-     WHERE device_id = ? AND source = ? AND start_at >= ? ORDER BY start_at DESC`,
-    [deviceId, source, from],
-  );
+  const workouts = await readWorkouts(db, deviceId, source, from, now + 1);
   const rows = Array.from({ length: days }, (_, i) => {
     const start = midnight(1 - days + i);
     const end = midnight(2 - days + i);
@@ -87,28 +70,14 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Worko
   return { rows, workouts };
 }
 
-function workoutText(w: WorkoutRow): string {
-  const day = new Date(w.start_at).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' });
-  return [
-    `${day}, ${time(w.start_at)} a ${time(w.end_at)}`,
-    workoutName(w.activity_code ?? undefined),
-    w.duration_seconds === null ? 'duración sin dato' : workoutDuration(w.duration_seconds),
-    // Unlike per-minute calories, a workout's already come in kcal.
-    w.calories_raw === null ? 'calorías sin dato' : `${w.calories_raw} kcal`,
-    w.steps === null ? 'pasos sin dato' : `${w.steps.toLocaleString('es-AR')} pasos`,
-    w.distance_raw === null ? 'distancia sin dato' : workoutDistance(w.distance_raw),
-    w.min_heart_rate === null || w.max_heart_rate === null ? 'FC sin dato' : `FC ${w.min_heart_rate}–${w.max_heart_rate} lpm`,
-  ].join(' · ');
-}
-
 const hm = (ms: number) => `${Math.floor(ms / 3_600_000)} h ${String(Math.round((ms % 3_600_000) / 60_000)).padStart(2, '0')}`;
 
-/** `onOpen` shows a day in Hoy, counted back from today. */
-export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
+/** `onOpen` shows a day in Hoy, counted back from today; `onWorkouts` opens Ejercicio. */
+export function History({ onOpen, onWorkouts }: { onOpen: (daysAgo: number) => void; onWorkouts: () => void }) {
   const { colors } = useTheme();
   const [period, setPeriod] = useState<Period>('week');
   const [rows, setRows] = useState<DayRow[]>();
-  const [workouts, setWorkouts] = useState<WorkoutRow[]>([]);
+  const [workouts, setWorkouts] = useState<StoredWorkout[]>([]);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -127,6 +96,14 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
   const slept = rows?.filter((r) => r.sleep !== undefined) ?? [];
   const burned = rows?.filter((r) => r.calories !== undefined) ?? [];
   const highest = Math.max(1, ...measured.map((r) => r.steps!));
+  const timed = workouts.filter((w) => w.duration_seconds !== null);
+  const trained = timed.reduce((n, w) => n + w.duration_seconds!, 0);
+  const workoutsText =
+    workouts.length === 0
+      ? 'No hay entrenamientos en este período.'
+      : `${workouts.length === 1 ? '1 entrenamiento' : `${workouts.length} entrenamientos`}, ${
+          timed.length ? `${Math.round(trained / 60)} min` : 'duración sin datos'
+        }${timed.length < workouts.length ? ' (falta la duración de alguno)' : ''}`;
   return (
     <Screen title="Historial">
       <Segmented label="Período" options={PERIODS} value={period} onChange={setPeriod} />
@@ -200,18 +177,17 @@ export function History({ onOpen }: { onOpen: (daysAgo: number) => void }) {
               Columnas: día, pasos, kcal, FC mínima–máxima en lpm y sueño. Gris: sin datos, no cero. !: día incompleto, con FC en menos de 12 de sus 24 horas. Tocá un día para verlo.
             </Label>
           </Card>
-          <Card>
-            <Label size="note" muted>
-              Entrenamientos
-            </Label>
-            {workouts.length === 0 && <Label muted>No hay entrenamientos en este período.</Label>}
-            {workouts.map((w) => (
-              <Label key={w.start_at}>{workoutText(w)}</Label>
-            ))}
-            <Label size="note" muted>
-              Lo que informa la pulsera.
-            </Label>
-          </Card>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Entrenamientos: ${workoutsText}`} accessibilityHint="Abre Ejercicio" onPress={onWorkouts}>
+            <Card>
+              <Label size="note" muted>
+                Entrenamientos
+              </Label>
+              <Label>{workoutsText}</Label>
+              <Label size="note" color={colors.action}>
+                Ver en Ejercicio
+              </Label>
+            </Card>
+          </Pressable>
           <Label size="note" muted>
             Actualizado a las {time(Date.now())}. Un día se cuenta en la zona del teléfono; el sueño, en el día en que terminó.
           </Label>

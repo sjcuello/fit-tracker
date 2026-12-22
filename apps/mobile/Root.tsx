@@ -1,4 +1,4 @@
-// The app: Hoy, Historial and Ajustes as tabs at the bottom (openspec/changes/app-design), the theme of the account,
+// The app: Hoy, Historial, Ejercicio and Ajustes as tabs at the bottom (openspec/changes/app-design), the theme of the account,
 // and the session shared by every screen. Tabs are plain state: no navigation library.
 
 import type { Theme } from '@fit-tracker/contracts';
@@ -15,18 +15,20 @@ import { log } from './log';
 import { Login } from './Login';
 import { PairScreen } from './PairScreen';
 import { Settings } from './Settings';
+import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { refreshLocation, weatherEnabled } from './weather';
 
-type Tab = 'today' | 'history' | 'settings';
+type Tab = 'today' | 'history' | 'workouts' | 'settings';
 type Screen = Tab | 'login' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
 const TABS: readonly { value: Tab; label: string }[] = [
   { value: 'today', label: 'Hoy' },
   { value: 'history', label: 'Historial' },
+  { value: 'workouts', label: 'Ejercicio' },
   { value: 'settings', label: 'Ajustes' },
 ];
 /** Where Android's back button goes from each screen; Hoy has none, so it leaves the app. */
-const BACK: Partial<Record<Screen, Screen>> = { history: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings', pair: 'settings', configure: 'settings' };
+const BACK: Partial<Record<Screen, Screen>> = { history: 'today', workouts: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings', pair: 'settings', configure: 'settings' };
 
 export default function Root() {
   const system = useColorScheme();
@@ -121,8 +123,11 @@ export default function Root() {
               setOpened(daysAgo);
               setScreen('today');
             }}
+            onWorkouts={() => setScreen('workouts')}
           />
         );
+      case 'workouts':
+        return <Workouts />;
       case 'settings':
         return <Settings session={session} onSession={setSession} onLogin={() => setScreen('login')} onOpen={setScreen} />;
     }

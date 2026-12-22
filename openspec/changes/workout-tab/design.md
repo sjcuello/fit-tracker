@@ -62,7 +62,8 @@ No entra. La web ya tiene `WorkoutsView` (tabla). Recomendación: un change apar
 
 Sin migraciones ni cambios de contrato. Rollback: revertir el change.
 
-## Open Questions
+## Decisiones de Santiago (22/12)
 
-- Rótulo de la pestaña ("Ejercicio" por defecto; "Entrenos" u otro) y su posición: se cambia en una línea.
-- Si Santiago prefiere conservar la lista completa en Historial además de la pestaña: es volver a renderizar `workoutText`, sin tocar el resto.
+- Rótulo de la pestaña: "Ejercicio".
+- Historial: se saca la lista; queda la tarjeta que abre la pestaña.
+- El gráfico muestra minutos por día.
