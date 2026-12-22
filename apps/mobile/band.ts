@@ -542,7 +542,7 @@ function dvLiteControl(sensorId: number, seq: number, method: 'ENABLE' | 'DISABL
  * Raw-signals lab A1, opt-in: turns the accelerometer on for `ms` (a new write path, DvLite 0x30/0x02) and off in
  * `finally`, then waits 5 s to see that the stream stops. Logs replies, rate, scale and the dominant axis every 10 s.
  */
-export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (title: string, until: number) => void) {
+export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (title: string, until: number) => void, cycleMs = 0) {
   const pushes: { at: number; counter: number; epoch: number; xyz: number[]; length: number }[] = [];
   const raw: string[] = [];
   const replies: string[] = [];
@@ -577,9 +577,10 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
     while (Date.now() - from < ms) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       const last = pushes.at(-1)?.at ?? from;
-      if (Date.now() - last < 10_000 || Date.now() - (reEnables.at(-1) ?? 0) < 10_000 || Date.now() - from >= ms) continue;
+      const due = cycleMs ? Date.now() - (reEnables.at(-1) ?? from) >= cycleMs : Date.now() - last >= 10_000 && Date.now() - (reEnables.at(-1) ?? 0) >= 10_000;
+      if (!due || Date.now() - from >= ms) continue;
       reEnables.push(Date.now());
-      // On the Band 10 neither a repeated ENABLE nor this cycle reopens the stream: all get 7f = 0x186A4.
+      // After the ~25 s cut the Band 10 refuses every DvLite command (7f = 0x186A4); `cycleMs` tries to cycle before it.
       await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'DISABLE'), sliced: true });
       await new Promise((resolve) => setTimeout(resolve, 500));
       await link.send({ serviceId: DVLITE_SERVICE_ID, commandId: DVLITE_CONTROL_ID, tlv: dvLiteControl(ACCELEROMETER, seq++, 'ENABLE'), sliced: true });
@@ -606,10 +607,18 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
     detail: [
       ...windows,
       `reactivaciones: ${reEnables.length ? reEnables.map((t) => `${Math.round((t - from) / 1000)} s`).join(', ') : 'ninguna'}`,
+      `huecos de más de 1 s: ${
+        pushes
+          .slice(1)
+          .map((p, i) => ({ at: Math.round((pushes[i].at - from) / 1000), gap: (p.epoch - pushes[i].epoch) / 1000 }))
+          .filter((g) => g.gap > 1)
+          .map((g) => `${g.gap.toFixed(1)} s a los ${g.at} s`)
+          .join(', ') || 'ninguno'
+      }`,
       `contador: ${pushes[0]?.counter ?? '—'} a ${pushes.at(-1)?.counter ?? '—'}`,
       `último paquete a los ${pushes.length ? Math.round((pushes.at(-1)!.at - from) / 1000) : '—'} s; largos: ${[...new Set(pushes.map((p) => p.length))].join(', ') || '—'} B`,
       ...raw.map((r) => `crudo ${r}`),
-      `respuestas de 0x30: ${replies.length ? replies.slice(0, 8).join(' · ') : 'ninguna'}`,
+      `respuestas de 0x30: ${replies.length ? replies.slice(0, 14).join(' · ') : 'ninguna'}`,
     ],
     error: pushes.length === 0,
   });

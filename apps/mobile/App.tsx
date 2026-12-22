@@ -283,6 +283,24 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
+  function confirmAccelerometerCycle(device: ScanResult) {
+    Alert.alert(
+      'Acelerómetro ciclando cada 20 s (2 min)',
+      'Enciende el acelerómetro 2 min en una sola conexión, apagándolo y encendiéndolo cada 20 s (antes de que la pulsera corte a los ~25 s), y lo apaga al final. Dejá la pulsera quieta sobre la mesa.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Empezar',
+          onPress: () =>
+            void withLink(device, 'Acelerómetro ciclando', async (link) => {
+              await openSession(link, device.address);
+              await accelerometerTest(link, 120_000, (phase, until) => setRunning({ title: phase, until }), 20_000);
+            }),
+        },
+      ],
+    );
+  }
+
   /** A1 over several connections: the Band 10 refuses every DvLite command after its ~25 s burst on the same link. */
   function confirmAccelerometerRounds(device: ScanResult) {
     Alert.alert(
@@ -465,6 +483,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
         {write('Prueba de acelerómetro (60 s)', confirmAccelerometer)}
         {write('Acelerómetro reconectando (4 × 20 s)', confirmAccelerometerRounds)}
+        {write('Acelerómetro ciclando cada 20 s (2 min)', confirmAccelerometerCycle)}
         {write('Configuración inicial', confirmSetup)}
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>
