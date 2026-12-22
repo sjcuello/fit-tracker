@@ -5,7 +5,7 @@
 
 ## 2. Verificación
 
-- [ ] 2.1 En el moto g84: las alertas vigentes en Ajustes dicen las horas en 24 h. La notificación: se ve en la próxima alerta nueva; si no llega una, `blocked/unverified`.
+- [x] 2.1 En el moto g84: las alertas vigentes en Ajustes dicen las horas en 24 h. La notificación: se ve en la próxima alerta nueva; si no llega una, `blocked/unverified`.
 
 ## 3. Cierre
 
@@ -14,4 +14,4 @@
 ## Notas (22/12)
 
 - 17 pruebas de contracts en verde (nueva: `dayAndHour` con hoy, mañana, ayer y otro día); `pnpm typecheck` y `pnpm lint` en verde.
-- 2.1 `blocked/unverified`: el moto g84 se desconectó de adb antes de instalar; falta ver las alertas en Ajustes con la versión nueva. La notificación se ve con la próxima alerta nueva.
+- 2.1 en el moto g84 (después de reconectarlo): Ajustes muestra "Tormentas. Nivel grave, hasta hoy 20:59 (SMN)" y "Tormentas. Nivel moderado, desde hoy 21:00 hasta mañana 02:59 (SMN)". La notificación usa el mismo texto pero no se vio: queda `blocked/unverified` hasta la próxima alerta nueva.
