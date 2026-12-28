@@ -25,6 +25,8 @@ export async function createApp(
   });
   // After the request id, so a body it refuses also gets an answer with one.
   app.useBodyParser('json', { limit: MAX_BATCH_BYTES });
+  // The web routes by hash: files only, no fallback to index.html.
+  if (config.WEB_ROOT) app.useStaticAssets(config.WEB_ROOT);
   if (config.NODE_ENV !== 'production')
     SwaggerModule.setup('docs', app, () => openApiDocument(app));
   app.enableShutdownHooks();

@@ -98,6 +98,25 @@ Queda publicado aunque se reinicie la Mac, hasta `pnpm remote:down`. Si `tailsca
 
 Si la Mac está dormida o apagada, el teléfono guarda lo que lee y lo envía en el próximo intento. Sin `EXPO_PUBLIC_API_URL` la app vuelve al USB: `adb reverse tcp:3000 tcp:3000`.
 
+## En Railway (preparado, sin desplegar)
+
+La imagen `production` del [Dockerfile](Dockerfile) corre la API con la web ya compilada en el mismo origen (change `railway-deploy`). Es la última etapa, así que Railway la usa sin configurar nada. Probarla en la Mac:
+
+```bash
+docker build --target production -t fit-tracker-prod .
+```
+
+Variables del servicio en Railway (`NODE_ENV`, `HOST` y `WEB_ROOT` ya vienen en la imagen; `PORT` lo pone Railway):
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | la del Postgres del proyecto (`${{Postgres.DATABASE_URL}}`) |
+| `AUTH_MODE` | `password` |
+| `PUBLIC_HOST` | el dominio del servicio, p. ej. `fit-tracker-production.up.railway.app` |
+| `PUBLIC_ORIGIN` | el mismo con `https://` adelante |
+
+Healthcheck: `/health/ready`. Migraciones, con la misma imagen y el OK de Santiago: `node dist/apps/api/src/db/cli.js migrate`. Cuentas: `node dist/apps/api/src/auth/accounts-cli.js create <usuario> "<nombre>"` (pide la contraseña).
+
 ## Ejemplo de pedido
 
 ```bash

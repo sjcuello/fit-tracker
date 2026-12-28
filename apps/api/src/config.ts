@@ -32,6 +32,8 @@ const configSchema = z
     /** Sync batches one user may send per minute: each band reading is its own batch (~100 a day), so a week behind fits. */
     SYNC_BATCHES_PER_MINUTE: z.coerce.number().int().min(1).default(1000),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+    /** Folder of the built web, served on the same origin as the API (Railway). Empty: none. */
+    WEB_ROOT: z.string().default(''),
   })
   .refine(c => !(c.NODE_ENV === 'production' && c.AUTH_MODE === 'dev'), {
     message: 'development authentication is not allowed in production',

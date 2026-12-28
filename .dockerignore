@@ -7,6 +7,7 @@
 !apps/mobile/package.json
 !apps/web
 !packages
+!infra/db/migrations
 **/node_modules
 **/dist
 **/.env*
