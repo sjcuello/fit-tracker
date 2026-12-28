@@ -7,18 +7,18 @@ TBD - created by archiving change batched-upload. Update Purpose after archive.
 
 ### Requirement: Subida agrupada en los envíos automáticos
 
-Los envíos automáticos (segundo plano, lectura al abrir o volver a la app) MUST enviar solo si no hubo un envío que terminó bien o si pasó al menos 1 hora desde el último; un reloj que volvió para atrás MUST contar como que toca enviar. La lectura de la pulsera MUST NOT esperar por esto. Lo que no se envía MUST quedar en el teléfono sin cambios en el outbox.
+Los envíos automáticos (segundo plano, lectura al abrir o volver a la app) MUST enviar solo si no hubo un envío que terminó bien o si pasaron al menos 4 horas desde el último; un reloj que volvió para atrás MUST contar como que toca enviar. La lectura de la pulsera MUST NOT esperar por esto. Lo que no se envía MUST quedar en el teléfono sin cambios en el outbox.
 
 #### Scenario: Primer envío automático
 - **WHEN** nunca hubo un envío que terminó bien y una corrida automática lee la pulsera
 - **THEN** envía enseguida
 
 #### Scenario: Antes de la hora
-- **WHEN** el último envío terminó hace menos de 1 hora y una corrida automática lee la pulsera
+- **WHEN** el último envío terminó hace menos de 4 horas y una corrida automática lee la pulsera
 - **THEN** guarda lo leído, no envía y el registro en vivo dice "Envío: se agrupa, el próximo a las HH:MM"
 
 #### Scenario: Pasada la hora
-- **WHEN** el último envío terminó hace 1 hora o más
+- **WHEN** el último envío terminó hace 4 horas o más
 - **THEN** la corrida automática lee y envía
 
 #### Scenario: Reloj hacia atrás
@@ -39,7 +39,7 @@ Los envíos automáticos (segundo plano, lectura al abrir o volver a la app) MUS
 
 ### Requirement: Lo diferido se ve
 
-Mientras lo leído espera la próxima subida, la píldora de Hoy MUST seguir mostrando "N datos sin enviar", y Ajustes → Segundo plano MUST decir cada cuánto sube y, si hay uno esperando, la hora del próximo envío.
+Mientras lo leído espera la próxima subida, la píldora de Hoy MUST seguir mostrando "N datos sin enviar", y Ajustes → Segundo plano MUST decir cada cuánto sube y, si hay uno esperando, la hora del próximo envío en la misma línea ("· próximo envío HH:MM").
 
 #### Scenario: Datos esperando la subida
 - **WHEN** una corrida automática leyó y agrupó el envío

@@ -7,7 +7,7 @@
 ## 2. Decisión
 
 - [x] 2.1 Medir con `docker stats` la memoria de API y Postgres en la Mac (2026-12-28) y rehacer la recomendación con la subida cada 4 h
-- [ ] 2.2 Santiago elige camino (VPS, Railway o AWS), proveedor y región, y autoriza alojar los datos de salud
+- [x] 2.2 Santiago elige camino (VPS, Railway o AWS), proveedor y región, y autoriza alojar los datos de salud: Railway Hobby, US East (Virginia), datos autorizados el 2026-12-28 (change `railway-deploy`)
 
 ## 3. Verificación
 

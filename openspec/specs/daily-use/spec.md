@@ -11,10 +11,10 @@ Al abrir la app o volver a ella con una cuenta real y una pulsera vinculada, la 
 
 #### Scenario: Última lectura vieja
 - **WHEN** la app vuelve al frente y la última lectura tiene más de 15 minutos
-- **THEN** lee la pulsera sin que la persona toque nada, y envía si el último envío fue hace 1 hora o más
+- **THEN** lee la pulsera sin que la persona toque nada, y envía si el último envío fue hace 4 horas o más
 
 #### Scenario: Envío reciente
-- **WHEN** la app vuelve al frente, la última lectura tiene más de 15 minutos y el último envío fue hace menos de 1 hora
+- **WHEN** la app vuelve al frente, la última lectura tiene más de 15 minutos y el último envío fue hace menos de 4 horas
 - **THEN** lee la pulsera, no envía y el registro en vivo dice cuándo es el próximo envío
 
 #### Scenario: Lectura reciente
