@@ -154,3 +154,4 @@ docker stop ft-itest
 | `port is already allocated` | Otra API, web o PostgreSQL usa el 3000, 5173 o 5434        |
 | La API o la web no ven un cambio de `packages/contracts` | `docker compose restart api web` (no releen el contrato solas) |
 | Error 500 en todo después de cambiar una entidad | Falta aplicar su migración: `pnpm db:migrate:local` |
+| El segundo plano no corre (Ajustes → «Última» no avanza) | La app estaba en pantalla: `expo-background-task` pospone 15 min cada turno que llega con la app abierta. `adb logcat -d \| grep BackgroundTask` muestra «App is in the foreground» o «Task successfully finished» |
