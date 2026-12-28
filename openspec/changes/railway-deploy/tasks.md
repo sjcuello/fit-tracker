@@ -13,6 +13,6 @@
 - [x] 2.3 Migraciones con el runner, una vez
 - [x] 2.4 Cuentas: viajaron con los datos (solo `santiago`; `alice` y `bob` quedaron en la Mac), sin `accounts-cli`
 - [x] 2.5 Datos de la Mac: `pg_dump` y restauración (sube datos de salud: autorización explícita, dada 2026-12-28; 4.205 minutos, 7 noches, 3 entrenamientos y el perfil, iguales en las dos bases)
-- [ ] 2.6 App con `EXPO_PUBLIC_API_URL` de Railway, reinstalada; un envío y la web probados en el moto g84
+- [x] 2.6 App con `EXPO_PUBLIC_API_URL` de Railway, reinstalada; un envío y la web probados en el moto g84 (2026-12-28: "Enviar (55)" dejó 1 lote con 55 registros en Railway y 0 en la Mac; el token anterior siguió valiendo; el perfil carga)
 - [ ] 2.7 Medir el uso la primera semana en el panel de Railway
 - [ ] 2.8 Regenerar la contraseña del Postgres de Railway (quedó escrita en el chat) y actualizar `apps/api/.env.railway`
