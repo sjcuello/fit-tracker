@@ -47,14 +47,13 @@ const url = loadConfig().DATABASE_URL;
 try {
   if (command === 'create') {
     if (!displayName) fail('Falta el nombre para mostrar.');
-    const zone = new Intl.DateTimeFormat('en', { timeZone: timezone });
+    // The IANA name as written, never resolvedOptions(): ICU turns it into a legacy alias
+    // (America/Cordoba) that PostgreSQL on Debian 13 (Railway) no longer knows.
+    const zone = timezone ?? 'America/Argentina/Cordoba';
+    new Intl.DateTimeFormat('en', { timeZone: zone }); // throws on an unknown zone
     await createAccount(
       url,
-      {
-        username,
-        displayName: displayName!,
-        timezone: zone.resolvedOptions().timeZone,
-      },
+      { username, displayName: displayName!, timezone: zone },
       await askPassword(),
     );
     console.log('Cuenta creada.');
