@@ -10,13 +10,13 @@
 - **Auth**: login propio (ADR 0009); Amplify Auth (Better Auth administrado); Cognito.
 - **Web**: Amplify Hosting; S3 + CloudFront (plan Free).
 - **IaC**: SAM, CDK, OpenTofu, junto a `amplify.jsonc`.
-- **Fuera de Lambda y Amplify** (agregado 2026-12-23, `docs/research/2026-12-23-hosting.md`): un VPS con el `docker compose` actual (Lightsail o Akamai en São Paulo, ~USD 7–15/mes) o Railway Hobby (~USD 5–10/mes, sin región en Sudamérica). Ninguno pide cambios de código ni subir cada 1–2 h. Pendiente de decisión de Santiago junto con esta propuesta.
+- **Fuera de Lambda y Amplify** (agregado 2026-12-23, `docs/research/2026-12-23-hosting.md`): un VPS con el `docker compose` actual (Lightsail o Akamai en São Paulo, ~USD 7–15/mes) o Railway Hobby (~USD 5–10/mes, sin región en Sudamérica). Ninguno pide cambios de código. Pendiente de decisión de Santiago junto con esta propuesta.
 
 ## Decisión propuesta
 
 - **Región** `us-east-1`. Amplify no tiene backend en São Paulo.
 - **API**: NestJS sin cambios de framework en una Lambda Event Function arm64 con la capa Lambda Web Adapter, detrás de una Function URL con streaming de respuesta (la exportación pasa de 6 MB). Concurrencia reservada baja. Las Web Functions se miden en la prueba previa: cobran la memoria mientras el entorno vive y no está documentado cuánto vive ocioso.
-- **Base**: Amplify Gen 3 Basic, condicionada a la prueba previa (< 70 BCU-h proyectados al mes). La app sigue leyendo la pulsera cada 15 min, pero **sube a la nube cada 1–2 h**. Si no entra: Aurora Serverless v2 con auto-pausa, con aprobación del costo.
+- **Base**: Amplify Gen 3 Basic, condicionada a la prueba previa (< 70 BCU-h proyectados al mes). La app sigue leyendo la pulsera cada 15 min, pero **sube a la nube cada 4 h** (change `upload-every-4h`, 2026-12-28; antes 1 h), y "Actualizar" envía en el momento. Si no entra: Aurora Serverless v2 con auto-pausa, con aprobación del costo.
 - **Migraciones**: el runner de ADR 0007, por comando, una vez por ambiente, con un token de un solo uso. No se usa la carpeta `migrations/` de Amplify (dos runners). `aws amplifygen3 db lint` confirma que la Data API no expone tablas.
 - **Conexión**: `@aws-amplifygen3/db-js` (dependencia nueva, a autorizar) para el token IAM; una conexión por pedido, cerrada al terminar, para no mantener la base despierta.
 - **Auth**: el login propio. Un modo de producción nuevo (p. ej. `AUTH_MODE=password`) habilita solo el login con contraseña; `dev` sigue sin arrancar en `production`.
@@ -37,7 +37,7 @@
 
 ## Consecuencias
 
-- Antes de tocar AWS hacen falta tres cambios locales: subida agrupada cada 1–2 h, modo de auth de producción, y chequeos de `Host`/`Origin` que funcionen detrás de CloudFront.
+- Antes de tocar AWS hacen falta tres cambios locales: subida agrupada (hecha: cada 4 h), modo de auth de producción, y chequeos de `Host`/`Origin` que funcionen detrás de CloudFront.
   - Actualización 2026-12-20: modo de auth y chequeos hechos en el change `api-production-auth` (`AUTH_MODE=password` y `PUBLIC_ORIGIN`, ver ADR 0009). Falta el encabezado secreto de CloudFront.
 - Los datos de salud quedan en AWS: requiere autorización explícita.
 - Basic no tiene PITR: respaldo con `aws amplifygen3 db dump`, cifrado y guardado por Santiago, con restauración probada en Compose.

@@ -63,7 +63,7 @@ adb reverse tcp:3000 tcp:3000                     # el teléfono llega a la API 
 
 La app instalada así abre sin la Mac. Para desarrollar con recarga al guardar: `adb reverse tcp:8081 tcp:8081` y `pnpm --filter @fit-tracker/mobile start`. **No desinstalarla**: se pierden la base cifrada y la vinculación con la pulsera.
 
-Para ver tus datos en la web: en la app, **Ajustes → Entrar** con tu cuenta, y en **Hoy** tocar **Actualizar** (o tirar hacia abajo): lee la pulsera ya vinculada y envía enseguida. Con **Segundo plano** encendido (en Ajustes), la app lee sola cada 15 minutos o más y sube cada 1 h, con red. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
+Para ver tus datos en la web: en la app, **Ajustes → Entrar** con tu cuenta, y en **Hoy** tocar **Actualizar** (o tirar hacia abajo): lee la pulsera ya vinculada y envía enseguida. Con **Segundo plano** encendido (en Ajustes), la app lee sola cada 15 minutos o más y sube cada 4 h, con red. Los datos quedan ligados a la primera cuenta que los envía, y Alice y Bob solo aceptan datos simulados.
 
 Manejar el teléfono desde la Mac, por adb:
 

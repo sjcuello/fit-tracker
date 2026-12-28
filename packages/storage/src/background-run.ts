@@ -56,9 +56,9 @@ export const AUTO_READ_AFTER_MS = 15 * 60_000;
 export const readingDue = (lastReadAt: number | undefined, now = Date.now()): boolean =>
   lastReadAt === undefined || now - lastReadAt >= AUTO_READ_AFTER_MS;
 
-// ponytail: fixed at 1 h so the cloud database sleeps between uploads (ADR 0013); a setting if Santiago wants another value.
+// ponytail: fixed at 4 h so a cloud database that sleeps wakes ~6 times a day per phone (ADR 0013); a setting if one value does not fit both.
 /** How long an automatic send waits after the last successful one. Reading the band does not wait. */
-export const UPLOAD_EVERY_MS = 60 * 60_000;
+export const UPLOAD_EVERY_MS = 4 * 60 * 60_000;
 
 /** Whether an automatic send may go now: never sent, the interval passed, or the clock went backwards. */
 export const uploadDue = (lastSentAt: number | undefined, now = Date.now()): boolean =>
