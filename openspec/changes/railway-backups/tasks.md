@@ -4,6 +4,8 @@
 - [x] 1.2 `restore-check.sh` con `postgres:18-alpine` y conteo contra Railway para copias `fit-tracker-railway-*`; SQL por stdin porque `railway ssh` rearma los argumentos
 - [x] 1.3 Primera copia y comprobación (2026-12-28, autorizadas): 12 tablas iguales a Railway (4.260 minutos, 7 noches, 145 segmentos, 3 entrenamientos, 226 lotes)
 - [x] 1.4 README y ADR 0013
+- [x] 1.6 LaunchAgent semanal (`pnpm db:backup:railway:weekly`, domingos 12:00, a `~/Backups/fit-tracker`, 8 semanas): el comando vive en el plist porque macOS no deja a launchd leer `~/Documents`; instalado y corrido con `launchctl kickstart` (salida 0) y la copia restaurada en PostgreSQL 18 con las 12 tablas iguales (2026-12-28)
+- [ ] 1.7 Ver en `~/Backups/fit-tracker/backup.log` la primera corrida programada (domingo 3/1)
 - [ ] 1.5 `pnpm db:restore:check` con una copia local (sin verificar: los contenedores de la Mac están apagados)
 
 ## 2. Railway

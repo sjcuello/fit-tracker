@@ -39,7 +39,7 @@ Railway Hobby, elegido por Santiago el 2026-12-28 y desplegado el mismo día (ch
 ## Sin verificar
 
 - Uso real del mes en el panel de Railway (change `railway-deploy`, tarea 2.7).
-- Que la copia semanal se haga de verdad: hoy es manual (restauración comprobada en PostgreSQL 18 el 2026-12-28).
+- La primera corrida programada del domingo (LaunchAgent instalado y probado a mano el 2026-12-28, restauración comprobada en PostgreSQL 18). Si la Mac está apagada el domingo a las 12, esa semana no hay copia.
 
 ## Antecedente: propuesta AWS (2026-12-20, descartada)
 

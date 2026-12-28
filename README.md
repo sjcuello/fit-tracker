@@ -117,7 +117,7 @@ Variables del servicio en Railway (`NODE_ENV`, `HOST` y `WEB_ROOT` ya vienen en 
 
 Healthcheck: `/health/ready`. Migraciones, con la misma imagen y el OK de Santiago: `node dist/apps/api/src/db/cli.js migrate`. Cuentas: `node dist/apps/api/src/auth/accounts-cli.js create <usuario> "<nombre>"` (pide la contraseña).
 
-Respaldos: en Hobby Railway no crea ninguno (el programa automático y PITR piden Pro), así que la única copia es la nuestra, una vez por semana y antes de cada migración: `pnpm db:backup:railway` la deja en `backups/` (corre `pg_dump` dentro del contenedor por `railway ssh`, sin contraseñas), y `pnpm db:restore:check` la restaura en un PostgreSQL 18 descartable y compara las filas con Railway. Contiene datos de salud: nunca a git.
+Respaldos: en Hobby Railway no crea ninguno (el programa automático y PITR piden Pro), así que la única copia es la nuestra. `pnpm db:backup:railway:weekly` instala un LaunchAgent que copia todos los domingos a las 12:00 a `~/Backups/fit-tracker` y guarda 8 semanas (si la Mac está dormida corre al despertar; si está apagada, esa semana se saltea; log en `backup.log` de esa carpeta). Antes de cada migración, a mano: `pnpm db:backup:railway` la deja en `backups/` (corre `pg_dump` dentro del contenedor por `railway ssh`, sin contraseñas), y `pnpm db:restore:check [archivo]` la restaura en un PostgreSQL 18 descartable y compara las filas con Railway. Contiene datos de salud: nunca a git.
 
 ## Ejemplo de pedido
 
