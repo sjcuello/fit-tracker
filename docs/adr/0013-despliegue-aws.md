@@ -1,56 +1,55 @@
-# ADR 0013 — Despliegue en AWS
+# ADR 0013 — Despliegue en la nube (Railway; AWS descartado)
 
-- **Estado**: Propuesta (pendiente de autorización de Santiago).
-- **Contexto**: la Fase 5 del maestro (§13) pide API, base, auth y web en AWS a costo cercano a 0, con una prueba previa obligatoria. Hoy todo corre en la Mac por Tailscale (ADR 0011). El maestro propone Amplify Gen 3 (base, auth y web) y Lambda + API Gateway (API). La investigación (`docs/research/2026-12-20-aws.md`) confirmó que Amplify Gen 3 existe como lo describe el maestro, pero encontró cuatro problemas: la subida cada 15 min no entra en los 100 BCU-h del plan Basic, Amplify no aloja NestJS, sus migraciones usan otro formato y su auth no documenta cómo verificarla desde otro servidor ni desde React Native. Además, hoy la API no tiene un modo de autenticación que pueda correr en producción (`AUTH_MODE` solo admite `dev`).
+- **Estado**: Aceptada (2026-12-28): Railway Hobby. La propuesta anterior de AWS quedó descartada y se conserva abajo como antecedente.
+- **Contexto**: la Fase 5 del maestro (§13) pide API, base, auth y web en la nube a costo cercano a 0, con una prueba previa obligatoria. Hasta el 2026-12-28 todo corría en la Mac por Tailscale (ADR 0011). El maestro proponía Amplify Gen 3 (base, auth y web) y Lambda + API Gateway (API). La investigación (`docs/research/2026-12-20-aws.md`) confirmó que Amplify Gen 3 existe como lo describe el maestro, pero encontró cuatro problemas: la subida cada 15 min no entraba en los 100 BCU-h del plan Basic, Amplify no aloja NestJS, sus migraciones usan otro formato y su auth no documenta cómo verificarla desde otro servidor ni desde React Native. La comparación con VPS y Railway (`docs/research/2026-12-23-hosting.md`, change `hosting-comparison`) se rehízo con la subida cada 4 h y la memoria medida de la imagen de producción.
 
 ## Opciones
 
-- **Base**: Amplify Gen 3 Basic; Aurora Serverless v2 con auto-pausa; RDS `db.t4g.micro`; Aurora DSQL; seguir en la Mac.
-- **API**: Lambda Event Function con Lambda Web Adapter; Event Function con `@codegenie/serverless-express`; Lambda Web Functions. Delante: Function URL o API Gateway HTTP API.
-- **Auth**: login propio (ADR 0009); Amplify Auth (Better Auth administrado); Cognito.
-- **Web**: Amplify Hosting; S3 + CloudFront (plan Free).
-- **IaC**: SAM, CDK, OpenTofu, junto a `amplify.jsonc`.
-- **Fuera de Lambda y Amplify** (agregado 2026-12-23, `docs/research/2026-12-23-hosting.md`): un VPS con el `docker compose` actual (Lightsail o Akamai en São Paulo, ~USD 7–15/mes) o Railway Hobby (~USD 5–10/mes, sin región en Sudamérica). Ninguno pide cambios de código. Pendiente de decisión de Santiago junto con esta propuesta.
+- **Railway Hobby**: corre la imagen Docker del repo y un Postgres administrado. ~USD 5/mes. Sin región en Sudamérica.
+- **VPS** con el `docker compose` actual (Lightsail o Akamai en São Paulo, ~USD 7–15/mes): datos más cerca, pero sistema operativo, TLS y respaldos a cargo nuestro.
+- **AWS** (Amplify Gen 3 + Lambda + S3/CloudFront): la propuesta del maestro, detallada abajo. Podía costar ~USD 0, a cambio del mayor trabajo: IaC, una dependencia nueva para la conexión IAM, prueba previa y cuotas que pausan el servicio.
 
-## Decisión propuesta
+## Decisión
 
-- **Región** `us-east-1`. Amplify no tiene backend en São Paulo.
-- **API**: NestJS sin cambios de framework en una Lambda Event Function arm64 con la capa Lambda Web Adapter, detrás de una Function URL con streaming de respuesta (la exportación pasa de 6 MB). Concurrencia reservada baja. Las Web Functions se miden en la prueba previa: cobran la memoria mientras el entorno vive y no está documentado cuánto vive ocioso.
-- **Base**: Amplify Gen 3 Basic, condicionada a la prueba previa (< 70 BCU-h proyectados al mes). La app sigue leyendo la pulsera cada 15 min, pero **sube a la nube cada 4 h** (change `upload-every-4h`, 2026-12-28; antes 1 h), y "Actualizar" envía en el momento. Si no entra: Aurora Serverless v2 con auto-pausa, con aprobación del costo.
-- **Migraciones**: el runner de ADR 0007, por comando, una vez por ambiente, con un token de un solo uso. No se usa la carpeta `migrations/` de Amplify (dos runners). `aws amplifygen3 db lint` confirma que la Data API no expone tablas.
-- **Conexión**: `@aws-amplifygen3/db-js` (dependencia nueva, a autorizar) para el token IAM; una conexión por pedido, cerrada al terminar, para no mantener la base despierta.
-- **Auth**: el login propio. Un modo de producción nuevo (p. ej. `AUTH_MODE=password`) habilita solo el login con contraseña; `dev` sigue sin arrancar en `production`.
-- **Web**: S3 + CloudFront plan Free, con `/v1/*` hacia la Function URL en el mismo origen, para que la cookie de ADR 0009 siga siendo `SameSite=Strict`. CloudFront agrega un encabezado secreto que la API exige.
-- **IaC**: `amplify.jsonc` para Amplify y una plantilla SAM para Lambda, CloudFront, S3 y Budgets. Nada más.
-- **Gasto**: AWS Budgets con avisos de USD 1/5/10 antes del primer recurso. Topes reales: Basic se pausa en vez de cobrar, CloudFront Free no tiene excedentes, concurrencia reservada. Logs con retención corta.
+Railway Hobby, elegido por Santiago el 2026-12-28 y desplegado el mismo día (change `railway-deploy`).
+
+- **Por qué**: con la subida cada 4 h (change `upload-every-4h`) API (102 MiB medidos) y Postgres (37 MiB) siempre prendidos quedan debajo de los USD 5 de uso incluidos, así que el costo es el piso fijo. Es lo que menos código y mantenimiento pide: ningún cambio de framework, sin servidor que mantener, con tope de gasto duro.
+- **Región**: US East (Virginia), la más cercana a Córdoba de las que ofrece.
+- **Un servicio**: la etapa `production` del `Dockerfile` raíz compila la API y la web; la API sirve la web estática con `WEB_ROOT`, en el mismo origen, así la cookie de ADR 0009 sigue siendo `SameSite=Strict`. Healthcheck `/health/ready`.
+- **Base**: el Postgres de Railway (18.7 sobre Debian 13), referenciado con `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
+- **Auth**: el login propio con `AUTH_MODE=password`, `PUBLIC_HOST` y `PUBLIC_ORIGIN` (change `api-production-auth`). `dev` sigue sin arrancar en `production`.
+- **Migraciones**: el runner de ADR 0007, por comando desde la Mac a través de `railway connect Postgres --tunnel-only`, una vez por cambio. No corren al arrancar ni como paso previo al deploy.
+- **Gasto**: plan Hobby con tope de gasto (mínimo USD 10) y Replica Limits en la memoria de cada servicio. Uso a medir la primera semana.
+- **URL**: la app del teléfono apunta a `https://fit-tracker-prod.up.railway.app` (`EXPO_PUBLIC_API_URL`, fijado al compilar).
 
 ## Alternativas descartadas
 
-- **Aurora DSQL**: no corre nuestras migraciones (una DDL por transacción, DDL y DML separados, solo Repeatable Read).
-- **RDS `db.t4g.micro`**: siempre encendida, ≈ USD 12–15/mes (fuente secundaria).
-- **API Gateway HTTP API**: sin streaming; la exportación no pasa. Cuesta poco, pero no suma nada sobre la Function URL.
-- **RDS Proxy**: impide la auto-pausa de Aurora y no hace falta con 2 usuarios.
-- **Amplify Auth**: sin JWKS documentado para un servidor externo, sin React Native documentado, y cada login despierta la base.
-- **Cognito**: gratis hasta 10.000 MAU, pero obliga a rehacer el login en la web y la app sin ganar nada sobre el propio.
-- **Amplify Hosting para la web**: la API quedaría en otro dominio y la cookie no viajaría.
-- **CDK u OpenTofu**: suman una dependencia npm o una herramienta con estado, para unos pocos recursos.
+- **AWS como lo proponía el maestro**: ahorra ~USD 5/mes a cambio del mayor trabajo y de cuotas que pausan la base. La propuesta completa queda abajo por si se retoma.
+- **VPS**: datos en São Paulo, pero sistema operativo, actualizaciones, TLS y respaldos quedan a nuestro cargo, y cuesta más que Railway.
+- **Seguir solo en la Mac**: la sincronización depende de que la Mac esté prendida y con Tailscale.
 
 ## Consecuencias
 
-- Antes de tocar AWS hacen falta tres cambios locales: subida agrupada (hecha: cada 4 h), modo de auth de producción, y chequeos de `Host`/`Origin` que funcionen detrás de CloudFront.
-  - Actualización 2026-12-20: modo de auth y chequeos hechos en el change `api-production-auth` (`AUTH_MODE=password` y `PUBLIC_ORIGIN`, ver ADR 0009). Falta el encabezado secreto de CloudFront.
-- Los datos de salud quedan en AWS: requiere autorización explícita.
-- Basic no tiene PITR: respaldo con `aws amplifygen3 db dump`, cifrado y guardado por Santiago, con restauración probada en Compose.
-- Si se pasa la cuota, la API cae hasta el mes siguiente; el outbox conserva los datos, y hace falta una alerta para enterarse.
-- Salir de Amplify es `pg_dump` + otro `DATABASE_URL`: el esquema y el runner son nuestros.
+- Los datos de salud quedan en EE. UU., en Railway. Santiago autorizó subirlos el 2026-12-28 (4.205 minutos, 7 noches, 3 entrenamientos y el perfil, iguales a la Mac).
+- Hobby arranca sin respaldos: hace falta configurar su programa y, además, un `pg_dump` periódico fuera de Railway, porque los respaldos de Railway se pierden si se borra el proyecto o el volumen.
+- El Postgres de Debian 13 no trae los alias viejos de zonas horarias (`America/Cordoba`): las cuentas guardan el nombre IANA tal cual (change `timezone-names`).
+- La base de la Mac quedó como copia (contenedores detenidos, volumen conservado); ya no recibe envíos.
+- Salir de Railway es `pg_dump` + otro `DATABASE_URL` + la misma imagen: el esquema, el runner y la imagen son nuestros.
 
 ## Sin verificar
 
-- Si una conexión PostgreSQL abierta y sin uso cuenta como tráfico para Amplify.
-- Versión exacta de PostgreSQL de Amplify; si un deploy de Amplify exige la carpeta `migrations/`.
-- Cómo renueva `db-js` el token pasada la hora.
-- Arranque en frío de Nest en Lambda y memoria mínima.
-- Cuánto vive un entorno ocioso de Web Functions y si tienen gratuito.
-- Precio arm64 por GB-s, RDS en São Paulo, Secrets Manager, Parameter Store, IPv4 pública, límites actuales de HTTP API.
-- Qué gratuito de 12 meses aplica a una cuenta nueva hoy.
-- Proxy de Amplify Hosting a una URL externa.
+- Uso real del mes en el panel de Railway (change `railway-deploy`, tarea 2.7).
+- Programa de respaldos configurado y una restauración probada desde un `pg_dump` de Railway.
+
+## Antecedente: propuesta AWS (2026-12-20, descartada)
+
+- **Región** `us-east-1`. Amplify no tiene backend en São Paulo.
+- **API**: NestJS en una Lambda Event Function arm64 con la capa Lambda Web Adapter, detrás de una Function URL con streaming de respuesta (la exportación pasa de 6 MB). Concurrencia reservada baja.
+- **Base**: Amplify Gen 3 Basic, condicionada a la prueba previa (< 70 BCU-h proyectados al mes). Si no entraba: Aurora Serverless v2 con auto-pausa.
+- **Migraciones**: el runner de ADR 0007 con un token de un solo uso; no la carpeta `migrations/` de Amplify (dos runners).
+- **Conexión**: `@aws-amplifygen3/db-js` (dependencia nueva) para el token IAM; una conexión por pedido.
+- **Auth**: el login propio con `AUTH_MODE=password`.
+- **Web**: S3 + CloudFront plan Free, con `/v1/*` hacia la Function URL en el mismo origen y un encabezado secreto que la API exige.
+- **IaC**: `amplify.jsonc` y una plantilla SAM. **Gasto**: AWS Budgets con avisos de USD 1/5/10.
+- **Descartado dentro de AWS**: Aurora DSQL (no corre nuestras migraciones), RDS `db.t4g.micro` (siempre encendida, ≈ USD 12–15/mes), API Gateway HTTP API (sin streaming), RDS Proxy (impide la auto-pausa), Amplify Auth (sin JWKS ni React Native documentados), Cognito (rehacer el login), Amplify Hosting (la cookie no viajaría), CDK u OpenTofu (más herramientas para pocos recursos).
+- **Quedó sin verificar**: si una conexión ociosa cuenta como tráfico para Amplify, cómo renueva `db-js` el token, el arranque en frío de Nest en Lambda y el gratuito vigente para una cuenta nueva.

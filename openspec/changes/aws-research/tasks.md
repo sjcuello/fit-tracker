@@ -7,7 +7,7 @@
 ## 2. Decisión
 
 - [x] 2.1 Escribir `docs/adr/0013-despliegue-aws.md` en estado "Propuesta (pendiente de autorización de Santiago)"
-- [ ] 2.2 Santiago decide: autorizar la prueba previa, el intervalo de subida a la nube y si actualiza el maestro
+- [x] 2.2 Santiago decide: Railway Hobby en vez de AWS (2026-12-28), subida cada 4 h (`upload-every-4h`); ADR 0013 aceptado, maestro (§2, §3.2, §4.3, §13, Fase 5) y `docs/PROGRESS.md` actualizados
 
 ## 3. Verificación
 

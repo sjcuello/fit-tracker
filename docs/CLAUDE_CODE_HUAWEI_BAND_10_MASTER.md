@@ -31,7 +31,7 @@ Construir una app multiplataforma que obtenga datos directamente de una pulsera 
 - Proyecto personal, no comercial; aprovechar al máximo el conocimiento y las implementaciones existentes, sin requisito de código cerrado.
 - App para Android e iOS; ambos teléfonos podrán funcionar de manera independiente con su propia pulsera y cuenta.
 - Backend propio NestJS, modular, REST; no acceder directamente desde mobile/web a PostgreSQL.
-- PostgreSQL remoto. AWS Amplify Gen 3 es el candidato inicial para PostgreSQL y hosting web; Lambda + API Gateway para NestJS, sujetos a una prueba de viabilidad y costos. Mantener portabilidad.
+- PostgreSQL remoto. Decidido (ADR 0013, 2026-12-28): Railway Hobby para PostgreSQL, API y web; AWS Amplify Gen 3 + Lambda, el candidato inicial, quedó descartado. Mantener portabilidad.
 - Desarrollo en Mac completamente local con Docker Compose, base persistente, migraciones, seeds, tests y dashboard. La nube no es requisito para desarrollar.
 - Offline-first: capturar y persistir localmente con SQLite, agregar cuando corresponda y subir lotes aproximadamente cada dos horas (configurable a una hora u otras ventanas).
 - Distinguir frecuencia de medición, lectura desde la banda, agregación y subida a la nube. Reducir peticiones/volumen de transmisión sin eliminar datos innecesariamente.
@@ -146,9 +146,9 @@ flowchart TB
 | API | NestJS + TypeScript, REST versionada `/v1`, OpenAPI/Swagger, DTO validation |
 | ORM | TypeORM, PostgreSQL 17; `synchronize=false`, migraciones reproducibles |
 | Web | React + Vite, UI responsive; elegir librería de gráficos y UI después de evaluar compatibilidad/accesibilidad |
-| Auth | Puerto `IdentityProvider`; candidato Amplify Gen 3 Auth (Better Auth administrado) en nube. Entorno dev local, sin bypass en prod |
+| Auth | Login propio con contraseña (ADR 0009, `AUTH_MODE=password` en la nube). Entorno dev local, sin bypass en prod |
 | Infra local | Docker Compose; Postgres, NestJS, Vite; dev native fuera de Docker |
-| Infra nube | AWS Amplify Gen 3 (DB + web), AWS Lambda + API Gateway HTTP API (NestJS), infraestructura declarativa |
+| Infra nube | **Decidido (2026-12-28, ADR 0013): Railway Hobby**, un servicio con la imagen Docker del repo (API + web estática) y su Postgres. Lo de AWS Amplify Gen 3 + Lambda que sigue en este documento quedó como antecedente descartado |
 | Calidad | TypeScript strict, ESLint, formatter, unit/integration/e2e; versiones fijadas en lockfile |
 
 Elegir versiones estables compatibles con Xcode, Android SDK y arquitectura Apple Silicon presentes en la Mac. No asumir versiones de paquetes, flags de SDK o disponibilidad regional sin comprobar documentación vigente. No requerir Next.js.
@@ -229,10 +229,10 @@ pnpm mobile:ios
 
 | Elemento | Local | Nube |
 |---|---|---|
-| DB | Postgres 17 Compose | DB Amplify Gen 3 (candidato) |
-| API | Nest HTTP | mismo módulo Nest, adapter Lambda |
-| Auth | proveedor de desarrollo aislado o Amplify local | proveedor validado Amplify/Auth alternativo de decisión explícita |
-| Web | Vite dev server | estático Amplify Hosting |
+| DB | Postgres 17 Compose | Postgres de Railway (ADR 0013) |
+| API | Nest HTTP | mismo Nest HTTP en la imagen `production` |
+| Auth | proveedor de desarrollo aislado | login propio, `AUTH_MODE=password` (ADR 0009) |
+| Web | Vite dev server | estático servido por la API, mismo origen |
 | BLE | mock/replay/real | real |
 
 Amplify ofrece además `aws amplifygen3 local run` con Postgres/Auth/API en Docker o Finch. Usarlo como **perfil de integración opcional** para validar interoperabilidad de Auth y conector DB, no levantar dos DBs como fuentes de verdad simultáneamente. Mantener su puerto administrativo en loopback: el entorno local no es un servicio seguro para exponer a la red. Solo la API Nest se ofrece a los teléfonos. Si Nest corre en contenedor, resolver conectividad host de forma segura sin exponer el stack admin; para ese perfil se puede correr Nest en host.
@@ -564,6 +564,8 @@ Interfaz original, sobria y accesible. No copiar Huawei Health/Whoop. Diseño pa
 
 ## 13. Despliegue AWS y control de costos
 
+> **Decidido 2026-12-28 (ADR 0013): Railway Hobby**, desplegado en el change `railway-deploy` (imagen `production` del `Dockerfile`, Postgres de Railway, migraciones con el runner propio por túnel, subida desde el teléfono cada 4 h). Comparación en `docs/research/2026-12-23-hosting.md`. El diseño AWS de esta sección quedó como antecedente descartado; sus reglas de costo, respaldo y portabilidad siguen valiendo.
+
 ### 13.1 Diseño cloud propuesto (NO desplegar aún)
 
 - Frontend React Vite estático en Amplify Gen 3 Hosting.
@@ -682,6 +684,8 @@ Los esfuerzos se expresan en entregables, no en tiempos prometidos: hardware, si
 **Gate:** app usable con datos suficientes y calidad visible; métrica ausente no es cero; baseline insuficiente claramente identificado.
 
 ### Fase 5 — AWS (sólo tras autorización)
+
+> Resuelta con Railway en vez de AWS (ADR 0013, change `railway-deploy`). Las casillas siguientes son el plan AWS original; el gate se evalúa sobre Railway.
 
 - [ ] Spike Amplify, PostgreSQL/IAM connector TypeORM en Lambda y Auth desde mobile/web/Nest; pricing/región/cuenta.
 - [ ] ADR de despliegue y decisión de fallback si falla, IaC versionada, entorno preview aislado, budget alerts, DB size benchmark.
