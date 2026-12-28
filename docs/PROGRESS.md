@@ -9,7 +9,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | 2 — Android real | **casi completa**: lectura, outbox, segundo plano, subida agrupada, sueño, pasos, FC y calorías contra la pulsera. Falta la prueba de 24 h midiendo batería (`background-sync` 2.3) y recuperar varios días (`band-catch-up` 2.3), después del despliegue | pendiente de esas dos pruebas |
 | 3 — iOS real | diferida por Santiago (2026-12-20) | — |
 | 4 — Métricas y UX diaria | **avanzada**: sueño con etapas, HRV y respiración (llegan, sin comparar con la pulsera: `experimental`), líneas de base, calidad visible, exportación (web y app), borrado de datos, perfil, calorías, estrés automático (calibrado desde la app) y clima en la pulsera. Alertas meteorológicas como notificación (`weather-alerts`). En cola: `band-metrics-discovery`, `distance-check`, `sleep-nights-comparison`, `recovery-index` | — |
-| 5 — AWS | investigación hecha (`aws-research`, ADR 0013 propuesto); decisión de Santiago pendiente | — |
+| 5 — AWS | investigación hecha (`aws-research`, ADR 0013 propuesto; alternativas VPS y Railway en `hosting-comparison`); decisión de Santiago pendiente | — |
 | 6 — Señales crudas y algoritmos extendidos | señales crudas probadas (`raw-signals-lab`): RR en vivo sí, acelerómetro `experimental`; algoritmos extendidos en cola | — |
 
 ## Fase 0

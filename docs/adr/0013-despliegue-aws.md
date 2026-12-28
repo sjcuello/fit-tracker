@@ -10,6 +10,7 @@
 - **Auth**: login propio (ADR 0009); Amplify Auth (Better Auth administrado); Cognito.
 - **Web**: Amplify Hosting; S3 + CloudFront (plan Free).
 - **IaC**: SAM, CDK, OpenTofu, junto a `amplify.jsonc`.
+- **Fuera de Lambda y Amplify** (agregado 2026-12-23, `docs/research/2026-12-23-hosting.md`): un VPS con el `docker compose` actual (Lightsail o Akamai en São Paulo, ~USD 7–15/mes) o Railway Hobby (~USD 5–10/mes, sin región en Sudamérica). Ninguno pide cambios de código ni subir cada 1–2 h. Pendiente de decisión de Santiago junto con esta propuesta.
 
 ## Decisión propuesta
 
