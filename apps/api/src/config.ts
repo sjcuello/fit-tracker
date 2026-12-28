@@ -29,8 +29,8 @@ const configSchema = z
       .default('')
       .transform(list => list.split(',').map(o => o.trim()).filter(Boolean))
       .pipe(z.array(origin)),
-    /** Sync batches one user may send per minute; a phone catching up a week sends about 25. */
-    SYNC_BATCHES_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+    /** Sync batches one user may send per minute: each band reading is its own batch (~100 a day), so a week behind fits. */
+    SYNC_BATCHES_PER_MINUTE: z.coerce.number().int().min(1).default(1000),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   })
   .refine(c => !(c.NODE_ENV === 'production' && c.AUTH_MODE === 'dev'), {
