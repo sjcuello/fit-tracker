@@ -8,4 +8,4 @@
 
 ## 2. Railway
 
-- [ ] 2.1 Santiago activa Daily y Weekly en Postgres → Backups y confirma que la pestaña existe en Hobby
+- [x] 2.1 Revisar Postgres → Backups en el panel: en Hobby solo se ven o restauran respaldos existentes; crear, programar y PITR piden Pro (2026-12-28). Sin respaldos de Railway

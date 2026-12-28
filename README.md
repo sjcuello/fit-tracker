@@ -117,7 +117,7 @@ Variables del servicio en Railway (`NODE_ENV`, `HOST` y `WEB_ROOT` ya vienen en 
 
 Healthcheck: `/health/ready`. Migraciones, con la misma imagen y el OK de Santiago: `node dist/apps/api/src/db/cli.js migrate`. Cuentas: `node dist/apps/api/src/auth/accounts-cli.js create <usuario> "<nombre>"` (pide la contraseña).
 
-Respaldos: en el panel, Postgres → Backups con Daily y Weekly (se pierden si se borra el volumen o el proyecto). Además, una copia fuera de Railway una vez por semana y antes de cada migración: `pnpm db:backup:railway` la deja en `backups/` (corre `pg_dump` dentro del contenedor por `railway ssh`, sin contraseñas), y `pnpm db:restore:check` la restaura en un PostgreSQL 18 descartable y compara las filas con Railway. Contiene datos de salud: nunca a git.
+Respaldos: en Hobby Railway no crea ninguno (el programa automático y PITR piden Pro), así que la única copia es la nuestra, una vez por semana y antes de cada migración: `pnpm db:backup:railway` la deja en `backups/` (corre `pg_dump` dentro del contenedor por `railway ssh`, sin contraseñas), y `pnpm db:restore:check` la restaura en un PostgreSQL 18 descartable y compara las filas con Railway. Contiene datos de salud: nunca a git.
 
 ## Ejemplo de pedido
 

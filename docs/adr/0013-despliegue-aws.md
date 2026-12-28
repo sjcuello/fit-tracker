@@ -31,7 +31,7 @@ Railway Hobby, elegido por Santiago el 2026-12-28 y desplegado el mismo día (ch
 ## Consecuencias
 
 - Los datos de salud quedan en EE. UU., en Railway. Santiago autorizó subirlos el 2026-12-28 (4.205 minutos, 7 noches, 3 entrenamientos y el perfil, iguales a la Mac).
-- Hobby arranca sin respaldos: hace falta configurar su programa y, además, un `pg_dump` periódico fuera de Railway, porque los respaldos de Railway se pierden si se borra el proyecto o el volumen.
+- Hobby no crea respaldos (el programa automático y PITR piden Pro, comprobado en el panel el 2026-12-28): la única copia es un `pg_dump` fuera de Railway (`pnpm db:backup:railway`, change `railway-backups`), que además sobrevive a que se borre el proyecto o el volumen.
 - El Postgres de Debian 13 no trae los alias viejos de zonas horarias (`America/Cordoba`): las cuentas guardan el nombre IANA tal cual (change `timezone-names`).
 - La base de la Mac quedó como copia (contenedores detenidos, volumen conservado); ya no recibe envíos.
 - Salir de Railway es `pg_dump` + otro `DATABASE_URL` + la misma imagen: el esquema, el runner y la imagen son nuestros.
@@ -39,7 +39,7 @@ Railway Hobby, elegido por Santiago el 2026-12-28 y desplegado el mismo día (ch
 ## Sin verificar
 
 - Uso real del mes en el panel de Railway (change `railway-deploy`, tarea 2.7).
-- Programa de respaldos de Railway (Daily y Weekly) configurado en el panel. La copia fuera de Railway ya funciona (`pnpm db:backup:railway`, restauración comprobada en PostgreSQL 18 el 2026-12-28, change `railway-backups`).
+- Que la copia semanal se haga de verdad: hoy es manual (restauración comprobada en PostgreSQL 18 el 2026-12-28).
 
 ## Antecedente: propuesta AWS (2026-12-20, descartada)
 
