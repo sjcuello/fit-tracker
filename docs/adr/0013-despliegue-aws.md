@@ -39,7 +39,7 @@ Railway Hobby, elegido por Santiago el 2026-12-28 y desplegado el mismo día (ch
 ## Sin verificar
 
 - Uso real del mes en el panel de Railway (change `railway-deploy`, tarea 2.7).
-- Programa de respaldos configurado y una restauración probada desde un `pg_dump` de Railway.
+- Programa de respaldos de Railway (Daily y Weekly) configurado en el panel. La copia fuera de Railway ya funciona (`pnpm db:backup:railway`, restauración comprobada en PostgreSQL 18 el 2026-12-28, change `railway-backups`).
 
 ## Antecedente: propuesta AWS (2026-12-20, descartada)
 

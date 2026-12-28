@@ -9,7 +9,7 @@ Estado de cada fase del maestro (§15) y su gate. Se actualiza al cerrar cada ta
 | 2 — Android real | **casi completa**: lectura, outbox, segundo plano, subida agrupada, sueño, pasos, FC y calorías contra la pulsera. Falta la prueba de 24 h midiendo batería (`background-sync` 2.3) y recuperar varios días (`band-catch-up` 2.3), después del despliegue | pendiente de esas dos pruebas |
 | 3 — iOS real | diferida por Santiago (2026-12-20) | — |
 | 4 — Métricas y UX diaria | **avanzada**: sueño con etapas, HRV y respiración (llegan, sin comparar con la pulsera: `experimental`), líneas de base, calidad visible, exportación (web y app), borrado de datos, perfil, calorías, estrés automático (calibrado desde la app) y clima en la pulsera. Alertas meteorológicas como notificación (`weather-alerts`). En cola: `band-metrics-discovery`, `distance-check`, `sleep-nights-comparison`, `recovery-index` | — |
-| 5 — Nube | **desplegada en Railway Hobby** (2026-12-28, ADR 0013 aceptado; AWS descartado): API y web en un servicio, datos de la Mac migrados, teléfono enviando (`railway-deploy`). Falta medir el uso de la primera semana y configurar respaldos | — |
+| 5 — Nube | **desplegada en Railway Hobby** (2026-12-28, ADR 0013 aceptado; AWS descartado): API y web en un servicio, datos de la Mac migrados, teléfono enviando (`railway-deploy`). Copia semanal fuera de Railway con `pnpm db:backup:railway` (`railway-backups`). Falta medir el uso de la primera semana y activar el programa de respaldos en el panel | — |
 | 6 — Señales crudas y algoritmos extendidos | señales crudas probadas (`raw-signals-lab`): RR en vivo sí, acelerómetro `experimental`; algoritmos extendidos en cola | — |
 
 ## Fase 0

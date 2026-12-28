@@ -98,7 +98,7 @@ Queda publicado aunque se reinicie la Mac, hasta `pnpm remote:down`. Si `tailsca
 
 Si la Mac está dormida o apagada, el teléfono guarda lo que lee y lo envía en el próximo intento. Sin `EXPO_PUBLIC_API_URL` la app vuelve al USB: `adb reverse tcp:3000 tcp:3000`.
 
-## En Railway (preparado, sin desplegar)
+## En Railway
 
 La imagen `production` del [Dockerfile](Dockerfile) corre la API con la web ya compilada en el mismo origen (change `railway-deploy`). Es la última etapa, así que Railway la usa sin configurar nada. Probarla en la Mac:
 
@@ -116,6 +116,8 @@ Variables del servicio en Railway (`NODE_ENV`, `HOST` y `WEB_ROOT` ya vienen en 
 | `PUBLIC_ORIGIN` | el mismo con `https://` adelante |
 
 Healthcheck: `/health/ready`. Migraciones, con la misma imagen y el OK de Santiago: `node dist/apps/api/src/db/cli.js migrate`. Cuentas: `node dist/apps/api/src/auth/accounts-cli.js create <usuario> "<nombre>"` (pide la contraseña).
+
+Respaldos: en el panel, Postgres → Backups con Daily y Weekly (se pierden si se borra el volumen o el proyecto). Además, una copia fuera de Railway una vez por semana y antes de cada migración: `pnpm db:backup:railway` la deja en `backups/` (corre `pg_dump` dentro del contenedor por `railway ssh`, sin contraseñas), y `pnpm db:restore:check` la restaura en un PostgreSQL 18 descartable y compara las filas con Railway. Contiene datos de salud: nunca a git.
 
 ## Ejemplo de pedido
 
