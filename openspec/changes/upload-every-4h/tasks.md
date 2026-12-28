@@ -6,4 +6,4 @@
 ## 2. Verificación
 
 - [x] 2.1 `pnpm --filter @fit-tracker/storage test`, `pnpm typecheck`, `pnpm lint` y `openspec validate upload-every-4h`
-- [ ] 2.2 En el moto g84: Ajustes dice "envía cada 4 h" y una corrida automática después de un envío deja "se agrupa, el próximo a las HH:MM" unas 4 h más tarde
+- [x] 2.2 En el moto g84 (2026-12-28): Ajustes dice "envía cada 4 h"; después del envío de las 14:45, la lectura automática de las 15:12 dejó "Envío: se agrupa, el próximo a las 18:45"

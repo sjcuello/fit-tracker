@@ -15,7 +15,7 @@ import { BandCard } from './BandCard';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { ProfileRow } from './Profile';
-import { DAY_KINDS } from './syncDay';
+import { DAY_KINDS, nextUpload, time } from './syncDay';
 import { useTheme } from './theme';
 import { Action, Card, InlineError, Label, LinkRow, Screen, SectionHeader, Segmented, SwitchRow } from './ui';
 import { WeatherCard } from './WeatherCard';
@@ -154,12 +154,12 @@ function runText(run: BackgroundRun): string {
 /** The periodic task: off by default, with what its last run did. */
 function BackgroundControl() {
   const { colors } = useTheme();
-  const [state, setState] = useState<{ on: boolean; available: boolean; last?: BackgroundRun }>();
+  const [state, setState] = useState<{ on: boolean; available: boolean; last?: BackgroundRun; next?: number }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const refresh = () =>
-    Promise.all([isOn(), isAvailable(), lastRun()]).then(
-      ([on, available, last]) => setState({ on, available, last }),
+    Promise.all([isOn(), isAvailable(), lastRun(), nextUpload('band')]).then(
+      ([on, available, last, next]) => setState({ on, available, last, next }),
       (failure: unknown) => setError(`No se pudo leer el estado. ${errorText(failure)}`),
     );
   useEffect(() => {
@@ -185,7 +185,7 @@ function BackgroundControl() {
           !state.available
             ? 'Android no lo permite para esta app'
             : state.on
-              ? `Cada ${INTERVAL_MINUTES} min · envía cada ${UPLOAD_EVERY_MS / 3_600_000} h, con red`
+              ? `Cada ${INTERVAL_MINUTES} min · envía cada ${UPLOAD_EVERY_MS / 3_600_000} h, con red${state.next ? ` · próximo envío ${time(state.next)}` : ''}`
               : 'Apagada: solo se lee al abrir la app o al tocar «Actualizar» en Hoy'
         }
         value={state.on}
