@@ -454,15 +454,15 @@ export async function startHolding(): Promise<void> {
             })().catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`));
           });
           // Music (Gadgetbridge HuaweiMusicManager / AsynchronousResponse): the band asks for the state (0x25/0x01) and
-          // sends buttons and volume (0x25/0x03); each gets an ack, then the state (0x25/0x02). Without notification
-          // access there is no title: only whether something plays and the volume.
+          // sends buttons and volume (0x25/0x03); each gets an ack, then the state (0x25/0x02). Music starting or
+          // stopping on the phone sends the state too (onMusicChange). Without notification access there is no title:
+          // only whether something plays and the volume.
           const ok = Uint8Array.of(0x00, 0x01, 0x86, 0xa0);
           const sendMusicState = (pressed?: number) => {
             const { playing, volume, maxVolume } = HuaweiBle.musicState();
             // android.media.session.PlaybackState: 2 paused, 3 playing. A press is not reflected yet when this runs.
             const state = pressed === 1 ? 3 : pressed === 2 ? 2 : playing ? 3 : 2;
             const info = [
-              // ponytail: the Band 10 rejects this Gadgetbridge format (100004) with or without a title; likely 0x25/0x0E, undocumented.
               { tag: 0x01, value: tlvValue.string('') },
               { tag: 0x02, value: tlvValue.string('') },
               { tag: 0x03, value: tlvValue.u8(state) },
@@ -470,19 +470,17 @@ export async function startHolding(): Promise<void> {
               { tag: 0x05, value: tlvValue.u8(volume) },
             ];
             link.send({ serviceId: 0x25, commandId: 0x02, tlv: info, sliced: true }).catch(() => undefined);
-            return state;
           };
+          const musicChange = HuaweiBle.addListener('onMusicChange', ({ playing }) => {
+            log(`Música: ${playing ? 'suena' : 'paró'} en el teléfono`);
+            sendMusicState();
+          });
           // android.view.KeyEvent: play 126, pause 127, previous 88, next 87.
           const MEDIA_KEYS: Record<number, number> = { 1: 126, 2: 127, 3: 88, 4: 87 };
           let musicAnswered = 0;
-          let unknownShown = 0;
           const stopMusic = link.onUnsolicited((m) => {
             if (m.serviceId !== 0x25 || m.kind !== 'tlv') return;
-            const raw = () => m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') || 'vacío';
-            if (m.commandId === 0x02) {
-              // ponytail: diagnostic, the band's answer to the state we sent.
-              if (unknownShown++ < 10) log(`Música: respuesta al estado: ${raw()}`);
-            } else if (m.commandId === 0x01) {
+            if (m.commandId === 0x01) {
               // Each time the music screen opens the band asks and waits: only a burst is cut, not the next opening.
               if (Date.now() - musicAnswered < 2_000) return;
               musicAnswered = Date.now();
@@ -491,21 +489,15 @@ export async function startHolding(): Promise<void> {
               const button = m.tlv.find((e) => e.tag === 0x01)?.value.at(-1);
               const volume = m.tlv.find((e) => e.tag === 0x02)?.value.at(-1);
               // Neither a button nor a volume: no answer. Answering it made the band send it again ~3 times a second.
-              if (button === undefined && volume === undefined) {
-                // ponytail: diagnostic while the Band 10 music protocol is unverified; the first few go to the log raw.
-                if (unknownShown++ < 10) log(`Música: 25/03 sin botón: ${raw()}`);
-                return;
-              }
+              if (button === undefined && volume === undefined) return;
               if (button !== undefined && MEDIA_KEYS[button]) HuaweiBle.mediaKey(MEDIA_KEYS[button]);
               else if (button === 5 || button === 6) HuaweiBle.adjustMusicVolume(button === 5);
               if (volume !== undefined) HuaweiBle.setMusicVolume(volume);
-              log(`Música: botón ${button ?? '—'}${volume === undefined ? '' : `, volumen ${volume}`}${m.encrypted ? '' : ' (sin cifrar)'}`);
               // 100 = left the music screen: no answer, as Gadgetbridge.
               if (button === 100 && volume === undefined) return;
-              // ponytail: hypothesis under test, the band answers our ack with 100004; mirror the press encryption.
-              link.send({ serviceId: 0x25, commandId: 0x03, tlv: [{ tag: 0x7f, value: ok }], sliced: true, encrypt: m.encrypted }).catch(() => undefined);
+              link.send({ serviceId: 0x25, commandId: 0x03, tlv: [{ tag: 0x7f, value: ok }], sliced: true }).catch(() => undefined);
               // No 100 ms wait as Gadgetbridge: JS timers stall in the background (a 100 ms one ran 5 min late).
-              log(`Música: estado enviado ${sendMusicState(button)}`);
+              sendMusicState(button);
             }
           });
           // Workouts (band-live-workout). The band lists one only once it ends. It signals a start with 0x01/0x3D 01:02
@@ -546,6 +538,7 @@ export async function startHolding(): Promise<void> {
           });
           stop();
           stopMusic();
+          musicChange.remove();
           stopWorkouts();
           const pushes = [...seen].map(([key, { n }]) => `${key}×${n}`).join(' ') || 'nada';
           const after = stopped ? await readBatteryPercent(link.exchange).catch(() => undefined) : undefined;

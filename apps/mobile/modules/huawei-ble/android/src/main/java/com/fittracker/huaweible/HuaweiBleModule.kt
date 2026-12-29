@@ -16,7 +16,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
@@ -54,6 +57,40 @@ class HuaweiBleModule : Module() {
   private val bluetooth
     get() = appContext.reactContext?.getSystemService(BluetoothManager::class.java)?.adapter
       ?: throw BleException("Bluetooth is not available")
+
+  /**
+   * Change band-live-link: while the link is held, music starting or stopping on the phone (any app, a call, the end of
+   * a list) goes to JS so the band's play/pause follows it. No permission needed; only the playing flag, no title.
+   */
+  private val musicHandler = Handler(Looper.getMainLooper())
+  private var playbackCallback: Any? = null // AudioManager.AudioPlaybackCallback, Android 8+
+
+  private fun watchMusic() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || playbackCallback != null) return
+    var lastPlaying = audio.isMusicActive
+    val check = Runnable {
+      val playing = audio.isMusicActive
+      if (playing != lastPlaying) {
+        lastPlaying = playing
+        sendEvent("onMusicChange", mapOf("playing" to playing))
+      }
+    }
+    val callback = object : AudioManager.AudioPlaybackCallback() {
+      override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+        // isMusicActive lags the change (a pause fades out): look again 1 s later, on a native timer.
+        musicHandler.removeCallbacks(check)
+        musicHandler.postDelayed(check, 1_000)
+      }
+    }
+    audio.registerAudioPlaybackCallback(callback, null)
+    playbackCallback = callback
+  }
+
+  private fun stopWatchingMusic() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) (playbackCallback as? AudioManager.AudioPlaybackCallback)?.let { runCatching { audio.unregisterAudioPlaybackCallback(it) } }
+    playbackCallback = null
+    musicHandler.removeCallbacksAndMessages(null)
+  }
 
   private val audio
     get() = appContext.reactContext?.getSystemService(AudioManager::class.java) ?: throw BleException("Audio is not available")
@@ -107,7 +144,7 @@ class HuaweiBleModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("HuaweiBle")
-    Events("onScanResult", "onScanFailed", "onNotification", "onDisconnect")
+    Events("onScanResult", "onScanFailed", "onNotification", "onDisconnect", "onMusicChange")
 
     Function("startScan") {
       if (!scanning) {
@@ -160,6 +197,7 @@ class HuaweiBleModule : Module() {
       val context = appContext.reactContext ?: throw BleException("No context")
       val intent = Intent(context, BandLinkService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+      watchMusic()
     }
 
     /** Prototype (band-live-link): the band's music buttons, as a media key to whatever app is playing. */
@@ -221,10 +259,12 @@ class HuaweiBleModule : Module() {
     }
 
     Function("stopKeepAlive") {
+      stopWatchingMusic()
       appContext.reactContext?.let { it.stopService(Intent(it, BandLinkService::class.java)) }
     }
 
     OnDestroy {
+      stopWatchingMusic()
       if (scanning) runCatching { bluetooth.bluetoothLeScanner?.stopScan(scanCallback) }
       closeGatt()
     }

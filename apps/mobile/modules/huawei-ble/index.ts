@@ -12,6 +12,8 @@ type Events = {
   onScanFailed(event: { errorCode: number }): void;
   onNotification(event: { value: Uint8Array }): void;
   onDisconnect(event: { status: number }): void;
+  /** While the link is held: music started or stopped on the phone. */
+  onMusicChange(event: { playing: boolean }): void;
 };
 
 declare class HuaweiBleModule extends NativeModule<Events> {
