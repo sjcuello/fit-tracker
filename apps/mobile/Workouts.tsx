@@ -22,7 +22,7 @@ import {
 } from '@fit-tracker/algorithms';
 import { workoutDistance, workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { compareWorkout, readHeartRate, readWorkoutMinutes, readWorkouts, workoutDays, type WorkoutComparison, type HeartRateSpan, type WorkoutDay, type StoredWorkout } from '@fit-tracker/storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Text as SvgText } from 'react-native-svg';
 
@@ -30,7 +30,7 @@ import { time } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
 import { DAY_KINDS, storedDevice } from './syncDay';
 import { useTheme } from './theme';
-import { Card, Label, Screen } from './ui';
+import { Card, Disclosure, Label, Screen } from './ui';
 import { BIRTH_YEAR_KEY, readSetting } from './weather';
 
 const WEEKS = 12;
@@ -188,14 +188,21 @@ export function Workouts() {
   const weekDays = loaded?.days.slice(week * 7, week * 7 + 7) ?? [];
   const busiest = Math.max(1, ...weekDays.map((d) => d.seconds ?? 0));
   return (
-    <Screen title="Entrenamientos">
+    <Screen title="Ejercicio">
       {error && <Label color={colors.error}>{error}</Label>}
       {loaded && day && (
         <>
           <Card>
-            <Label size="note" muted>
-              Minutos de entrenamiento por semana, últimas {WEEKS}
-            </Label>
+            <View style={styles.row}>
+              <Label size="note" muted>
+                Minutos por semana, últimas {WEEKS}
+              </Label>
+              {highest > 1 && (
+                <Label size="note" muted>
+                  máx. {minutes(highest)}
+                </Label>
+              )}
+            </View>
             <View style={styles.weeks}>
               {loaded.weeks.map((w, i) => {
                 const on = i === week;
@@ -268,12 +275,13 @@ export function Workouts() {
               })}
             </View>
             <Label size="note" muted>
-              Tocá una semana o un día. Cuanto más grande el círculo, más minutos; un punto gris es un día sin entrenamientos.
+              Tocá una semana o un día. Círculo más grande, más minutos; punto gris, sin entrenamientos.
             </Label>
             {loaded.max && loaded.weeks[week].workouts.length > 0 && (
               <>
-                <Intensity minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)} max={loaded.max.bpm} />
-                <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
+                <Intensity minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)} max={loaded.max.bpm}>
+                  <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
+                </Intensity>
               </>
             )}
           </Card>
@@ -428,7 +436,7 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
   return (
     <>
       <Label size="note" muted>
-        FC por minuto (de los minutos guardados; puede no llegar a la mínima y máxima de arriba)
+        FC por minuto
       </Label>
       <View
         accessible
@@ -495,17 +503,30 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
   );
 }
 
-/** A week's intensity minutes, with the thresholds in bpm and the WHO reference as a fact, not a goal. */
-function Intensity({ minutes: m, max }: { minutes: IntensityMinutes; max: number }) {
+/**
+ * A week's intensity minutes with the WHO reference as a fact, not a goal; the week's load (`children`) below; how both
+ * are counted, with the thresholds in bpm, folded away.
+ */
+function Intensity({ minutes: m, max, children }: { minutes: IntensityMinutes; max: number; children: ReactNode }) {
   const bpm = (percent: number) => Math.ceil((max * percent) / 100);
   return (
     <>
       <Label>Minutos de intensidad: {m.equivalent}</Label>
       <Label size="note" muted>
-        {m.moderate} moderados (desde {bpm(MODERATE_PERCENT)} lpm) + 2 × {m.vigorous} vigorosos (desde {bpm(VIGOROUS_PERCENT)} lpm). Solo
-        cuenta minutos dentro de entrenamientos. La OMS sugiere al menos {WHO_WEEKLY_MODERATE} moderados o {WHO_WEEKLY_MODERATE / 2} vigorosos
-        por semana.
+        La OMS sugiere {WHO_WEEKLY_MODERATE} por semana.
       </Label>
+      {children}
+      <Disclosure title="¿Cómo se calcula?">
+        <Label size="note" muted>
+          Intensidad: {m.moderate} min moderados (desde {bpm(MODERATE_PERCENT)} lpm) más el doble de {m.vigorous} vigorosos (desde{' '}
+          {bpm(VIGOROUS_PERCENT)} lpm). Solo cuenta minutos dentro de entrenamientos. La referencia de la OMS es {WHO_WEEKLY_MODERATE} moderados o{' '}
+          {WHO_WEEKLY_MODERATE / 2} vigorosos por semana.
+        </Label>
+        <Label size="note" muted>
+          Carga: cada minuto suma el número de su zona de FC (zona 1 suma 1, zona 5 suma 5); debajo de la zona 1 no suma. Es el TRIMP de
+          Edwards.
+        </Label>
+      </Disclosure>
     </>
   );
 }
@@ -530,8 +551,7 @@ function WeekLoad({ data, max, from }: { data: Loaded; max: number; from: number
         {trend ? `, ${TREND_TEXT[trend.trend]}` : ''}
       </Label>
       <Label size="note" muted>
-        Minutos en cada zona × el número de la zona (TRIMP de Edwards).
-        {week.incomplete ? ' Incompleta: algún minuto no tiene FC.' : ''}{' '}
+        {week.incomplete ? 'Incompleta: algún minuto no tiene FC. ' : ''}
         {trend
           ? `Promedio de tus 4 semanas anteriores: ${Math.round(trend.usual)}.`
           : enough
@@ -559,20 +579,22 @@ function Zones({ zones, max }: { zones: ZoneMinutes; max: MaxHeartRate }) {
     ]),
     [`Debajo de zona 1 (menos de ${bpm(ZONE_FLOORS[0])} lpm)`, zones.below, 0],
   ];
+  const easy = total > 0 && zones.below === total;
   const label = `${rows.map(([name, n]) => `${name}, ${n} min`).join('; ')}${zones.missing ? `; sin dato, ${zones.missing} min` : ''}. FC máxima ${max.bpm} lpm, ${source}.`;
   return (
     <View accessible accessibilityLabel={label} style={{ gap: 4, marginTop: 8 }}>
       <Label size="note" muted>
         Minutos en cada zona de FC
       </Label>
-      {total > 0 && (
+      {easy && <Label size="note">Todo por debajo de la zona 1 (menos de {bpm(ZONE_FLOORS[0])} lpm): esfuerzo suave.</Label>}
+      {total > 0 && !easy && (
         <View style={[styles.stack, { backgroundColor: colors.missing }]}>
           {rows.map(([name, n, o]) =>
             n > 0 ? <View key={name} style={{ flex: n, backgroundColor: o ? colors.heart : colors.text2, opacity: o || 1 }} /> : null,
           )}
         </View>
       )}
-      {rows.map(([name, n, o]) => (
+      {(easy ? [] : rows).map(([name, n, o]) => (
         <View key={name} style={styles.row}>
           <View style={styles.legend}>
             <View style={[styles.swatch, { backgroundColor: o ? colors.heart : colors.text2, opacity: o || 1 }]} />
@@ -592,7 +614,7 @@ function Zones({ zones, max }: { zones: ZoneMinutes; max: MaxHeartRate }) {
         </View>
       )}
       <Label size="note" muted>
-        FC máxima {max.bpm} lpm, {source}. Es una estimación (la fórmula de edad puede errar ~10 lpm); si entrenando llegás más alto, se usa esa.
+        FC máxima {max.bpm} lpm, {source}{max.source === 'estimated' ? ', puede errar unos 10 lpm' : ''}.
       </Label>
     </View>
   );

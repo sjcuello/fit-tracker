@@ -103,39 +103,63 @@ function span(first: number, last: number): string {
   return a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} de ${month(b)}` : `${a.getDate()} de ${month(a)} a ${b.getDate()} de ${month(b)}`;
 }
 
-/** One column per day, oldest first; a day without steps is grey (no data, never 0) and today is lighter (in progress). */
-function StepsByDay({ days, labelEach }: { days: DayRow[]; labelEach: boolean }) {
+/**
+ * One column per day, oldest first, of `value`: a day without it is grey (no data, never 0). With `inProgress`, today is
+ * lighter, since it has not ended.
+ */
+function ByDay({
+  days,
+  labelEach,
+  name,
+  value,
+  format,
+  color,
+  inProgress,
+}: {
+  days: DayRow[];
+  labelEach: boolean;
+  name: string;
+  value: (d: DayRow) => number | undefined;
+  format: (n: number) => string;
+  color: string;
+  inProgress?: boolean;
+}) {
   const { colors } = useTheme();
-  const measured = days.filter((d) => d.steps !== undefined);
-  const highest = Math.max(1, ...measured.map((d) => d.steps!));
+  const measured = days.filter((d) => value(d) !== undefined);
+  const highest = Math.max(1, ...measured.map((d) => value(d)!));
+  const top = measured.find((d) => value(d) === highest);
+  const topName = top && new Date(top.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' });
   return (
     <Card>
       <View
         accessible
-        accessibilityLabel={`Gráfico de pasos por día: hasta ${highest.toLocaleString('es-AR')} en un día, ${measured.length} de ${days.length} días con datos`}
+        accessibilityLabel={`Gráfico de ${name} por día: ${top ? `máximo ${format(highest)} el ${topName}` : 'sin datos'}, ${measured.length} de ${days.length} días con datos`}
       >
         <View style={styles.chartRow}>
           <View style={styles.scale}>
             <Label size="note" muted>
-              {highest.toLocaleString('es-AR')}
+              {format(highest)}
             </Label>
             <Label size="note" muted>
               0
             </Label>
           </View>
           <View style={[styles.chart, { height: CHART_HEIGHT }]}>
-            {days.map((d) => (
-              <View key={d.from} style={[styles.column, d.steps === undefined && { backgroundColor: colors.missing }]}>
-                {d.steps !== undefined && (
-                  <View
-                    style={[
-                      styles.columnBar,
-                      { height: (d.steps / highest) * CHART_HEIGHT, backgroundColor: colors.steps, opacity: d.daysAgo === 0 ? 0.45 : 1 },
-                    ]}
-                  />
-                )}
-              </View>
-            ))}
+            {days.map((d) => {
+              const v = value(d);
+              return (
+                <View key={d.from} style={[styles.column, v === undefined && { backgroundColor: colors.missing }]}>
+                  {v !== undefined && (
+                    <View
+                      style={[
+                        styles.columnBar,
+                        { height: (v / highest) * CHART_HEIGHT, backgroundColor: color, opacity: inProgress && d.daysAgo === 0 ? 0.45 : 1 },
+                      ]}
+                    />
+                  )}
+                </View>
+              );
+            })}
           </View>
         </View>
         <View style={styles.chartRow}>
@@ -227,7 +251,17 @@ export function History({ onOpen, onWorkouts }: { onOpen: (daysAgo: number) => v
       {chartDays.length > 0 && firstWithData !== -1 && (
         <>
           <SectionHeader title="Pasos por día" />
-          <StepsByDay days={chartDays} labelEach={chartDays.length <= 7} />
+          <ByDay
+            days={chartDays}
+            labelEach={chartDays.length <= 7}
+            name="pasos"
+            value={(d) => d.steps}
+            format={(n) => n.toLocaleString('es-AR')}
+            color={colors.steps}
+            inProgress
+          />
+          <SectionHeader title="Sueño por noche" />
+          <ByDay days={chartDays} labelEach={chartDays.length <= 7} name="sueño" value={(d) => d.sleep} format={hm} color={colors.sleep} />
         </>
       )}
       <SectionHeader title="Días" />
@@ -255,8 +289,8 @@ export function History({ onOpen, onWorkouts }: { onOpen: (daysAgo: number) => v
 const styles = StyleSheet.create({
   gap: { paddingVertical: 12 },
   chartRow: { flexDirection: 'row', gap: 8 },
-  scale: { width: 44, height: CHART_HEIGHT, justifyContent: 'space-between' },
-  spacer: { width: 44 },
+  scale: { width: 52, height: CHART_HEIGHT, justifyContent: 'space-between' },
+  spacer: { width: 52 },
   chart: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   column: { flex: 1, marginHorizontal: 1, borderRadius: 3, justifyContent: 'flex-end' },
   columnBar: { borderRadius: 3 },

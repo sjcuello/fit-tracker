@@ -722,7 +722,7 @@ function DayDetail({
           {...(night
             ? {
                 value: duration(night.end_at - night.start_at),
-                detail: `${time(night.start_at)} a ${time(night.end_at)} · puntaje ${night.sleep_score ?? NO_DATA}`,
+                detail: `${time(night.start_at)} a ${time(night.end_at)} · ${night.sleep_score === null ? 'puntaje sin datos' : `puntaje ${night.sleep_score} de 100`}`,
                 spoken: `${nightVitals(night)
                   .map(([label, value]) => `${label}: ${value}`)
                   .join(', ')}. ${describeStages(day.stages)}`,
@@ -737,14 +737,14 @@ function DayDetail({
         <Metric
           title="Frecuencia cardíaca"
           color={colors.heart}
-          {...(heartRange ? { value: `${heartRange} lpm`, detail: `mínima y máxima · FC en ${coverage.withHeartRate} de ${coverage.elapsed} horas` } : {})}
+          {...(heartRange ? { value: `${heartRange} lpm`, detail: `mínima y máxima · medida en ${coverage.withHeartRate} de ${coverage.elapsed} horas` } : {})}
         >
           {day.heartRate.length > 0 && <HeartChart day={day} />}
         </Metric>
         <Metric
           title="Estrés"
           color={colors.sleep}
-          {...(stressRange ? { value: stressRange, detail: `puntaje de la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}` } : {})}
+          {...(stressRange ? { value: stressRange, detail: `nivel según la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}` } : {})}
         />
         <Metric
           title="SpO2"
