@@ -85,8 +85,21 @@ async function deviceUuid(): Promise<string> {
 
 let inUse = false;
 
-/** Connects, runs the step and always disconnects. One at a time: a second one would cut the first. */
+/**
+ * Connects, runs the step and always disconnects. One at a time: a second one would cut the first. The permanent link
+ * is paused meanwhile and comes back after (pairing, configuration, calibration, Diagnóstico).
+ */
 export async function withBand<T>(address: string, step: (link: HuaweiLink, mtu: number) => Promise<T>): Promise<T> {
+  if (!holding) return connectAndRun(address, step);
+  await stopHolding();
+  try {
+    return await connectAndRun(address, step);
+  } finally {
+    void startPermanentLink().catch((failure: unknown) => log(`Conexión permanente: ${errorText(failure)}`, { error: true }));
+  }
+}
+
+async function connectAndRun<T>(address: string, step: (link: HuaweiLink, mtu: number) => Promise<T>): Promise<T> {
   if (inUse) throw new Error('La pulsera ya se está usando');
   inUse = true;
   const link = new HuaweiLink(androidBleTransport, { cipher: nativeCipher, randomBytes: nativeRandomBytes });
@@ -130,7 +143,7 @@ export async function readAndStore(link: HuaweiLink, address: string, caps: Capa
   const now = Math.floor(Date.now() / 1000);
   const reading = await readBand(db, id, link, { expandCapabilities, timezone, now });
   await readStress(link, db, id, now);
-  if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) await readWorkouts(link, db, id, now);
+  if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) notifyFinishedWorkouts(await readWorkouts(link, db, id, now), now);
   return reading;
 }
 
@@ -235,6 +248,7 @@ export const bindBand = (address: string) => withBand(address, (link) => openSes
  * because what was read still uploads with its id; nothing is written to the band.
  */
 export async function unpairBand(): Promise<void> {
+  await stopHolding();
   const device = await bandDevice();
   if (device) await secureStore.delete(authTokenKey(device.address));
   // Re-pairing needs a reset, which turns every automatic measurement off.
@@ -273,18 +287,27 @@ export async function readPairedBand(ask = true): Promise<BandReading> {
   }
 }
 
+/** With the permanent link on, the reading goes through it; a link that is reconnecting is woken and reads on connecting. */
 function readWithBand(address: string, weather: WeatherReport | undefined): Promise<BandReading> {
-  return withBand(address, async (link) => {
-    const caps = await openSession(link, address);
-    const reading = await readAndStore(link, address, caps);
-    // After the reading is stored: a weather failure must not cost the data.
-    if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`, { error: true }));
-    // The data is already stored: a battery that does not answer keeps its last known value.
-    await readBatteryPercent(link.exchange).then(saveBattery, (failure: unknown) =>
-      log(`Batería: no se pudo leer (${errorText(failure)})`),
-    );
-    return reading;
-  });
+  if (holding) {
+    if (!held) {
+      holding.wake();
+      return Promise.reject(new Error('La conexión permanente está reconectando: lee al conectarse'));
+    }
+    return readHeld(weather);
+  }
+  return withBand(address, async (link) => readOnLink(link, address, await openSession(link, address), weather));
+}
+
+async function readOnLink(link: HuaweiLink, address: string, caps: Capabilities, weather: WeatherReport | undefined): Promise<BandReading> {
+  const reading = await readAndStore(link, address, caps);
+  // After the reading is stored: a weather failure must not cost the data.
+  if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`, { error: true }));
+  // The data is already stored: a battery that does not answer keeps its last known value.
+  await readBatteryPercent(link.exchange).then(saveBattery, (failure: unknown) =>
+    log(`Batería: no se pudo leer (${errorText(failure)})`),
+  );
+  return reading;
 }
 
 const BATTERY_KEY = 'band.battery';
@@ -369,8 +392,6 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
     const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
     entry.n++;
     seen.set(key, entry);
-    // ponytail: diagnostic for band-live-workout, the first pushes of each kind go to the log live (music and weather are known).
-    if (entry.n <= 3 && m.serviceId !== 0x25 && !(m.serviceId === 0x0f && m.commandId === 0x04)) log(`Pulsera envió ${key}: ${body.slice(0, 160)}`);
     // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
     // With the link held, from this request on (~25 s after connecting) the band rejects reads with 100004, whether
     // answered with status 0, 1 or not at all (29/12).
@@ -409,37 +430,64 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
   return { seen, stop };
 }
 
-// ponytail: prototype (change band-live-link) to see whether the band shows "connected" and what it costs in
-// battery. While held, the 15 min readings fail with "ya se está usando" and nothing is read; the band keeps its
-// history, so the next reading after stopping catches up. A real version reads and sends over this same link.
-let holding: { stop: () => void } | undefined;
+// Permanent link (change band-live-link, ADR 0014): on by default, a switch in Ajustes goes back to a connection every
+// 15 min. While held, readings (the 15 min task, "Actualizar") go through it: `held` is the connected link.
+let holding: { stop: () => Promise<void>; wake: () => void } | undefined;
+let held: { link: HuaweiLink; caps: Capabilities; address: string } | undefined;
+let heldReading: Promise<BandReading> | undefined;
 
 export const isHolding = () => holding !== undefined;
 
+/** One reading at a time over the held link: a second request while one runs gets the same one. */
+function readHeld(weather?: WeatherReport): Promise<BandReading> {
+  if (!held) return Promise.reject(new Error('La pulsera no está conectada'));
+  const { link, address, caps } = held;
+  heldReading ??= readOnLink(link, address, caps, weather).finally(() => (heldReading = undefined));
+  return heldReading;
+}
+
+const PERMANENT_KEY = 'band.permanentLink';
+/** On unless turned off in Ajustes. */
+export const permanentLinkOn = async () => (await readSetting<boolean>(PERMANENT_KEY)) ?? true;
+export async function setPermanentLink(on: boolean): Promise<void> {
+  await writeSetting(PERMANENT_KEY, on);
+  if (on) await startPermanentLink();
+  else await stopHolding();
+}
+
+let starting: Promise<void> | undefined;
+
+/**
+ * At app start, on return and after any other use of the band: the permanent link if it is on, the band is paired and
+ * Bluetooth is allowed. One start at a time (opening the app fires two at once).
+ */
+export function startPermanentLink(): Promise<void> {
+  starting ??= (async () => {
+    const device = await pairedBand();
+    if (!holding && device && (await permanentLinkOn()) && (await hasPermissions())) startHolding(device.address);
+  })().finally(() => (starting = undefined));
+  return starting;
+}
+
 /** Opens the paired band and keeps it open, reconnecting 30 s after a drop, until stopHolding(). */
-export async function startHolding(): Promise<void> {
-  if (holding) return;
-  const device = await pairedBand();
-  if (!device) throw new Error('Todavía no hay una pulsera vinculada');
+function startHolding(address: string): void {
   let stopped = false;
   let wake = () => {};
-  holding = { stop: () => ((stopped = true), wake()) };
+  let ended: Promise<void> = Promise.resolve();
+  holding = { stop: () => ((stopped = true), wake(), ended), wake: () => wake() };
   HuaweiBle.startKeepAlive();
   log('Conexión permanente: encendida');
-  void (async () => {
+  ended = (async () => {
     while (!stopped) {
       const weather = await weatherIfDue();
       try {
-        await withBand(device.address, async (link) => {
-          const caps = await openSession(link, device.address);
+        await connectAndRun(address, async (link) => {
+          const caps = await openSession(link, address);
           // Gadgetbridge's post-auth setup on every connection, as Gadgetbridge does (time, account, agreements, setup and
           // connect status). With only 0x01/0x35, ~25 s after connecting the band asked a permission (0x01/0x38) and then
           // rejected every request with 100004, music state included, so it kept asking ~9 times a second (29/12).
           const setup = await setupNow(link, caps);
           log(`Conexión permanente: configuración ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
-          if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`));
-          const battery = await readBatteryPercent(link.exchange).catch(() => undefined);
-          log(`Conexión permanente: conectada, batería de la pulsera ${battery ?? '—'} %`);
           // As Gadgetbridge answers: a bare ack makes the band ask again ~10 times a second (29/12). Weather gets the
           // full forecast (at most once a minute) and music its state (see below), so a band that keeps asking is not
           // answered in a loop.
@@ -500,21 +548,10 @@ export async function startHolding(): Promise<void> {
               sendMusicState(button);
             }
           });
+          const readNow = () => void readHeld().catch((failure: unknown) => log(`Lectura: ${errorText(failure)}`, { error: true }));
           // Workouts (band-live-workout). The band lists one only once it ends. It signals a start with 0x01/0x3D 01:02
-          // and an end with 0x07/0x0F (29/12): the start shows "in progress" with a chronometer, the end reads the
-          // workouts and turns it into the summary.
-          const db = await openLocalDatabase();
-          const id = await localDeviceId(db, device.address);
-          let checking = false;
-          const checkWorkouts = () => {
-            if (checking || !supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) return;
-            checking = true;
-            const now = Math.floor(Date.now() / 1000);
-            void readWorkouts(link, db, id, now)
-              .then((workouts) => notifyFinishedWorkouts(workouts, now))
-              .catch((failure: unknown) => log(`Ejercicio terminado sin avisar: ${errorText(failure)}`))
-              .finally(() => (checking = false));
-          };
+          // and an end with 0x07/0x0F (29/12): the start shows "in progress" with a chronometer, the end reads the band,
+          // and the reading turns it into the summary.
           const stopWorkouts = link.onUnsolicited((m) => {
             if (m.kind !== 'tlv') return;
             if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x3d) {
@@ -524,10 +561,13 @@ export async function startHolding(): Promise<void> {
               const shown = HuaweiBle.workoutNotification('Ejercicio en curso', `Desde las ${new Date().toTimeString().slice(0, 5)}`, Date.now());
               log(`Ejercicio empezado${shown ? '' : ': sin permiso de notificaciones'}`);
             } else if (m.serviceId === 0x07 && m.commandId === 0x0f) {
-              checkWorkouts();
+              readNow();
             }
           });
-          checkWorkouts();
+          held = { link, caps, address };
+          log('Conexión permanente: conectada');
+          // Reconnecting also catches up: what the band recorded while apart is read now, with the weather if due.
+          void readHeld(weather).catch((failure: unknown) => log(`Lectura: ${errorText(failure)}`, { error: true }));
           const since = Date.now();
           // Until the band drops the link or stopHolding() is called.
           await new Promise<void>((resolve) => {
@@ -536,6 +576,7 @@ export async function startHolding(): Promise<void> {
             wake = done;
             if (stopped) done();
           });
+          held = undefined;
           stop();
           stopMusic();
           musicChange.remove();
@@ -547,7 +588,8 @@ export async function startHolding(): Promise<void> {
       } catch (failure) {
         log(`Conexión permanente: ${errorText(failure)}`, { error: true });
       }
-      // ponytail: a JS timer; whether it fires with the app in the background is one of the things this measures.
+      // ponytail: a JS timer, which stalls in the background (29/12); the 15 min reading wakes it (readWithBand), so
+      // a lost link is back within 15 min at worst. A native timer if that proves too slow.
       if (!stopped) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 30_000)));
     }
     HuaweiBle.stopKeepAlive();
@@ -556,7 +598,8 @@ export async function startHolding(): Promise<void> {
   })();
 }
 
-export const stopHolding = () => holding?.stop();
+/** Resolves once the link is closed and the band free. */
+export const stopHolding = async () => holding?.stop();
 
 export type StressOutcome = 'activated' | 'skipped' | 'lowSignal' | 'unsupported';
 

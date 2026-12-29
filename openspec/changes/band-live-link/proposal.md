@@ -10,7 +10,9 @@ Investigación (2026-12-29):
 
 ## What Changes
 
-A decidir por Santiago:
+Decidido (2026-12-29, ADR 0014): conexión permanente por defecto, con un interruptor en Ajustes para volver a la conexión por lectura; música y estado conectado sobre esa conexión. El clima tras vincular sigue pendiente (3.1).
+
+Opciones planteadas:
 
 - **Conexión permanente** (servicio en primer plano de Android con notificación fija): la app mantiene la conexión abierta, reconecta sola, y las lecturas, el clima y la música van por esa conexión. Cuesta batería en el teléfono y en la pulsera (a medir) y cambia el modelo de conexión de ADR 0003/0004 (ADR nuevo).
 - **Música** sobre esa conexión: escuchar los comandos de `0x25` y controlar el reproductor del teléfono con `MediaSession` (permiso de acceso a notificaciones), y mandarle a la pulsera título y estado.

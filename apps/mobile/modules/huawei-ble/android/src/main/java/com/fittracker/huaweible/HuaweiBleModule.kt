@@ -192,7 +192,7 @@ class HuaweiBleModule : Module() {
       gatt?.disconnect()
     }
 
-    /** Prototype (band-live-link): keeps the process alive while JS holds the link. Call with the app on screen. */
+    /** The permanent link (band-live-link): keeps the process alive while JS holds the link. Call with the app on screen. */
     Function("startKeepAlive") {
       val context = appContext.reactContext ?: throw BleException("No context")
       val intent = Intent(context, BandLinkService::class.java)

@@ -11,6 +11,7 @@ import { Alert, AppState, Linking } from 'react-native';
 
 import { logout, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
+import { isHolding, permanentLinkOn, setPermanentLink } from './band';
 import { BandCard } from './BandCard';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
@@ -45,6 +46,7 @@ export function Settings({
       <BandCard onPair={() => onOpen('pair')} onConfigure={() => onOpen('configure')} />
       <SectionHeader title="Sincronización" />
       <Card>
+        <PermanentLinkControl />
         <BackgroundControl />
       </Card>
       <SectionHeader title="Clima en la pulsera" />
@@ -149,6 +151,40 @@ function runText(run: BackgroundRun): string {
   const send = run.detail.indexOf('Envío: ');
   const cause = send >= 0 ? `no se pudo enviar (${run.detail.slice(send + 7)})` : run.detail.replace(/^Lectura: /, '');
   return `${shortTime(run.at)}, falló: ${cause}`;
+}
+
+/** The permanent link (ADR 0014): on by default; off goes back to a connection at each reading. */
+function PermanentLinkControl() {
+  const [on, setOnState] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    permanentLinkOn().then(setOnState, (failure: unknown) => setError(`No se pudo leer el estado. ${errorText(failure)}`));
+  }, []);
+  const toggle = (value: boolean) => {
+    setBusy(true);
+    setError(undefined);
+    setPermanentLink(value)
+      .then(() => setOnState(value), (failure: unknown) => setError(`No se pudo ${value ? 'encender' : 'apagar'}. ${errorText(failure)}`))
+      .finally(() => setBusy(false));
+  };
+  if (on === undefined) return error ? <InlineError text={error} /> : null;
+  return (
+    <>
+      <SwitchRow
+        label="Conexión permanente con la pulsera"
+        status={
+          on
+            ? `${isHolding() ? 'Encendida' : 'Se enciende al abrir la app'}: la pulsera se ve conectada, maneja la música y avisa el ejercicio en curso`
+            : 'Apagada: la pulsera se conecta solo para cada lectura'
+        }
+        value={on}
+        onChange={toggle}
+        disabled={busy}
+      />
+      {error && <InlineError text={error} onRetry={() => toggle(!on)} />}
+    </>
+  );
 }
 
 /** The periodic task: off by default, with what its last run did. */

@@ -14,8 +14,8 @@ private const val CHANNEL = "band-link"
 private const val NOTIFICATION_ID = 4021
 
 /**
- * Prototype (change band-live-link): a connectedDevice foreground service whose only job is to keep the process,
- * and so the JS that holds the band link, alive with the app in the background. The link itself stays in JS.
+ * The permanent link (change band-live-link, ADR 0014): a connectedDevice foreground service whose only job is to keep
+ * the process, and so the JS that holds the band link, alive with the app in the background. The link stays in JS.
  */
 class BandLinkService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
@@ -35,7 +35,7 @@ class BandLinkService : Service() {
     val notification = builder
       .setSmallIcon(applicationInfo.icon)
       .setContentTitle("Conectada a la pulsera")
-      .setContentText("Prueba de conexión permanente")
+      .setContentText("Música, clima y ejercicio en curso")
       .setOngoing(true)
       .setContentIntent(open)
       .build()

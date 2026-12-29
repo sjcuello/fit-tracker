@@ -9,6 +9,7 @@ import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, Vie
 
 import { storedSession, type Session } from './api';
 import { Diagnostic } from './App';
+import { startPermanentLink } from './band';
 import { DayScreen } from './DayScreen';
 import { History } from './History';
 import { log } from './log';
@@ -66,6 +67,13 @@ export default function Root() {
         .catch((failure: unknown) => log(`Ubicación sin actualizar: ${errorText(failure)}`));
     locate();
     const sub = AppState.addEventListener('change', (state) => state === 'active' && locate());
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    // The permanent link (ADR 0014) starts with the app on screen: Android does not let it start from the background.
+    const link = () => void startPermanentLink().catch((failure: unknown) => log(`Conexión permanente: ${errorText(failure)}`, { error: true }));
+    link();
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && link());
     return () => sub.remove();
   }, []);
   useEffect(() => {
