@@ -52,6 +52,7 @@ import {
   type WeatherReport,
 } from '@fit-tracker/protocols/huawei';
 import { errorText, getCursor, readableError, readBand, saveStressEntries, saveWorkouts, upsertDevice, type BandReading } from '@fit-tracker/storage';
+import type { GoalChange } from '@fit-tracker/algorithms';
 import { workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { PermissionsAndroid, Platform } from 'react-native';
 
@@ -628,11 +629,27 @@ export const GOAL_KINDS = Object.keys(GOAL_CONFIG_IDS) as GoalKind[];
 export type BandGoals = Partial<Record<GoalKind, { value: number; at: number }>>;
 export const storedGoals = async () => (await readSetting<BandGoals>(GOALS_KEY)) ?? {};
 
+// Every value each goal had and since when, for the streaks in Historial (change history-goal-streaks). It starts with
+// the goals already stored; older ones are not known.
+const GOAL_HISTORY_KEY = 'band.goals.history';
+export type GoalHistory = Partial<Record<GoalKind, GoalChange[]>>;
+export async function storedGoalHistory(): Promise<GoalHistory> {
+  const history = await readSetting<GoalHistory>(GOAL_HISTORY_KEY);
+  if (history) return history;
+  const goals = await storedGoals();
+  return Object.fromEntries(Object.entries(goals).map(([kind, g]) => [kind, [g]]));
+}
+
 async function saveGoals(goals: Goal[]): Promise<void> {
   if (!goals.length) return;
   const stored = await storedGoals();
-  for (const g of goals) stored[g.kind] = { value: g.value, at: g.at ?? Date.now() };
+  const history = await storedGoalHistory();
+  for (const g of goals) {
+    stored[g.kind] = { value: g.value, at: g.at ?? Date.now() };
+    (history[g.kind] ??= []).push(stored[g.kind]!);
+  }
   await writeSetting(GOALS_KEY, stored);
+  await writeSetting(GOAL_HISTORY_KEY, history);
   log(`Objetivos de la pulsera: ${goals.map((g) => `${g.kind} ${g.value}`).join(', ')}`);
 }
 

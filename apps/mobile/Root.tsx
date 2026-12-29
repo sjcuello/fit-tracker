@@ -59,7 +59,7 @@ export default function Root() {
   /** A day opened from Historial, counted back from today: Hoy shows it and back returns to Historial. */
   const [opened, setOpened] = useState<number>();
   /** Objetivos opens from Yo or from Hoy, and goes back where it came from. */
-  const [goalsFrom, setGoalsFrom] = useState<'me' | 'today'>('me');
+  const [goalsFrom, setGoalsFrom] = useState<'me' | 'today' | 'history'>('me');
 
   const pullTheme = (current?: Session) => {
     if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${errorText(failure)}`));
@@ -133,7 +133,7 @@ export default function Root() {
       case 'weather':
         return <SettingsPageScreen page={screen} onBack={() => setScreen('device')} />;
       case 'goals':
-        return <GoalsScreen back={goalsFrom === 'today' ? 'Hoy' : 'Yo'} onBack={() => setScreen(goalsFrom)} />;
+        return <GoalsScreen back={{ me: 'Yo', today: 'Hoy', history: 'Historial' }[goalsFrom]} onBack={() => setScreen(goalsFrom)} />;
       case 'band':
         return <BandDetailsScreen onBack={() => setScreen('device')} />;
       case 'diagnostic':
@@ -171,6 +171,10 @@ export default function Root() {
               setScreen('today');
             }}
             onWorkouts={() => setScreen('workouts')}
+            onGoals={() => {
+              setGoalsFrom('history');
+              setScreen('goals');
+            }}
           />
         );
       case 'workouts':

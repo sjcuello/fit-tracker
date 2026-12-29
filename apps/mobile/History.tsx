@@ -2,11 +2,13 @@
 // (openspec/changes/history-ui-redesign). Missing days stay "sin datos", never 0; averages only count finished days with
 // data, so the day in progress does not pull them down.
 
+import { goalAt, goalStreaks, type GoalDay } from '@fit-tracker/algorithms';
 import { kcal } from '@fit-tracker/contracts';
 import { heartRateCoverage, readHours, readWorkouts, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { storedGoalHistory, type GoalHistory } from './band';
 import { time } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
 import { DAY_KINDS, storedDevice } from './syncDay';
@@ -21,6 +23,7 @@ type Period = (typeof PERIODS)[number]['value'];
 
 interface DayRow {
   from: number;
+  to: number;
   /** Counted back from today, as Hoy takes it. */
   daysAgo: number;
   steps?: number;
@@ -32,14 +35,24 @@ interface DayRow {
   incomplete: boolean;
   /** Longest night that ended that day, in milliseconds. */
   sleep?: number;
+  /** Minutes of the workouts that started that day; unknown when one of them has no duration. */
+  exercise?: number;
 }
 
-async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: StoredWorkout[] }> {
+const DAY = 86_400_000;
+
+/**
+ * The period's days, newest first, and every day since the first known goal (oldest first) for the streaks, which count
+ * the whole of it.
+ */
+async function loadDays(period: number, firstGoal: number | undefined): Promise<{ rows: DayRow[]; all: DayRow[]; workouts: StoredWorkout[] }> {
   const { database, source } = DAY_KINDS.band;
   const db = await openLocalDatabase(database);
   const deviceId = (await storedDevice(db))?.id ?? '';
   const today = new Date();
   const midnight = (shift: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + shift).getTime();
+  // ponytail: a year of hours at most; read by month if streaks ever go further back.
+  const days = Math.min(366, Math.max(period, firstGoal === undefined ? 0 : Math.ceil((midnight(1) - firstGoal) / DAY)));
   const from = midnight(1 - days);
   const now = Date.now();
   const hours = await readHours(db, deviceId, source, from, now);
@@ -56,8 +69,14 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Store
     const heart = inDay.filter((h) => h.heartRateMinutes > 0);
     const calories = inDay.filter((h) => h.calories !== undefined);
     const sleep = Math.max(0, ...nights.filter((n) => n.end_at >= start && n.end_at < end).map((n) => n.end_at - n.start_at));
+    const trained = workouts.filter((w) => w.start_at >= start && w.start_at < end);
+    const exercise =
+      trained.some((w) => w.duration_seconds === null) || (!trained.length && !inDay.length)
+        ? undefined
+        : Math.round(trained.reduce((n, w) => n + w.duration_seconds!, 0) / 60);
     return {
       from: start,
+      to: end,
       daysAgo: days - 1 - i,
       incomplete: heartRateCoverage(inDay, start, Math.min(end, now), now >= end).incomplete,
       ...(steps.length ? { steps: steps.reduce((n, h) => n + (h.steps ?? 0), 0) } : {}),
@@ -66,9 +85,11 @@ async function loadDays(days: number): Promise<{ rows: DayRow[]; workouts: Store
         ? { heartMin: Math.min(...heart.map((h) => h.heartRateMin!)), heartMax: Math.max(...heart.map((h) => h.heartRateMax!)) }
         : {}),
       ...(sleep ? { sleep } : {}),
+      ...(exercise === undefined ? {} : { exercise }),
     };
-  }).reverse();
-  return { rows, workouts };
+  });
+  const periodFrom = midnight(1 - period);
+  return { rows: rows.slice(-period).reverse(), all: rows, workouts: workouts.filter((w) => w.start_at >= periodFrom) };
 }
 
 const hm = (ms: number) => `${Math.floor(ms / 3_600_000)} h ${String(Math.round((ms % 3_600_000) / 60_000)).padStart(2, '0')}`;
@@ -188,23 +209,93 @@ function ByDay({
   );
 }
 
-/** `onOpen` shows a day in Hoy, counted back from today; `onWorkouts` opens Ejercicio. */
-export function History({ onOpen, onWorkouts }: { onOpen: (daysAgo: number) => void; onWorkouts: () => void }) {
+const STREAKS = [
+  { kind: 'exercise', name: 'Ejercicio', value: (d: DayRow) => d.exercise },
+  { kind: 'calories', name: 'Calorías', value: (d: DayRow) => (d.calories === undefined ? undefined : d.calories / 1000) },
+  { kind: 'steps', name: 'Pasos', value: (d: DayRow) => d.steps },
+] as const;
+
+const dayCount = (n: number) => (n === 1 ? '1 día' : `${n} días`);
+
+/**
+ * One line per known goal: the current and best streak over every day since the goal is known, and a dot per day of the
+ * period (met, missed, no data in grey, today in progress lighter as in the steps chart, empty before the goal was known).
+ */
+function Streaks({ all, period, history, onGoals }: { all: DayRow[]; period: number; history: GoalHistory; onGoals: () => void }) {
+  const { colors } = useTheme();
+  const known = STREAKS.filter((s) => history[s.kind]?.length);
+  if (!known.length)
+    return (
+      <Pressable accessibilityRole="button" accessibilityHint="Abre Objetivos" onPress={onGoals}>
+        <Card>
+          <Label>Cargá tus objetivos ›</Label>
+        </Card>
+      </Pressable>
+    );
+  const size = period <= 7 ? 12 : 8;
+  const dot = (d: GoalDay): object => {
+    if (d === 'met') return { backgroundColor: colors.steps };
+    if (d === 'missed') return { borderWidth: 1.5, borderColor: colors.steps };
+    if (d === 'absent') return { backgroundColor: colors.missing };
+    if (d === 'pending') return { backgroundColor: colors.steps, opacity: 0.45 };
+    return {};
+  };
+  return (
+    <Card>
+      {known.map((s, i) => {
+        const r = goalStreaks(all.map((d) => ({ value: s.value(d), goal: goalAt(history[s.kind]!, d.to), today: d.daysAgo === 0 })));
+        const shown = r.days.slice(-period);
+        const count = (d: GoalDay) => shown.filter((x) => x === d).length;
+        const spoken = `Racha de ${s.name.toLowerCase()}: ${dayCount(r.current)} seguidos, la mejor ${r.best}. En ${
+          period <= 7 ? 'la semana' : 'el mes'
+        }: ${count('met')} cumplidos, ${count('missed')} sin cumplir, ${count('absent')} sin datos${count('pending') ? ', hoy en curso' : ''}`;
+        return (
+          <View key={s.kind} accessible accessibilityLabel={spoken} style={i > 0 && styles.streak}>
+            <View style={styles.streakHead}>
+              <Label style={styles.streakName}>{s.name}</Label>
+              <Label style={styles.bold}>{dayCount(r.current)}</Label>
+              <Label size="note" muted>
+                mejor {r.best}
+              </Label>
+            </View>
+            <View style={styles.dots}>
+              {shown.map((d, j) => (
+                <View key={j} style={[{ width: size, height: size, borderRadius: size / 2 }, dot(d)]} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** `onOpen` shows a day in Hoy, counted back from today; `onWorkouts` opens Ejercicio; `onGoals`, Objetivos. */
+export function History({ onOpen, onWorkouts, onGoals }: { onOpen: (daysAgo: number) => void; onWorkouts: () => void; onGoals: () => void }) {
   const { colors } = useTheme();
   const [period, setPeriod] = useState<Period>('week');
   const [rows, setRows] = useState<DayRow[]>();
+  const [all, setAll] = useState<DayRow[]>([]);
+  const [history, setHistory] = useState<GoalHistory>({});
   const [workouts, setWorkouts] = useState<StoredWorkout[]>([]);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
     setRows(undefined);
-    loadDays(PERIODS.find((p) => p.value === period)!.days).then(
-      (loaded) => {
-        setRows(loaded.rows);
-        setWorkouts(loaded.workouts);
-      },
-      (failure: unknown) => setError(String(failure)),
-    );
+    storedGoalHistory()
+      .then((goals) => {
+        setHistory(goals);
+        const firstGoal = Math.min(...Object.values(goals).flatMap((h) => h.map((g) => g.at)));
+        return loadDays(PERIODS.find((p) => p.value === period)!.days, Number.isFinite(firstGoal) ? firstGoal : undefined);
+      })
+      .then(
+        (loaded) => {
+          setRows(loaded.rows);
+          setAll(loaded.all);
+          setWorkouts(loaded.workouts);
+        },
+        (failure: unknown) => setError(String(failure)),
+      );
   }, [period]);
 
   const timed = workouts.filter((w) => w.duration_seconds !== null);
@@ -240,6 +331,8 @@ export function History({ onOpen, onWorkouts }: { onOpen: (daysAgo: number) => v
     <Screen title="Historial">
       <Segmented label="Período" options={PERIODS} value={period} onChange={setPeriod} />
       {error && <Label color={colors.error}>{error}</Label>}
+      <SectionHeader title="Rachas" />
+      <Streaks all={all} period={rows.length} history={history} onGoals={onGoals} />
       <SectionHeader title={`Promedio por día · ${finished.length} días terminados`} />
       <Tiles
         tiles={[
@@ -288,6 +381,11 @@ export function History({ onOpen, onWorkouts }: { onOpen: (daysAgo: number) => v
 
 const styles = StyleSheet.create({
   gap: { paddingVertical: 12 },
+  streak: { marginTop: 12 },
+  streakHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  streakName: { flex: 1 },
+  bold: { fontWeight: '700' },
+  dots: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, minHeight: 12 },
   chartRow: { flexDirection: 'row', gap: 8 },
   scale: { width: 52, height: CHART_HEIGHT, justifyContent: 'space-between' },
   spacer: { width: 52 },
