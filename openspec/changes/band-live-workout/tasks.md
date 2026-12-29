@@ -11,3 +11,19 @@
 - [x] 2.2 Verificado en el moto g84 (12:23): la notificación "Otro terminado · 10 min 7 s · 29 kcal · FC 65–88" quedó publicada (`dumpsys notification`)
 - [ ] 2.3 Prueba física: ejercicio corto con el celular bloqueado; el aviso llega al terminar, sin abrir la app. Con la pantalla bloqueada el contenido se ve según el ajuste de Android de contenido sensible: la app no puede forzarlo (el canal pedido como público queda "sin cambio", -1000)
 - [ ] 2.4 Lo avisado se recuerda solo en memoria: reiniciar la app dentro de los 15 min avisa de nuevo (visto al reinstalar). Aceptable mientras la conexión permanente es un prototipo
+
+## 3. ¿La pulsera lista el ejercicio en curso? (2026-12-29)
+
+- [x] 3.1 Sondeo cada 5 s de la lista de entrenamientos y los totales del día, solo lectura y sin guardar (12:41 y 12:43): funciona una y otra vez hasta que la pulsera pide el permiso `01/38`, ~25 s después de conectar; desde ahí rechaza todo (entrenamientos, música, clima) con 100004, se le conteste el permiso con estado 0, con 1 o no se le conteste. Ventanas de 1 h y 24 h dan igual
+- [x] 3.2 El entrenamiento de la prueba figura de 12:05:40 a 12:19:12 (607 s, 29 kcal): `01/3d` (12:05:41) marca el inicio y `07/0f` (12:19:13) el final
+- [x] 3.3 `01/10` es la pulsera pidiendo los datos del teléfono (`PhoneInfo`). Sin respuesta lo repite 3 veces; ahora se contesta como Gadgetbridge (incluida su versión de Huawei Salud 16.1.3.320) y la pulsera lo acepta (`7f:000186a0`). No cambió el rechazo posterior; falta ver si cambia la música
+- [ ] 3.4 Consecuencia para 2.1: la lectura que dispara `07/0f` en una conexión larga llega después de los 25 s y probablemente la rechace la pulsera; a las 12:23 funcionó porque fue la lectura al conectar. Verificar en 2.3; si falla, reconectar al recibir `07/0f`
+- [x] 3.5 La lista no muestra un ejercicio antes de terminarlo: Santiago empezó uno a las 12:48 y la lectura de las 12:49:23 ("Reconectar y leer", dentro de los primeros 25 s) dio solo el #2 de 12:05–12:19; los totales del día tampoco cambiaron (116 pasos, 11 cal). En vivo solo hay inicio (`01/3d`) y fin (`07/0f`)
+
+## 4. Ejercicio en curso con cronómetro
+
+- [x] 4.1 Santiago eligió (2026-12-29) la notificación "Ejercicio en curso" con cronómetro que al terminar pasa a mostrar el resumen
+- [x] 4.2 Nativo (`workoutNotification`, id 4022, canal `workouts`): con la hora de inicio, fija y con el cronómetro de Android (sin temporizador de JS); sin ella, el resumen la reemplaza y se puede descartar. Visible con la pantalla bloqueada (`VISIBILITY_PUBLIC` en la notificación, que Android sí respeta)
+- [x] 4.3 Con la conexión permanente: `01/3d` con `01:02` muestra "Ejercicio en curso"; otro valor solo se anota. `07/0f` corta la conexión y reconecta sin esperar los 30 s; la lectura al conectar (dentro de los 25 s) arma el resumen. Reemplaza la lectura directa con `07/0f` de 2.1 (tarea 3.4)
+- [ ] 4.4 Prueba física: ejercicio corto con el celular bloqueado y la app en segundo plano; aparece "en curso" con el cronómetro al empezar y el resumen al terminar. Repetir 2 o 3 veces para confirmar `01/3d` = inicio (podría saltar también al sacarse o ponerse la pulsera)
+

@@ -24,6 +24,8 @@ declare class HuaweiBleModule extends NativeModule<Events> {
   /** Prototype (band-live-link): foreground service with a fixed notification, so the process outlives the screen. */
   startKeepAlive(): void;
   stopKeepAlive(): void;
+  /** In progress with a chronometer from startMs, or (without it) the finished summary; false if notifications are off. */
+  workoutNotification(title: string, text: string, startMs?: number): boolean;
   /** Prototype (band-live-link): an Android media key code (KeyEvent.KEYCODE_MEDIA_*) to the app that plays. */
   mediaKey(keyCode: number): void;
   setMusicVolume(volume: number): void;

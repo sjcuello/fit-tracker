@@ -10,6 +10,10 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
@@ -181,6 +185,41 @@ class HuaweiBleModule : Module() {
       )
     }
 
+    /**
+     * Change band-live-workout: one notification per workout. With startMs, "in progress" with Android's own
+     * chronometer from that start (no JS timer, they stall in the background); without, the summary replaces it.
+     * Public on the lock screen, as Santiago asked. Returns false when notifications are off.
+     */
+    Function("workoutNotification") { title: String, text: String, startMs: Double? ->
+      val context = appContext.reactContext ?: throw BleException("No context")
+      val manager = context.getSystemService(NotificationManager::class.java)
+      if (!manager.areNotificationsEnabled()) return@Function false
+      val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        // Same channel the summary used through expo-notifications; a no-op if it exists.
+        manager.createNotificationChannel(NotificationChannel(WORKOUT_CHANNEL, "Ejercicio", NotificationManager.IMPORTANCE_DEFAULT))
+        Notification.Builder(context, WORKOUT_CHANNEL)
+      } else {
+        @Suppress("DEPRECATION")
+        Notification.Builder(context)
+      }
+      val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+        PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE)
+      }
+      builder
+        .setSmallIcon(context.applicationInfo.icon)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setContentIntent(open)
+        .setVisibility(Notification.VISIBILITY_PUBLIC)
+      if (startMs != null) {
+        builder.setOngoing(true).setOnlyAlertOnce(true).setUsesChronometer(true).setShowWhen(true).setWhen(startMs.toLong())
+      } else {
+        builder.setAutoCancel(true)
+      }
+      manager.notify(WORKOUT_NOTIFICATION_ID, builder.build())
+      true
+    }
+
     Function("stopKeepAlive") {
       appContext.reactContext?.let { it.stopService(Intent(it, BandLinkService::class.java)) }
     }
@@ -241,3 +280,6 @@ class HuaweiBleModule : Module() {
     writeCharacteristic = null
   }
 }
+
+private const val WORKOUT_CHANNEL = "workouts"
+private const val WORKOUT_NOTIFICATION_ID = 4022

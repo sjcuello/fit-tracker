@@ -47,7 +47,6 @@ import {
 } from '@fit-tracker/protocols/huawei';
 import { errorText, getCursor, readableError, readBand, saveStressEntries, saveWorkouts, upsertDevice, type BandReading } from '@fit-tracker/storage';
 import { workoutDuration, workoutName } from '@fit-tracker/contracts';
-import * as Notifications from 'expo-notifications';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
@@ -160,16 +159,15 @@ async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: numb
   }
 }
 
-const WORKOUT_CHANNEL = 'workouts';
 /** Start times already notified. ponytail: in memory, a restart within 15 min of the end notifies again. */
 const notifiedWorkouts = new Set<number>();
 
-/** "Otro terminado" / "10 min 5 s · 45 kcal · FC 92–141": workouts that ended in the last 15 min, once each (band-live-workout). */
-async function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: number): Promise<void> {
+/**
+ * "Otro terminado" / "10 min 5 s · 45 kcal · FC 92–141": workouts that ended in the last 15 min, once each
+ * (band-live-workout). It replaces the "in progress" notification.
+ */
+function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: number): void {
   const fresh = workouts.filter((w) => now - w.endTime <= 15 * 60 && !notifiedWorkouts.has(w.startTime));
-  if (fresh.length === 0) return;
-  await Notifications.setNotificationChannelAsync(WORKOUT_CHANNEL, { name: 'Ejercicio terminado', importance: Notifications.AndroidImportance.DEFAULT });
-  if (!(await Notifications.getPermissionsAsync()).granted) return log('Ejercicio terminado: sin permiso de notificaciones');
   const hr = (v: number | undefined) => (v !== undefined && v >= 1 && v <= 254 ? v : undefined);
   for (const w of fresh) {
     const [low, high] = [hr(w.minHeartRate), hr(w.maxHeartRate)];
@@ -178,7 +176,7 @@ async function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: n
       w.calories === undefined ? 'kcal sin dato' : `${w.calories} kcal`,
       ...(low !== undefined && high !== undefined ? [`FC ${low}–${high}`] : []),
     ].join(' · ');
-    await Notifications.scheduleNotificationAsync({ content: { title: `${workoutName(w.type)} terminado`, body }, trigger: { channelId: WORKOUT_CHANNEL } });
+    if (!HuaweiBle.workoutNotification(`${workoutName(w.type)} terminado`, body)) return log('Ejercicio terminado: sin permiso de notificaciones');
     notifiedWorkouts.add(w.startTime);
     log(`Ejercicio terminado avisado: ${workoutName(w.type)}, ${body}`);
   }
@@ -375,6 +373,8 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
     // ponytail: diagnostic for band-live-workout, the first pushes of each kind go to the log live (music and weather are known).
     if (entry.n <= 3 && m.serviceId !== 0x25 && !(m.serviceId === 0x0f && m.commandId === 0x04)) log(`Pulsera envió ${key}: ${body.slice(0, 160)}`);
     // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
+    // With the link held, from this request on (~25 s after connecting) the band rejects reads with 100004, whether
+    // answered with status 0, 1 or not at all (29/12).
     if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
       const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
       if (permission) {
@@ -383,6 +383,19 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
           .send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x38, tlv: [{ tag: 0x01, value: permission }, { tag: 0x02, value: Uint8Array.of(0, 0) }], sliced: true })
           .catch(() => undefined);
       }
+    }
+    // PhoneInfo (0x01/0x10): the band lists the tags it wants; unanswered it asks 3 times and then rejects music,
+    // weather and workout reads with 100004 (29/12, hypothesis under test). Same answer as Gadgetbridge
+    // (DeviceConfig.PhoneInfo.Request), including its Huawei Health version 16.1.3.320.
+    if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x10 && m.kind === 'tlv' && !m.tlv.some((e) => e.tag === 0x7f)) {
+      const empty = new Uint8Array(0);
+      const answer: Tlv = m.tlv
+        .filter((e) => e.tag !== 0x00 && e.tag !== 0x0f)
+        .map(({ tag }) => ({
+          tag,
+          value: tag === 0x02 || tag === 0x04 || tag === 0x15 ? empty : tag === 0x08 ? tlvValue.string('14') : tag === 0x11 ? tlvValue.u32(1_600_103_320) : tlvValue.u8(0),
+        }));
+      link.send({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x10, tlv: answer, sliced: true }).catch(() => undefined);
     }
     // Acks GB and Huawhoop send: weather request 0x0F/0x04 (unencrypted) and music status 0x25/0x01.
     const ok = Uint8Array.of(0x00, 0x01, 0x86, 0xa0);
@@ -410,6 +423,7 @@ export async function startHolding(): Promise<void> {
   const device = await pairedBand();
   if (!device) throw new Error('Todavía no hay una pulsera vinculada');
   let stopped = false;
+  let reconnectNow = false;
   let wake = () => {};
   holding = { stop: () => ((stopped = true), wake()) };
   HuaweiBle.startKeepAlive();
@@ -494,8 +508,10 @@ export async function startHolding(): Promise<void> {
               log(`Música: estado enviado ${sendMusicState(button)}`);
             }
           });
-          // A finished workout: read on connect and whenever the band says it has new activity data (0x07/0x0F,
-          // seen 12:19 after a 10 min workout on 29/12; its meaning is a guess).
+          // Workouts (band-live-workout). The band lists one only once it ends, and answers reads only in the first
+          // ~25 s of a link (29/12). It signals a start with 0x01/0x3D 01:02 and an end with 0x07/0x0F (one workout each,
+          // 12:05:40 and 12:19:12): the start shows "in progress" with a chronometer; the end reconnects at once, and the
+          // read on connect turns it into the summary.
           const db = await openLocalDatabase();
           const id = await localDeviceId(db, device.address);
           let checking = false;
@@ -509,7 +525,18 @@ export async function startHolding(): Promise<void> {
               .finally(() => (checking = false));
           };
           const stopWorkouts = link.onUnsolicited((m) => {
-            if (m.serviceId === 0x07 && m.commandId === 0x0f) checkWorkouts();
+            if (m.kind !== 'tlv') return;
+            if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x3d) {
+              const state = m.tlv.find((e) => e.tag === 0x01)?.value.at(-1);
+              // ponytail: 02 = workout started, seen once; Gadgetbridge calls it WearStatus, so other values are only logged.
+              if (state !== 0x02) return log(`Pulsera: estado ${state ?? '—'} (01/3d)`);
+              const shown = HuaweiBle.workoutNotification('Ejercicio en curso', `Desde las ${new Date().toTimeString().slice(0, 5)}`, Date.now());
+              log(`Ejercicio empezado${shown ? '' : ': sin permiso de notificaciones'}`);
+            } else if (m.serviceId === 0x07 && m.commandId === 0x0f) {
+              log('Ejercicio terminado: reconectando para leerlo');
+              reconnectNow = true;
+              wake();
+            }
           });
           checkWorkouts();
           const since = Date.now();
@@ -531,7 +558,8 @@ export async function startHolding(): Promise<void> {
         log(`Conexión permanente: ${errorText(failure)}`, { error: true });
       }
       // ponytail: a JS timer; whether it fires with the app in the background is one of the things this measures.
-      if (!stopped) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 30_000)));
+      if (!stopped && !reconnectNow) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 30_000)));
+      reconnectNow = false;
     }
     HuaweiBle.stopKeepAlive();
     holding = undefined;
