@@ -343,6 +343,8 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
     const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
     entry.n++;
     seen.set(key, entry);
+    // ponytail: diagnostic for band-live-workout, the first pushes of each kind go to the log live (music and weather are known).
+    if (entry.n <= 3 && m.serviceId !== 0x25 && !(m.serviceId === 0x0f && m.commandId === 0x04)) log(`Pulsera envió ${key}: ${body.slice(0, 160)}`);
     // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
     if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x38 && m.kind === 'tlv') {
       const permission = m.tlv.find((e) => e.tag === 0x01)?.value;
