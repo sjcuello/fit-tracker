@@ -35,7 +35,7 @@ import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
 import { useTheme } from './theme';
-import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, type } from './ui';
+import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, Tiles, type Tile } from './ui';
 
 /** One value when both ends are equal. */
 const range = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`);
@@ -621,37 +621,6 @@ function StepsChart({ day, measured, highest }: { day: Day; measured: HourSummar
 }
 
 type GroupKey = 'activity' | 'sleep' | 'heart';
-interface Tile {
-  label: string;
-  value?: string;
-  group: GroupKey;
-}
-
-/** The day at a glance: three tiles per row, each one scrolls to its detail. Absent says "—", never 0. */
-function Tiles({ tiles, onPress }: { tiles: Tile[]; onPress: (group: GroupKey) => void }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.tiles}>
-      {tiles.map((tile) => (
-        <Pressable
-          key={tile.label}
-          accessibilityRole="button"
-          accessibilityLabel={`${tile.label}: ${tile.value ?? NO_DATA}`}
-          accessibilityHint="Va al detalle"
-          onPress={() => onPress(tile.group)}
-          style={({ pressed }) => [styles.tile, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text numberOfLines={1} adjustsFontSizeToFit style={[type.title, { color: tile.value ? colors.text : colors.text2 }]}>
-            {tile.value ?? '—'}
-          </Text>
-          <Label size="note" muted>
-            {tile.label}
-          </Label>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
 
 function Group({ title, onLayout, children }: { title: string; onLayout: (event: LayoutChangeEvent) => void; children: ReactNode }) {
   return (
@@ -699,22 +668,22 @@ function DayDetail({
   const stressRange = stress.length ? range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))) : undefined;
   const spo2Range = spo2.length ? `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %` : undefined;
   const heartRange = heart.length ? range(Math.min(...heart.map((h) => h.heartRateMin!)), Math.max(...heart.map((h) => h.heartRateMax!))) : undefined;
+  const jump = (group: GroupKey) => () => scrollRef.current?.scrollTo({ y: Math.max(0, (at.current[group] ?? 0) - 8), animated: true });
   const tiles: Tile[] = [
-    { label: 'pasos', value: stepCount, group: 'activity' },
-    { label: night?.sleep_score != null ? `sueño · ${night.sleep_score}` : 'sueño', value: night && duration(night.end_at - night.start_at, true), group: 'sleep' },
-    { label: 'FC lpm', value: heartRange, group: 'heart' },
-    { label: 'kcal', value: kcalCount, group: 'activity' },
-    { label: 'estrés', value: stressRange, group: 'heart' },
-    { label: 'SpO2', value: spo2Range, group: 'heart' },
+    { label: 'pasos', value: stepCount, onPress: jump('activity') },
+    { label: night?.sleep_score != null ? `sueño · ${night.sleep_score}` : 'sueño', value: night && duration(night.end_at - night.start_at, true), onPress: jump('sleep') },
+    { label: 'FC lpm', value: heartRange, onPress: jump('heart') },
+    { label: 'kcal', value: kcalCount, onPress: jump('activity') },
+    { label: 'estrés', value: stressRange, onPress: jump('heart') },
+    { label: 'SpO2', value: spo2Range, onPress: jump('heart') },
   ];
   const place = (group: GroupKey) => (event: LayoutChangeEvent) => {
     at.current[group] = event.nativeEvent.layout.y;
   };
-  const jump = (group: GroupKey) => scrollRef.current?.scrollTo({ y: Math.max(0, (at.current[group] ?? 0) - 8), animated: true });
 
   return (
     <>
-      <Tiles tiles={tiles} onPress={jump} />
+      <Tiles tiles={tiles} />
       <Group title="Actividad" onLayout={place('activity')}>
         <Metric
           title="Pasos"
@@ -840,8 +809,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 32 },
   refresh: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexBasis: '30%', flexGrow: 1, borderRadius: 16, padding: 12, minHeight: 72, justifyContent: 'center' },
   group: { gap: 12 },
   date: { flex: 1, textAlign: 'center', fontWeight: '600' },
   arrow: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },

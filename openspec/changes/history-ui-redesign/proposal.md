@@ -57,7 +57,9 @@ ENTRENAMIENTOS
 - `history-screen`: orden de Historial, con resumen, gráfico, lista de días legible y promedios solo con días terminados.
 
 ### Modified Capabilities
-<!-- Se completan al escribir las specs, después de revisar las specs del historial que ya existen. -->
+- `history-calories`: el promedio usa solo días terminados; un día sin calorías dice "kcal sin datos".
+- `app-sleep-details`: la FC de cada día va con su nombre ("FC 52–131" o "FC sin datos").
+- `app-coverage`: el día incompleto se marca con "FC incompleta" junto al nombre del día, no con "!".
 
 ## Impact
 

@@ -258,6 +258,47 @@ export function Disclosure({ title, summary, children }: { title: string; summar
   );
 }
 
+export interface Tile {
+  label: string;
+  /** Undefined shows "—": absent, never 0. */
+  value?: string;
+  /** A third line, such as how many days the value counts. */
+  detail?: string;
+  onPress?: () => void;
+}
+
+/** Numbers at a glance (Hoy, Historial): three per row; a tile with `onPress` goes to its detail. */
+export function Tiles({ tiles }: { tiles: Tile[] }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.tiles}>
+      {tiles.map((tile) => (
+        <Pressable
+          key={tile.label}
+          accessibilityRole={tile.onPress ? 'button' : 'text'}
+          accessibilityLabel={`${tile.label}: ${tile.value ?? 'sin datos'}${tile.detail ? `, ${tile.detail}` : ''}`}
+          accessibilityHint={tile.onPress ? 'Va al detalle' : undefined}
+          onPress={tile.onPress}
+          disabled={!tile.onPress}
+          style={({ pressed }) => [styles.tile, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[type.title, { color: tile.value ? colors.text : colors.text2 }]}>
+            {tile.value ?? '—'}
+          </Text>
+          <Label size="note" muted>
+            {tile.label}
+          </Label>
+          {tile.detail && (
+            <Label size="note" muted>
+              {tile.detail}
+            </Label>
+          )}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /** An on/off setting: the label names it, the switch says its state, `status` what it is doing. */
 export function SwitchRow({
   label,
@@ -343,6 +384,8 @@ export const type = StyleSheet.create({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { flexBasis: '30%', flexGrow: 1, borderRadius: 16, padding: 12, minHeight: 72, justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   back: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', marginBottom: -8 },
   header: { marginTop: 12, letterSpacing: 0.8, fontWeight: '600' },

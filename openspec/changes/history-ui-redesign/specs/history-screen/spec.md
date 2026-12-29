@@ -1,0 +1,36 @@
+## ADDED Requirements
+
+### Requirement: Resumen con días terminados
+
+Historial MUST mostrar arriba tres casillas con el promedio por día de pasos, calorías y sueño. Cada casilla MUST decir cuántos días o noches cuentan ("6 de 6 días").
+- Los promedios de pasos y calorías MUST usar solo días terminados con datos: el día en curso MUST NOT entrar.
+- El sueño MUST contar la noche que terminó hoy.
+- Sin ningún dato, la casilla MUST decir "—", nunca 0.
+
+#### Scenario: Semana con hoy recién empezado
+- **WHEN** hoy lleva 302 pasos y los 6 días anteriores suman 24.532
+- **THEN** la casilla de pasos dice 4.089 y "6 de 6 días"
+
+### Requirement: Gráfico de pasos por día
+
+Historial MUST mostrar un gráfico con una columna por día, del más viejo al más nuevo, con la escala de 0 al día con más pasos.
+- Un día sin pasos MUST verse gris, nunca como 0.
+- El día en curso MUST verse más claro.
+- En Semana cada columna MUST llevar su número de día; en Mes solo la primera fecha y "Hoy".
+- El lector de pantalla MUST oír el máximo y cuántos días tienen datos.
+
+#### Scenario: Mes con días antes de la pulsera
+- **WHEN** el mes empieza con días sin ningún dato
+- **THEN** el gráfico empieza en el primer día con datos
+
+### Requirement: Días legibles sin leyenda
+
+Cada día MUST ser una fila de dos líneas que abre ese día en Hoy:
+- arriba el nombre del día, "Hoy, en curso" o, si corresponde, "· FC incompleta";
+- abajo los valores con su nombre o "sin datos" ("302 pasos · 26 kcal · FC 45–94 · sueño 7 h 03").
+
+Dos o más días seguidos sin ningún dato al principio del período MUST mostrarse en una sola línea con sus fechas ("30 de noviembre a 18 de diciembre: sin datos"). Un día sin datos entre días con datos MUST conservar su fila.
+
+#### Scenario: Día sin sueño
+- **WHEN** el viernes no tiene noche registrada
+- **THEN** su fila dice "sin sueño" y no "0 h"
