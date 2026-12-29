@@ -19,4 +19,4 @@
 
 - [x] 3.1 Re-chequeo con Playwright de cada arreglo
 - [x] 3.2 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `openspec validate web-accessibility-audit`
-- [ ] 3.3 Prueba con un lector de pantalla real (VoiceOver), a cargo de Santiago
+- [x] 3.3 Prueba con un lector de pantalla real (VoiceOver), a cargo de Santiago: hecha, sin problemas (2026-12-29, según Santiago)
