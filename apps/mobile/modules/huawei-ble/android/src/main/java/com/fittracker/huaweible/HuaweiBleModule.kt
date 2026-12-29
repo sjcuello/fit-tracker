@@ -11,7 +11,9 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
+import android.view.KeyEvent
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -48,6 +50,9 @@ class HuaweiBleModule : Module() {
   private val bluetooth
     get() = appContext.reactContext?.getSystemService(BluetoothManager::class.java)?.adapter
       ?: throw BleException("Bluetooth is not available")
+
+  private val audio
+    get() = appContext.reactContext?.getSystemService(AudioManager::class.java) ?: throw BleException("Audio is not available")
 
   private val scanCallback = object : ScanCallback() {
     override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -151,6 +156,29 @@ class HuaweiBleModule : Module() {
       val context = appContext.reactContext ?: throw BleException("No context")
       val intent = Intent(context, BandLinkService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+    }
+
+    /** Prototype (band-live-link): the band's music buttons, as a media key to whatever app is playing. */
+    Function("mediaKey") { keyCode: Int ->
+      audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+      audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    Function("setMusicVolume") { volume: Int ->
+      audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume.coerceIn(0, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0)
+    }
+
+    Function("adjustMusicVolume") { up: Boolean ->
+      audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+    }
+
+    /** Whether something plays and the music volume: no notification access needed, so no title. */
+    Function("musicState") {
+      mapOf(
+        "playing" to audio.isMusicActive,
+        "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+        "maxVolume" to audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+      )
     }
 
     Function("stopKeepAlive") {

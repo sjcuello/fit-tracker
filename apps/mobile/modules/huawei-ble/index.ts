@@ -24,6 +24,11 @@ declare class HuaweiBleModule extends NativeModule<Events> {
   /** Prototype (band-live-link): foreground service with a fixed notification, so the process outlives the screen. */
   startKeepAlive(): void;
   stopKeepAlive(): void;
+  /** Prototype (band-live-link): an Android media key code (KeyEvent.KEYCODE_MEDIA_*) to the app that plays. */
+  mediaKey(keyCode: number): void;
+  setMusicVolume(volume: number): void;
+  adjustMusicVolume(up: boolean): void;
+  musicState(): { playing: boolean; volume: number; maxVolume: number };
 }
 
 export const HuaweiBle = requireNativeModule<HuaweiBleModule>('HuaweiBle');
