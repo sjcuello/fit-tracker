@@ -392,6 +392,9 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
     const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
     entry.n++;
     seen.set(key, entry);
+    // Change band-goals-research, passive probe: DataSync 0x37 in full (goals would come as in.huawei.motion), any other
+    // push only the first time. Unanswered on purpose; nothing is sent.
+    if (m.serviceId === 0x37 || entry.n === 1) log(`Pulsera mandó ${key}: ${m.serviceId === 0x37 ? body : entry.first}`);
     // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
     // With the link held, from this request on (~25 s after connecting) the band rejects reads with 100004, whether
     // answered with status 0, 1 or not at all (29/12).

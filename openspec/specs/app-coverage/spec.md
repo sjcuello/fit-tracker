@@ -23,11 +23,11 @@ La app MUST medir la cobertura de un día como la cantidad de horas con al menos
 
 ### Requirement: Cobertura en Hoy
 
-La tarjeta de frecuencia cardíaca de Hoy MUST mostrar como detalle "lpm, mínima y máxima · FC en N de M horas", con N las horas con FC y M las horas transcurridas, en lugar de los minutos medidos.
+La tarjeta de frecuencia cardíaca de Hoy MUST mostrar como detalle "mínima y máxima · medida en N de M horas", con N las horas con FC y M las horas transcurridas, en lugar de los minutos medidos.
 
 #### Scenario: Día con FC
 - **WHEN** el día tiene FC en 17 de sus 24 horas
-- **THEN** el detalle dice "lpm, mínima y máxima · FC en 17 de 24 horas"
+- **THEN** el detalle dice "mínima y máxima · medida en 17 de 24 horas"
 
 #### Scenario: Día sin FC
 - **WHEN** el día no tiene ningún minuto con FC
