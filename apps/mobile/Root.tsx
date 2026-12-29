@@ -16,6 +16,7 @@ import { History } from './History';
 import { log } from './log';
 import { Login } from './Login';
 import { PairScreen } from './PairScreen';
+import { GoalsScreen } from './Goals';
 import { Settings, SettingsPageScreen, type SettingsTarget } from './Settings';
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
@@ -38,6 +39,7 @@ const BACK: Partial<Record<Screen, Screen>> = {
   login: 'today',
   link: 'settings',
   weather: 'settings',
+  goals: 'settings',
   band: 'settings',
   simulated: 'settings',
   diagnostic: 'settings',
@@ -45,7 +47,7 @@ const BACK: Partial<Record<Screen, Screen>> = {
   configure: 'settings',
 };
 /** Sub-screens of Ajustes that keep the tabs, with Ajustes marked. */
-const UNDER_SETTINGS: readonly Screen[] = ['link', 'weather', 'band', 'simulated'];
+const UNDER_SETTINGS: readonly Screen[] = ['link', 'weather', 'goals', 'band', 'simulated'];
 
 export default function Root() {
   const system = useColorScheme();
@@ -126,6 +128,8 @@ export default function Root() {
       case 'link':
       case 'weather':
         return <SettingsPageScreen page={screen} onBack={() => setScreen('settings')} />;
+      case 'goals':
+        return <GoalsScreen onBack={() => setScreen('settings')} />;
       case 'band':
         return <BandDetailsScreen onBack={() => setScreen('settings')} />;
       case 'diagnostic':

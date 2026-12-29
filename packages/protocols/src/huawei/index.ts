@@ -147,6 +147,7 @@ export {
   type WorkoutTotals,
 } from './workout.ts';
 export { parseRri, rriFileRequest, type RriFile, type StressEntry } from './stress.ts';
+export { DATA_SYNC_CONFIG_ID, DATA_SYNC_SERVICE_ID, GOAL_CONFIG_IDS, goalRequest, parseGoals, type Goal, type GoalKind } from './goals.ts';
 export {
   AUTOMATIC_STRESS_ID,
   DATA_SYNC_CONFIG_CAPABILITY_BIT,

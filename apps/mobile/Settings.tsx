@@ -32,7 +32,7 @@ const THEMES: readonly { value: Theme; label: string }[] = [
 
 /** The sub-screens of Ajustes; Root routes them and Android's back returns to Ajustes. */
 export type SettingsPage = 'link' | 'weather';
-export type SettingsTarget = SettingsPage | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
+export type SettingsTarget = SettingsPage | 'goals' | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
 
 export function Settings({
   session,
@@ -76,6 +76,7 @@ export function Settings({
         <LinkRow title="Clima en la pulsera" detail={weather} onPress={() => onOpen('weather')} />
         {band.paired && (
           <>
+            <LinkRow title="Objetivos" detail="Pasos, calorías, ejercicio y de pie" onPress={() => onOpen('goals')} />
             <LinkRow title="Mediciones automáticas" detail={automaticSummary(band.automatic)} onPress={() => onOpen('configure')} />
             <LinkRow
               title="Detalles y desvincular"

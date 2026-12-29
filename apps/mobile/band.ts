@@ -2,6 +2,13 @@
 
 import {
   HuaweiLink,
+  DATA_SYNC_CONFIG_ID,
+  DATA_SYNC_SERVICE_ID,
+  GOAL_CONFIG_IDS,
+  goalRequest,
+  parseGoals,
+  type Goal,
+  type GoalKind,
   AUTOMATIC_HEART_RATE_ID,
   AUTOMATIC_SPO2_ID,
   AUTOMATIC_STRESS_ID,
@@ -388,13 +395,15 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
   const seen = new Map<string, { n: number; first: string }>();
   const stop = link.onUnsolicited((m) => {
     const key = `${hex(m.serviceId)}/${hex(m.commandId)}`;
-    const body = m.kind === 'tlv' ? m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') : `raw ${m.payload.length}`;
+    const body = m.kind === 'tlv' ? describe(m.tlv) : `raw ${m.payload.length}`;
     const entry = seen.get(key) ?? { n: 0, first: body.slice(0, 160) };
     entry.n++;
     seen.set(key, entry);
     // Change band-goals-research, passive probe: DataSync 0x37 in full (goals would come as in.huawei.motion), any other
     // push only the first time. Unanswered on purpose; nothing is sent.
     if (m.serviceId === 0x37 || entry.n === 1) log(`Pulsera mandó ${key}: ${m.serviceId === 0x37 ? body : entry.first}`);
+    // Change band-goals: a goal changed on the band arrives on its own.
+    if (m.kind === 'tlv' && m.serviceId === DATA_SYNC_SERVICE_ID && m.commandId === DATA_SYNC_CONFIG_ID) void saveGoals(parseGoals(m.tlv));
     // PermissionCheck: the band asked during the RR test and got no answer; ack it as Huawhoop does (0x01 permission, 0x02 status 0).
     // With the link held, from this request on (~25 s after connecting) the band rejects reads with 100004, whether
     // answered with status 0, 1 or not at all (29/12).
@@ -609,6 +618,33 @@ export const stopHolding = async () => holding?.stop();
 export type StressOutcome = 'activated' | 'skipped' | 'lowSignal' | 'unsupported';
 
 const hex = (n: number) => n.toString(16).padStart(2, '0');
+const describe = (tlv: Tlv) => tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ');
+
+// Activity goals (change band-goals): DataSync config 0x37/0x01, as Gadgetbridge. The band sends one when it is changed
+// on it (29/12); setting them goes over the permanent link.
+const GOALS_KEY = 'band.goals';
+export const GOAL_KINDS = Object.keys(GOAL_CONFIG_IDS) as GoalKind[];
+/** The last value of each goal the phone heard of, with when. A goal never heard of is unknown, not 0. */
+export type BandGoals = Partial<Record<GoalKind, { value: number; at: number }>>;
+export const storedGoals = async () => (await readSetting<BandGoals>(GOALS_KEY)) ?? {};
+
+async function saveGoals(goals: Goal[]): Promise<void> {
+  if (!goals.length) return;
+  const stored = await storedGoals();
+  for (const g of goals) stored[g.kind] = { value: g.value, at: g.at ?? Date.now() };
+  await writeSetting(GOALS_KEY, stored);
+  log(`Objetivos de la pulsera: ${goals.map((g) => `${g.kind} ${g.value}`).join(', ')}`);
+}
+
+/**
+ * Sets one goal (steps, kcal, minutes or hours) over the permanent link. The band does not answer (29/12, as Gadgetbridge
+ * expects), so it is sent without waiting. It cannot be asked for them either: a configAction 2 query went unanswered.
+ */
+export async function setGoal(kind: GoalKind, value: number): Promise<void> {
+  if (!held) throw new Error('La pulsera no está conectada: activá la conexión permanente y esperá a que conecte');
+  await held.link.send({ serviceId: DATA_SYNC_SERVICE_ID, commandId: DATA_SYNC_CONFIG_ID, tlv: goalRequest(kind, value), sliced: true });
+  await saveGoals([{ kind, value }]);
+}
 
 /**
  * Configuration write: 60 s of live RR (the person still and seated), then, if `confirm` accepts the score, the
@@ -795,7 +831,7 @@ export async function accelerometerTest(link: HuaweiLink, ms: number, onPhase: (
   const stop = link.onUnsolicited((m) => {
     if (m.serviceId !== DVLITE_SERVICE_ID) return;
     if (m.commandId !== DVLITE_DATA_ID || m.kind !== 'tlv') {
-      const body = m.kind === 'tlv' ? m.tlv.map((e) => `${hex(e.tag)}:${Array.from(e.value, hex).join('')}`).join(' ') : `raw ${m.payload.length}`;
+      const body = m.kind === 'tlv' ? describe(m.tlv) : `raw ${m.payload.length}`;
       return void replies.push(`${hex(m.serviceId)}/${hex(m.commandId)} ${body.slice(0, 120)}`);
     }
     const value = m.tlv.find((e) => e.tag === 0x01)?.value;

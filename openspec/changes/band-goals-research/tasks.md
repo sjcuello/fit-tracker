@@ -18,5 +18,5 @@
 
 ## 2. Consulta y escritura (cada una con el OK de Santiago)
 
-- [ ] 2.1 Consulta `configAction = 2` del objetivo de pasos (900200006)
-- [ ] 2.2 Fijar el objetivo de pasos a un valor reconocible, comparar con la pulsera y volver al valor original
+- [x] 2.1 Consulta `configAction = 2` de los cuatro objetivos (con el OK de Santiago, 29/12 16:55): **sin respuesta**. Ninguno respondió en 5 s y la pulsera no mandó nada después. Se usó `{0x01: 1}` como datos, igual que Gadgetbridge para la apnea del sueño. La app no puede preguntar los objetivos.
+- [x] 2.2 Fijar un objetivo y compararlo con la pulsera. **Funciona**. A las 16:56 se mandaron 7777 pasos, sin respuesta; Santiago no lo ve en ningún lado, porque la Band 10 no muestra el objetivo de pasos, solo los tres anillos. A las 17:08 se mandaron 350 kcal, sin respuesta, y Santiago vio 350 en la pulsera, que antes decía 340. Santiago autorizó dejar los valores y fijar después los suyos. El desarrollo sigue en `band-goals`.
