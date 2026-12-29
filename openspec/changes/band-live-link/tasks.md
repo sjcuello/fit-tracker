@@ -21,3 +21,4 @@
 ## 3. Clima tras vincular (si se aprueba)
 
 - [ ] 3.1 Mandar el clima al final de "Vincular la pulsera"
+- [ ] 2.4d Pedidos de música repetidos: en 9 min con la conexión sostenida (2026-12-29 13:05–13:14) la pulsera mandó `25/01` 4.974 veces (~9 por segundo) y contestó `25/02` 242 veces. Después de los primeros ~25 s la pulsera rechaza todo con 100004 (band-live-workout 3.1) y vuelve a preguntar. Gasta batería en ambos lados: resolver o dejar de responder antes de una prueba de horas (2.5/2.6)
