@@ -21,6 +21,9 @@ declare class HuaweiBleModule extends NativeModule<Events> {
   connect(address: string): Promise<number>;
   write(frame: Uint8Array): Promise<void>;
   disconnect(): void;
+  /** Prototype (band-live-link): foreground service with a fixed notification, so the process outlives the screen. */
+  startKeepAlive(): void;
+  stopKeepAlive(): void;
 }
 
 export const HuaweiBle = requireNativeModule<HuaweiBleModule>('HuaweiBle');

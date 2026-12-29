@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.content.Intent
 import android.os.Build
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
@@ -143,6 +144,17 @@ class HuaweiBleModule : Module() {
 
     Function("disconnect") {
       gatt?.disconnect()
+    }
+
+    /** Prototype (band-live-link): keeps the process alive while JS holds the link. Call with the app on screen. */
+    Function("startKeepAlive") {
+      val context = appContext.reactContext ?: throw BleException("No context")
+      val intent = Intent(context, BandLinkService::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+    }
+
+    Function("stopKeepAlive") {
+      appContext.reactContext?.let { it.stopService(Intent(it, BandLinkService::class.java)) }
     }
 
     OnDestroy {

@@ -20,6 +20,7 @@ import {
   STRESS_SERVICE_ID,
   stressCalibration,
   authenticate,
+  connectStatusRequest,
   DEVICE_CONFIG_SERVICE_ID,
   discoverCapabilities,
   downloadFile,
@@ -363,6 +364,63 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
   });
   return { seen, stop };
 }
+
+// ponytail: prototype (change band-live-link) to see whether the band shows "connected" and what it costs in
+// battery. While held, the 15 min readings fail with "ya se está usando" and nothing is read; the band keeps its
+// history, so the next reading after stopping catches up. A real version reads and sends over this same link.
+let holding: { stop: () => void } | undefined;
+
+export const isHolding = () => holding !== undefined;
+
+/** Opens the paired band and keeps it open, reconnecting 30 s after a drop, until stopHolding(). */
+export async function startHolding(): Promise<void> {
+  if (holding) return;
+  const device = await pairedBand();
+  if (!device) throw new Error('Todavía no hay una pulsera vinculada');
+  let stopped = false;
+  let wake = () => {};
+  holding = { stop: () => ((stopped = true), wake()) };
+  HuaweiBle.startKeepAlive();
+  log('Conexión permanente: encendida');
+  void (async () => {
+    while (!stopped) {
+      const weather = await weatherIfDue();
+      try {
+        await withBand(device.address, async (link) => {
+          const caps = await openSession(link, device.address);
+          // The status Gadgetbridge sends on every connection (0x01/0x35, value 1); also part of the first setup.
+          if (supportsCommand(caps, DEVICE_CONFIG_SERVICE_ID, 0x35))
+            await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x35, tlv: connectStatusRequest(), sliced: true, timeoutMs: 5000 }).catch(() => undefined);
+          if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`));
+          const battery = await readBatteryPercent(link.exchange).catch(() => undefined);
+          log(`Conexión permanente: conectada, batería de la pulsera ${battery ?? '—'} %`);
+          const { seen, stop } = answerBandRequests(link);
+          const since = Date.now();
+          // Until the band drops the link or stopHolding() is called.
+          await new Promise<void>((resolve) => {
+            const subscription = HuaweiBle.addListener('onDisconnect', () => done());
+            const done = () => (subscription.remove(), resolve());
+            wake = done;
+            if (stopped) done();
+          });
+          stop();
+          const pushes = [...seen].map(([key, { n }]) => `${key}×${n}`).join(' ') || 'nada';
+          const after = stopped ? await readBatteryPercent(link.exchange).catch(() => undefined) : undefined;
+          log(`Conexión permanente: ${stopped ? 'cortada a pedido' : 'se cortó'} después de ${Math.round((Date.now() - since) / 60_000)} min; la pulsera mandó: ${pushes}${after === undefined ? '' : `; batería ${after} %`}`);
+        });
+      } catch (failure) {
+        log(`Conexión permanente: ${errorText(failure)}`, { error: true });
+      }
+      // ponytail: a JS timer; whether it fires with the app in the background is one of the things this measures.
+      if (!stopped) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 30_000)));
+    }
+    HuaweiBle.stopKeepAlive();
+    holding = undefined;
+    log('Conexión permanente: apagada');
+  })();
+}
+
+export const stopHolding = () => holding?.stop();
 
 export type StressOutcome = 'activated' | 'skipped' | 'lowSignal' | 'unsupported';
 

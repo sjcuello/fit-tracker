@@ -27,7 +27,7 @@ import { errorText, noDataYet, readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { accelerometerTest, calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, rriTest, withBand } from './band';
+import { accelerometerTest, calibrateStress, configureSteps, disableStress, isHolding, openSession, readAndStore, requestPermissions, rriTest, startHolding, stopHolding, withBand } from './band';
 import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
 import { useTheme } from './theme';
 import { Action, Card, Label, Pill, Screen } from './ui';
@@ -55,6 +55,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
   const [picked, setSelected] = useState<ScanResult>();
   const [scanning, setScanning] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [held, setHeld] = useState(isHolding);
   /** The operation in progress, and when its countdown ends (the stress calibration). */
   const [running, setRunning] = useState<{ title: string; until?: number }>();
   /** How the last operation ended, shown next to the buttons: the log puts it at the top, out of sight. */
@@ -464,6 +465,15 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
                 (error) => append(`Error ${errorText(error)}`, { error: true }),
               )
               .finally(endLogGroup);
+          },
+          busy,
+        )}
+        {row(
+          held ? 'Cortar la conexión permanente' : 'Conexión permanente (prueba)',
+          () => {
+            if (held) stopHolding();
+            else void startHolding().catch((error: unknown) => append(`Conexión permanente: ${errorText(error)}`, { error: true }));
+            setHeld(!held);
           },
           busy,
         )}

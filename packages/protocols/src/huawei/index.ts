@@ -131,6 +131,7 @@ export { decodeVarInt, encodeVarInt } from './varint.ts';
 export { webCryptoCipher, webCryptoHashes } from './webcrypto.ts';
 export {
   acceptAgreementRequest,
+  connectStatusRequest,
   setTimeRequest,
   setupDevice,
 } from './device-setup.ts';
