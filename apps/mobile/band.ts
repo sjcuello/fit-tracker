@@ -20,7 +20,6 @@ import {
   STRESS_SERVICE_ID,
   stressCalibration,
   authenticate,
-  connectStatusRequest,
   DEVICE_CONFIG_SERVICE_ID,
   discoverCapabilities,
   downloadFile,
@@ -423,7 +422,6 @@ export async function startHolding(): Promise<void> {
   const device = await pairedBand();
   if (!device) throw new Error('Todavía no hay una pulsera vinculada');
   let stopped = false;
-  let reconnectNow = false;
   let wake = () => {};
   holding = { stop: () => ((stopped = true), wake()) };
   HuaweiBle.startKeepAlive();
@@ -434,9 +432,11 @@ export async function startHolding(): Promise<void> {
       try {
         await withBand(device.address, async (link) => {
           const caps = await openSession(link, device.address);
-          // The status Gadgetbridge sends on every connection (0x01/0x35, value 1); also part of the first setup.
-          if (supportsCommand(caps, DEVICE_CONFIG_SERVICE_ID, 0x35))
-            await link.exchange({ serviceId: DEVICE_CONFIG_SERVICE_ID, commandId: 0x35, tlv: connectStatusRequest(), sliced: true, timeoutMs: 5000 }).catch(() => undefined);
+          // Gadgetbridge's post-auth setup on every connection, as Gadgetbridge does (time, account, agreements, setup and
+          // connect status). With only 0x01/0x35, ~25 s after connecting the band asked a permission (0x01/0x38) and then
+          // rejected every request with 100004, music state included, so it kept asking ~9 times a second (29/12).
+          const setup = await setupNow(link, caps);
+          log(`Conexión permanente: configuración ${setup.map((r) => `${r.step} ${r.outcome}`).join(', ')}`);
           if (weather) await pushWeather(link, caps, weather).catch((failure: unknown) => log(`Clima sin enviar: ${errorText(failure)}`));
           const battery = await readBatteryPercent(link.exchange).catch(() => undefined);
           log(`Conexión permanente: conectada, batería de la pulsera ${battery ?? '—'} %`);
@@ -508,10 +508,9 @@ export async function startHolding(): Promise<void> {
               log(`Música: estado enviado ${sendMusicState(button)}`);
             }
           });
-          // Workouts (band-live-workout). The band lists one only once it ends, and answers reads only in the first
-          // ~25 s of a link (29/12). It signals a start with 0x01/0x3D 01:02 and an end with 0x07/0x0F (one workout each,
-          // 12:05:40 and 12:19:12): the start shows "in progress" with a chronometer; the end reconnects at once, and the
-          // read on connect turns it into the summary.
+          // Workouts (band-live-workout). The band lists one only once it ends. It signals a start with 0x01/0x3D 01:02
+          // and an end with 0x07/0x0F (29/12): the start shows "in progress" with a chronometer, the end reads the
+          // workouts and turns it into the summary.
           const db = await openLocalDatabase();
           const id = await localDeviceId(db, device.address);
           let checking = false;
@@ -533,9 +532,7 @@ export async function startHolding(): Promise<void> {
               const shown = HuaweiBle.workoutNotification('Ejercicio en curso', `Desde las ${new Date().toTimeString().slice(0, 5)}`, Date.now());
               log(`Ejercicio empezado${shown ? '' : ': sin permiso de notificaciones'}`);
             } else if (m.serviceId === 0x07 && m.commandId === 0x0f) {
-              log('Ejercicio terminado: reconectando para leerlo');
-              reconnectNow = true;
-              wake();
+              checkWorkouts();
             }
           });
           checkWorkouts();
@@ -558,8 +555,7 @@ export async function startHolding(): Promise<void> {
         log(`Conexión permanente: ${errorText(failure)}`, { error: true });
       }
       // ponytail: a JS timer; whether it fires with the app in the background is one of the things this measures.
-      if (!stopped && !reconnectNow) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 30_000)));
-      reconnectNow = false;
+      if (!stopped) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 30_000)));
     }
     HuaweiBle.stopKeepAlive();
     holding = undefined;
