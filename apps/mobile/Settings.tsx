@@ -1,7 +1,7 @@
-// Ajustes (openspec/changes/settings-ui-redesign): the band on top, then groups of one-line rows that say their state and
-// open their sub-screen; the account, your data and the advanced tools below. Every action answers the same way: its
-// button says what it is doing, a success that does not show gets the brief notice, a failure stays in its own section
-// with "Reintentar".
+// Pulsera and Yo tabs (changes settings-ui-redesign, tabs-goals-today): the band and its settings in one, the account,
+// goals and your data in the other; groups of one-line rows that say their state and open their sub-screen. Every
+// action answers the same way: its button says what it is doing, a success that does not show gets the brief notice, a
+// failure stays in its own section with "Reintentar".
 
 import { shortTime, type Theme } from '@fit-tracker/contracts';
 import { errorText, exportLocal, UPLOAD_EVERY_MS, type BackgroundRun } from '@fit-tracker/storage';
@@ -12,7 +12,7 @@ import { Alert, AppState, Linking } from 'react-native';
 
 import { logout, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
-import { isHolding, permanentLinkOn, setPermanentLink } from './band';
+import { isHolding, permanentLinkOn, setPermanentLink, storedGoals } from './band';
 import { automaticSummary, BandCard, useBand } from './BandCard';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
@@ -30,22 +30,12 @@ const THEMES: readonly { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Oscuro' },
 ];
 
-/** The sub-screens of Ajustes; Root routes them and Android's back returns to Ajustes. */
+/** The sub-screens of Pulsera and Yo; Root routes them and Android's back returns to their tab. */
 export type SettingsPage = 'link' | 'weather';
 export type SettingsTarget = SettingsPage | 'goals' | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
 
-export function Settings({
-  session,
-  onSession,
-  onLogin,
-  onOpen,
-}: {
-  session?: Session;
-  onSession: (session?: Session) => void;
-  onLogin: () => void;
-  onOpen: (screen: SettingsTarget) => void;
-}) {
-  const { theme, setTheme } = useTheme();
+/** Pulsera tab: the band on top, then one-line rows that say their state and open their sub-screen, and the diagnostics. */
+export function DeviceTab({ onOpen }: { onOpen: (screen: SettingsTarget) => void }) {
   const band = useBand();
   const [link, setLink] = useState<string>();
   const [weather, setWeather] = useState<string>();
@@ -68,15 +58,14 @@ export function Settings({
   }, []);
 
   return (
-    <Screen title="Ajustes">
+    <Screen title="Pulsera">
       <BandCard band={band} onPair={() => onOpen('pair')} />
-      <SectionHeader title="Pulsera" />
+      <SectionHeader title="Configuración" />
       <Card>
         <LinkRow title="Conexión y lectura" detail={link} onPress={() => onOpen('link')} />
         <LinkRow title="Clima en la pulsera" detail={weather} onPress={() => onOpen('weather')} />
         {band.paired && (
           <>
-            <LinkRow title="Objetivos" detail="Pasos, calorías, ejercicio y de pie" onPress={() => onOpen('goals')} />
             <LinkRow title="Mediciones automáticas" detail={automaticSummary(band.automatic)} onPress={() => onOpen('configure')} />
             <LinkRow
               title="Detalles y desvincular"
@@ -86,10 +75,47 @@ export function Settings({
           </>
         )}
       </Card>
+      <SectionHeader title="Herramientas avanzadas" />
+      <Card>
+        <LinkRow title="Diagnóstico y registro" detail="Pruebas de la pulsera y registro en vivo" onPress={() => onOpen('diagnostic')} />
+      </Card>
+    </Screen>
+  );
+}
+
+/** Yo tab: the account and profile, the goals, the theme, your data and the simulated days. */
+export function MeTab({
+  session,
+  onSession,
+  onLogin,
+  onOpen,
+}: {
+  session?: Session;
+  onSession: (session?: Session) => void;
+  onLogin: () => void;
+  onOpen: (screen: SettingsTarget) => void;
+}) {
+  const { theme, setTheme } = useTheme();
+  const [goals, setGoals] = useState<string>();
+  useEffect(() => {
+    void storedGoals().then((g) => {
+      const parts = [g.calories && `${g.calories.value} kcal`, g.exercise && `${g.exercise.value} min`, g.stand && `${g.stand.value} h de pie`].filter(Boolean);
+      setGoals(parts.length ? parts.join(' · ') : 'Sin cargar');
+    });
+  }, []);
+  return (
+    <Screen title="Yo">
       <SectionHeader title="Cuenta" />
       <Card>
         <Label>{session ? session.name : 'Sin cuenta: lo leído queda en el teléfono'}</Label>
         {session && <ProfileRow session={session} />}
+      </Card>
+      <SectionHeader title="Actividad" />
+      <Card>
+        <LinkRow title="Objetivos" detail={goals} onPress={() => onOpen('goals')} />
+      </Card>
+      <SectionHeader title="Apariencia" />
+      <Card>
         <Label size="note" muted>
           Tema (la web usa el mismo)
         </Label>
@@ -98,10 +124,6 @@ export function Settings({
       <SectionHeader title="Tus datos" />
       <Card>
         <ExportRow />
-      </Card>
-      <SectionHeader title="Herramientas avanzadas" />
-      <Card>
-        <LinkRow title="Diagnóstico y registro" detail="Pruebas de la pulsera y registro en vivo" onPress={() => onOpen('diagnostic')} />
         <LinkRow title="Datos simulados" detail="Días inventados para probar la app" onPress={() => onOpen('simulated')} />
       </Card>
       {session ? <Leave session={session} onSession={onSession} /> : <Action title="Entrar" onPress={onLogin} />}
@@ -109,10 +131,10 @@ export function Settings({
   );
 }
 
-/** Ajustes → Conexión y lectura, or → Clima en la pulsera. */
+/** Pulsera → Conexión y lectura, or → Clima en la pulsera. */
 export function SettingsPageScreen({ page, onBack }: { page: SettingsPage; onBack: () => void }) {
   return page === 'link' ? (
-    <Screen title="Conexión y lectura" back={{ label: 'Ajustes', onPress: onBack }}>
+    <Screen title="Conexión y lectura" back={{ label: 'Pulsera', onPress: onBack }}>
       <Card>
         <PermanentLinkControl />
       </Card>
@@ -121,7 +143,7 @@ export function SettingsPageScreen({ page, onBack }: { page: SettingsPage; onBac
       </Card>
     </Screen>
   ) : (
-    <Screen title="Clima en la pulsera" back={{ label: 'Ajustes', onPress: onBack }}>
+    <Screen title="Clima en la pulsera" back={{ label: 'Pulsera', onPress: onBack }}>
       <WeatherCard />
     </Screen>
   );

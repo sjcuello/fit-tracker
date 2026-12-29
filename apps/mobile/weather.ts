@@ -70,7 +70,7 @@ export async function weatherIfDue(): Promise<WeatherReport | undefined> {
 export async function fetchWeather(): Promise<WeatherReport | undefined> {
   const location = await storedLocation();
   if (!location) {
-    log('Clima: falta la ubicación (abrí Ajustes → Actualizar ubicación)');
+    log('Clima: falta la ubicación (abrí Pulsera → Clima en la pulsera)');
     return undefined;
   }
   try {

@@ -1,4 +1,4 @@
-// Settings → the paired band (master §11.5, settings-ui-redesign): on top of Ajustes, whether it is connected, battery and
+// Settings → the paired band (master §11.5, settings-ui-redesign): on top of the Pulsera tab, whether it is connected, battery and
 // when it was read, and "Leer ahora"; its details and how to let it go (change band-unpair) are a sub-screen. Unpairing
 // is local plus a notice to the API: nothing is written to the band. Services and commands live in Diagnóstico.
 
@@ -113,7 +113,7 @@ export function BandCard({ band, onPair }: { band: BandState; onPair: () => void
   );
 }
 
-/** Ajustes → Detalles y desvincular. */
+/** Pulsera → Detalles y desvincular. */
 export function BandDetailsScreen({ onBack }: { onBack: () => void }) {
   const notify = useNotice();
   const band = useBand();
@@ -142,7 +142,7 @@ export function BandDetailsScreen({ onBack }: { onBack: () => void }) {
 
   const { automatic, details } = band;
   return (
-    <Screen title="Pulsera" back={{ label: 'Ajustes', onPress: onBack }}>
+    <Screen title="Detalles" back={{ label: 'Pulsera', onPress: onBack }}>
       <Card>
         <Label>Huawei Band 10</Label>
         <Label size="note" muted>

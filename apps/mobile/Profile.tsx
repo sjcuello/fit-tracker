@@ -1,4 +1,4 @@
-// Perfil: each person's own data, kept in the account only (nothing goes to the band). Needs the API. In Ajustes it is a
+// Perfil: each person's own data, kept in the account only (nothing goes to the band). Needs the API. In Yo it is a
 // folded row with a summary (settings-redesign): each field says its range under it, "Guardar" only with a change.
 
 import { parseProfileForm, profileForm, profileFormErrors, type Profile, type ProfileForm } from '@fit-tracker/contracts';

@@ -386,7 +386,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
   const write = (title: string, onPress: (device: ScanResult) => void) => row(title, () => selected && onPress(selected));
 
   return (
-    <Screen title="Diagnóstico" back={{ label: 'Ajustes', onPress: onClose, disabled: busy }}>
+    <Screen title="Diagnóstico" back={{ label: 'Pulsera', onPress: onClose, disabled: busy }}>
       {running ? (
         <Card style={{ backgroundColor: colors.surface2 }}>
           <Label>
@@ -463,7 +463,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
         {write('Enviar clima ahora', confirmWeather)}
         {write('Configuración inicial', confirmSetup)}
         <Label size="note" muted>
-          FC, SpO2 y estrés automáticos: Ajustes → Mediciones automáticas.
+          FC, SpO2 y estrés automáticos: Pulsera → Mediciones automáticas.
         </Label>
       </Card>
 

@@ -12,4 +12,4 @@
 - [x] 3.1 Typecheck, lint y tests
 - [x] 3.2 Moto g84, 29/12 16:56: guardar 7777 pasos manda el pedido (sin respuesta, como se esperaba) y la pantalla lo muestra
 - [x] 3.3 Santiago confirma en la pulsera un objetivo fijado desde la app: calorías 350 kcal (17:08). Los 7777 pasos no se pueden ver, porque la Band 10 no muestra ese objetivo
-- [ ] 3.4 Santiago fija sus objetivos finales desde la app y confirma cada uno en la pulsera
+- [x] 3.4 Santiago fija sus objetivos finales desde la app y confirma cada uno en la pulsera (29/12)

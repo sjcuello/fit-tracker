@@ -1,4 +1,4 @@
-// Ajustes → Vincular la pulsera (change band-setup-ux): reset → find → accept on the band → configure → calibrate
+// Pulsera → Vincular la pulsera (change band-setup-ux): reset → find → accept on the band → configure → calibrate
 // stress → first reading. The same writes Diagnóstico has, each only after the person chose it.
 
 import { errorText, readableError, syncOwner } from '@fit-tracker/storage';
@@ -55,8 +55,8 @@ const stateText = (step: ConfigStep, state: StepState | undefined) =>
           ? 'la pulsera no la admite'
           : `✗ no se pudo: ${state.failed}`;
 
-/** `start` 'configure' skips to step 4 with the band already paired (Ajustes → Cambiar). */
-export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 'configure'; onDone: (where: 'today' | 'settings') => void }) {
+/** `start` 'configure' skips to step 4 with the band already paired (Pulsera → Mediciones automáticas). */
+export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 'configure'; onDone: (where: 'today' | 'device') => void }) {
   const { colors } = useTheme();
   const [phase, setPhase] = useState<Phase>(start);
   const [address, setAddress] = useState<string>();
@@ -78,7 +78,7 @@ export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 
     return () => clearInterval(timer);
   }, [until]);
   useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => (busy || onDone('settings'), true));
+    const back = BackHandler.addEventListener('hardwareBackPress', () => (busy || onDone('device'), true));
     return () => back.remove();
   }, [busy, onDone]);
   useEffect(() => {
@@ -188,7 +188,7 @@ export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 
   return (
     <Screen
       title={start === 'configure' ? 'Mediciones automáticas' : 'Vincular la pulsera'}
-      back={{ label: 'Ajustes', onPress: () => onDone('settings'), disabled: busy }}
+      back={{ label: 'Pulsera', onPress: () => onDone('device'), disabled: busy }}
     >
 
       {start === 'prepare' && doneStep('scan') && <Done text="Pulsera restablecida" />}
@@ -320,7 +320,7 @@ export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 
           <Label size="note" muted>
             El sueño y el estrés aparecen después de la primera noche y la primera medición (cada ~30 min).
           </Label>
-          <Action title={start === 'configure' ? 'Volver a Ajustes' : 'Ir a Hoy'} onPress={() => onDone(start === 'configure' ? 'settings' : 'today')} />
+          <Action title={start === 'configure' ? 'Volver a Pulsera' : 'Ir a Hoy'} onPress={() => onDone(start === 'configure' ? 'device' : 'today')} />
         </Card>
       )}
 

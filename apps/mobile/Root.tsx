@@ -1,4 +1,4 @@
-// The app: Hoy, Historial, Ejercicio and Ajustes as tabs at the bottom (openspec/changes/app-design), the theme of the account,
+// The app: Hoy, Historial, Ejercicio, Pulsera and Yo as tabs at the bottom (openspec/changes/app-design), the theme of the account,
 // and the session shared by every screen. Tabs are plain state: no navigation library.
 
 import type { Theme } from '@fit-tracker/contracts';
@@ -17,37 +17,39 @@ import { log } from './log';
 import { Login } from './Login';
 import { PairScreen } from './PairScreen';
 import { GoalsScreen } from './Goals';
-import { Settings, SettingsPageScreen, type SettingsTarget } from './Settings';
+import { DeviceTab, MeTab, SettingsPageScreen, type SettingsTarget } from './Settings';
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { NoticeHost } from './ui';
 import { refreshLocation, weatherEnabled } from './weather';
 
-type Tab = 'today' | 'history' | 'workouts' | 'settings';
+type Tab = 'today' | 'history' | 'workouts' | 'device' | 'me';
 type Screen = Tab | 'login' | SettingsTarget;
 const TABS: readonly { value: Tab; label: string }[] = [
   { value: 'today', label: 'Hoy' },
   { value: 'history', label: 'Historial' },
   { value: 'workouts', label: 'Ejercicio' },
-  { value: 'settings', label: 'Ajustes' },
+  { value: 'device', label: 'Pulsera' },
+  { value: 'me', label: 'Yo' },
 ];
 /** Where Android's back button goes from each screen; Hoy has none, so it leaves the app. */
 const BACK: Partial<Record<Screen, Screen>> = {
   history: 'today',
   workouts: 'today',
-  settings: 'today',
+  device: 'today',
+  me: 'today',
   login: 'today',
-  link: 'settings',
-  weather: 'settings',
-  goals: 'settings',
-  band: 'settings',
-  simulated: 'settings',
-  diagnostic: 'settings',
-  pair: 'settings',
-  configure: 'settings',
+  link: 'device',
+  weather: 'device',
+  band: 'device',
+  diagnostic: 'device',
+  pair: 'device',
+  configure: 'device',
+  goals: 'me',
+  simulated: 'me',
 };
-/** Sub-screens of Ajustes that keep the tabs, with Ajustes marked. */
-const UNDER_SETTINGS: readonly Screen[] = ['link', 'weather', 'goals', 'band', 'simulated'];
+/** Sub-screens that keep the tabs, with their tab marked. */
+const UNDER: Partial<Record<Screen, Tab>> = { link: 'device', weather: 'device', band: 'device', goals: 'me', simulated: 'me' };
 
 export default function Root() {
   const system = useColorScheme();
@@ -56,6 +58,8 @@ export default function Root() {
   const [screen, setScreen] = useState<Screen>();
   /** A day opened from Historial, counted back from today: Hoy shows it and back returns to Historial. */
   const [opened, setOpened] = useState<number>();
+  /** Objetivos opens from Yo or from Hoy, and goes back where it came from. */
+  const [goalsFrom, setGoalsFrom] = useState<'me' | 'today'>('me');
 
   const pullTheme = (current?: Session) => {
     if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${errorText(failure)}`));
@@ -95,13 +99,13 @@ export default function Root() {
   }, []);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      const to = screen === 'today' && opened !== undefined ? 'history' : screen && BACK[screen];
+      const to = screen === 'today' && opened !== undefined ? 'history' : screen === 'goals' ? goalsFrom : screen && BACK[screen];
       if (to) setScreen(to);
       setOpened(undefined);
       return !!to;
     });
     return () => back.remove();
-  }, [screen, opened]);
+  }, [screen, opened, goalsFrom]);
 
   const setTheme = (chosen: Theme) => {
     setThemeState(chosen);
@@ -127,13 +131,13 @@ export default function Root() {
         );
       case 'link':
       case 'weather':
-        return <SettingsPageScreen page={screen} onBack={() => setScreen('settings')} />;
+        return <SettingsPageScreen page={screen} onBack={() => setScreen('device')} />;
       case 'goals':
-        return <GoalsScreen onBack={() => setScreen('settings')} />;
+        return <GoalsScreen back={goalsFrom === 'today' ? 'Hoy' : 'Yo'} onBack={() => setScreen(goalsFrom)} />;
       case 'band':
-        return <BandDetailsScreen onBack={() => setScreen('settings')} />;
+        return <BandDetailsScreen onBack={() => setScreen('device')} />;
       case 'diagnostic':
-        return <Diagnostic onClose={() => setScreen('settings')} />;
+        return <Diagnostic onClose={() => setScreen('device')} />;
       case 'pair':
       case 'configure':
         return <PairScreen start={screen === 'pair' ? 'prepare' : 'configure'} onDone={setScreen} />;
@@ -147,8 +151,16 @@ export default function Root() {
             session={session}
             onSession={setSession}
             onLogin={() => setScreen('login')}
-            onBack={screen === 'simulated' ? () => setScreen('settings') : undefined}
+            onBack={screen === 'simulated' ? () => setScreen('me') : undefined}
             onWorkouts={screen === 'today' ? () => setScreen('workouts') : undefined}
+            onGoals={
+              screen === 'today'
+                ? () => {
+                    setGoalsFrom('today');
+                    setScreen('goals');
+                  }
+                : undefined
+            }
           />
         );
       case 'history':
@@ -163,11 +175,24 @@ export default function Root() {
         );
       case 'workouts':
         return <Workouts />;
-      case 'settings':
-        return <Settings session={session} onSession={setSession} onLogin={() => setScreen('login')} onOpen={setScreen} />;
+      case 'device':
+        return <DeviceTab onOpen={setScreen} />;
+      case 'me':
+        return (
+          <MeTab
+            session={session}
+            onSession={setSession}
+            onLogin={() => setScreen('login')}
+            onOpen={(to) => {
+              if (to === 'goals') setGoalsFrom('me');
+              setScreen(to);
+            }}
+          />
+        );
     }
   };
-  const tab: Tab | undefined = screen && UNDER_SETTINGS.includes(screen) ? 'settings' : TABS.some((t) => t.value === screen) ? (screen as Tab) : undefined;
+  const tab: Tab | undefined =
+    screen === 'goals' ? goalsFrom : screen && UNDER[screen] ? UNDER[screen] : TABS.some((t) => t.value === screen) ? (screen as Tab) : undefined;
   return (
     <ThemeContext.Provider value={{ colors, theme, setTheme }}>
       <View style={[styles.fill, { backgroundColor: colors.page }]}>

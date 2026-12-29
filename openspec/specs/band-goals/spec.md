@@ -1,0 +1,46 @@
+# band-goals Specification
+
+## Purpose
+Objetivos de actividad de la Band 10 en la app: guardar los que manda la pulsera al cambiarlos y fijarlos desde el teléfono, con lo nunca recibido como sin dato.
+
+## Requirements
+
+### Requirement: Objetivos que manda la pulsera
+
+Cuando la pulsera manda un objetivo por DataSync (`0x37/0x01` del paquete `in.huawei.motion`), la app MUST guardarlo en el teléfono con su valor y su hora. Las calorías MUST pasarse de cal a kcal. Un objetivo que nunca llegó MUST quedar sin dato, nunca 0.
+
+#### Scenario: Calorías cambiadas en la pulsera
+- **WHEN** la pulsera manda 900200007 con valor 340000
+- **THEN** el objetivo de calorías queda en 340 kcal con la hora que mandó
+
+#### Scenario: Objetivo nunca recibido
+- **WHEN** la pulsera nunca mandó el objetivo de pasos
+- **THEN** Objetivos dice "Sin dato" para pasos
+
+### Requirement: Fijar un objetivo
+
+En Ajustes → Pulsera → Objetivos, la persona MUST poder fijar cada objetivo dentro de estos rangos:
+
+| Objetivo | Rango |
+|---|---|
+| Pasos | 100 a 100.000 |
+| Calorías | 10 a 5.000 kcal |
+| Ejercicio | 1 a 600 min |
+| De pie | 1 a 24 h |
+
+- La app MUST mandarlo por la conexión permanente con `configAction = 1`, sin esperar respuesta, porque la pulsera no responde.
+- Después MUST guardarlo como el valor actual.
+- Sin la pulsera conectada, guardar MUST estar deshabilitado y la pantalla MUST decir por qué.
+- Un valor fuera de rango MUST NOT mandarse.
+
+#### Scenario: Fijar pasos
+- **WHEN** la pulsera está conectada y la persona guarda 7777 pasos
+- **THEN** la app manda 900200006 con 7777 y muestra "7.777 pasos · desde hace un momento"
+
+#### Scenario: Fuera de rango
+- **WHEN** la persona escribe 50 en pasos
+- **THEN** ve "Entre 100 y 100.000 pasos" y no puede guardar
+
+#### Scenario: Sin conexión
+- **WHEN** la conexión permanente está reconectando
+- **THEN** Guardar está deshabilitado y la pantalla dice que hace falta la pulsera conectada

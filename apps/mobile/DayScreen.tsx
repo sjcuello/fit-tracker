@@ -34,6 +34,7 @@ import { LINKED, useLinkText } from './BandCard';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
+import { GoalsSummary } from './Goals';
 import { useTheme } from './theme';
 import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, Tiles, type Tile } from './ui';
 
@@ -170,6 +171,7 @@ export function DayScreen({
   onLogin,
   onBack,
   onWorkouts,
+  onGoals,
   daysAgo: shownFirst = 0,
 }: {
   kind: DayKind;
@@ -178,10 +180,12 @@ export function DayScreen({
   session?: Session;
   onSession: (session?: Session) => void;
   onLogin: () => void;
-  /** Shows "‹ Ajustes" above the title. */
+  /** Shows "‹ Yo" above the title. */
   onBack?: () => void;
   /** Opens Ejercicio from a workout of the day. */
   onWorkouts?: () => void;
+  /** Opens Objetivos from the goals summary, shown only on today. */
+  onGoals?: () => void;
 }) {
   const { colors } = useTheme();
   const link = useLinkText();
@@ -311,7 +315,7 @@ export function DayScreen({
   return (
     <Screen
       title={texts.title}
-      back={onBack && { label: 'Ajustes', onPress: onBack }}
+      back={onBack && { label: 'Yo', onPress: onBack }}
       scrollRef={scrollRef}
       aside={
         kind === 'band' && (
@@ -392,7 +396,7 @@ export function DayScreen({
           {error}
         </Label>
       )}
-      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} scrollRef={scrollRef} onWorkouts={onWorkouts} />}
+      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} scrollRef={scrollRef} onWorkouts={onWorkouts} onGoals={daysAgo === 0 ? onGoals : undefined} />}
     </Screen>
   );
 }
@@ -637,12 +641,14 @@ function DayDetail({
   emptyDay,
   scrollRef,
   onWorkouts,
+  onGoals,
 }: {
   day: Day;
   empty: string;
   emptyDay?: string;
   scrollRef: RefObject<ScrollViewInstance | null>;
   onWorkouts?: () => void;
+  onGoals?: () => void;
 }) {
   const { colors } = useTheme();
   /** Where each group starts in the scroll, for the tiles. */
@@ -663,8 +669,10 @@ function DayDetail({
     return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0, spo2Count: 0 };
   });
 
-  const stepCount = steps.length ? sum(steps.map((h) => h.steps ?? 0)).toLocaleString('es-AR') : undefined;
-  const kcalCount = calories.length ? kcal(sum(calories.map((h) => h.calories!))).toLocaleString('es-AR') : undefined;
+  const stepTotal = steps.length ? sum(steps.map((h) => h.steps ?? 0)) : undefined;
+  const kcalTotal = calories.length ? kcal(sum(calories.map((h) => h.calories!))) : undefined;
+  const stepCount = stepTotal?.toLocaleString('es-AR');
+  const kcalCount = kcalTotal?.toLocaleString('es-AR');
   const stressRange = stress.length ? range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))) : undefined;
   const spo2Range = spo2.length ? `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %` : undefined;
   const heartRange = heart.length ? range(Math.min(...heart.map((h) => h.heartRateMin!)), Math.max(...heart.map((h) => h.heartRateMax!))) : undefined;
@@ -683,6 +691,7 @@ function DayDetail({
 
   return (
     <>
+      {onGoals && <GoalsSummary steps={stepTotal} kcal={kcalTotal} onPress={onGoals} />}
       <Tiles tiles={tiles} />
       <Group title="Actividad" onLayout={place('activity')}>
         <Metric

@@ -442,7 +442,7 @@ function answerBandRequests(link: HuaweiLink, onWeatherRequest?: () => void) {
   return { seen, stop };
 }
 
-// Permanent link (change band-live-link, ADR 0014): on by default, a switch in Ajustes goes back to a connection every
+// Permanent link (change band-live-link, ADR 0014): on by default, a switch in Pulsera goes back to a connection every
 // 15 min. While held, readings (the 15 min task, "Actualizar") go through it: `held` is the connected link.
 let holding: { stop: () => Promise<void>; wake: () => void } | undefined;
 let held: { link: HuaweiLink; caps: Capabilities; address: string } | undefined;
@@ -461,7 +461,7 @@ function readHeld(weather?: WeatherReport): Promise<BandReading> {
 }
 
 const PERMANENT_KEY = 'band.permanentLink';
-/** On unless turned off in Ajustes. */
+/** On unless turned off in Pulsera. */
 export const permanentLinkOn = async () => (await readSetting<boolean>(PERMANENT_KEY)) ?? true;
 export async function setPermanentLink(on: boolean): Promise<void> {
   await writeSetting(PERMANENT_KEY, on);

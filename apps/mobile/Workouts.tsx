@@ -496,7 +496,7 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
         <Zones zones={zones} max={max} />
       ) : (
         <Label size="note" muted>
-          Para ver las zonas de FC, abrí Ajustes → Perfil con conexión y cargá tu año de nacimiento.
+          Para ver las zonas de FC, abrí Yo → Perfil con conexión y cargá tu año de nacimiento.
         </Label>
       )}
     </>
