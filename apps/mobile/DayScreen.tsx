@@ -60,11 +60,14 @@ const TEXTS = {
     title: 'Hoy',
     notice: '',
     empty: 'Todavía no hay lecturas de la pulsera en este teléfono.',
+    emptyDay: undefined,
   },
   simulated: {
     title: 'Datos simulados',
     notice: '⚠ Son inventados, no son mediciones de nadie. Se envían solo si lo pedís, y solo a la API de tu Mac.',
     empty: 'Todavía no hay datos simulados en este teléfono.',
+    // One line instead of six "Sin datos" cards and an empty hourly table (settings-ui-redesign).
+    emptyDay: 'No hay datos simulados para este día: «Generar hasta ahora» los crea.',
   },
 };
 
@@ -157,6 +160,7 @@ export function DayScreen({
   session,
   onSession,
   onLogin,
+  onBack,
   daysAgo: shownFirst = 0,
 }: {
   kind: DayKind;
@@ -165,6 +169,8 @@ export function DayScreen({
   session?: Session;
   onSession: (session?: Session) => void;
   onLogin: () => void;
+  /** Shows "‹ Ajustes" above the title. */
+  onBack?: () => void;
 }) {
   const { colors } = useTheme();
   const texts = TEXTS[kind];
@@ -285,6 +291,7 @@ export function DayScreen({
   return (
     <Screen
       title={texts.title}
+      back={onBack && { label: 'Ajustes', onPress: onBack }}
       refreshControl={
         kind === 'band' ? (
           <RefreshControl refreshing={pulled} onRefresh={pull} colors={[colors.action]} progressBackgroundColor={colors.surface} />
@@ -331,7 +338,7 @@ export function DayScreen({
           {error}
         </Label>
       )}
-      {day && <DayDetail day={day} empty={texts.empty} />}
+      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} />}
     </Screen>
   );
 }
@@ -559,10 +566,11 @@ function StepsChart({ day, measured, highest }: { day: Day; measured: HourSummar
   );
 }
 
-function DayDetail({ day, empty }: { day: Day; empty: string }) {
+function DayDetail({ day, empty, emptyDay }: { day: Day; empty: string; emptyDay?: string }) {
   const { colors } = useTheme();
   const { hours, stored, night, pending } = day;
   if (stored.minutes === 0) return <Label muted>{empty}</Label>;
+  if (emptyDay && hours.length === 0 && !night) return <Label muted>{emptyDay}</Label>;
 
   const steps = hours.filter((h) => h.stepMinutes > 0);
   const heart = hours.filter((h) => h.heartRateMinutes > 0);

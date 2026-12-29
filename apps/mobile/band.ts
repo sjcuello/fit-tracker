@@ -437,6 +437,8 @@ let held: { link: HuaweiLink; caps: Capabilities; address: string } | undefined;
 let heldReading: Promise<BandReading> | undefined;
 
 export const isHolding = () => holding !== undefined;
+/** True while the permanent link has the band connected and set up. */
+export const isLinked = () => held !== undefined;
 
 /** One reading at a time over the held link: a second request while one runs gets the same one. */
 function readHeld(weather?: WeatherReport): Promise<BandReading> {

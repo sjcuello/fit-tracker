@@ -1,6 +1,7 @@
-// Ajustes (openspec/changes/settings-redesign): the band, background reading, the weather, the account, your data and
-// the advanced tools, in that order. Every action answers the same way: its button says what it is doing, a success
-// that does not show gets the brief notice, a failure stays in its own section with "Reintentar".
+// Ajustes (openspec/changes/settings-ui-redesign): the band on top, then groups of one-line rows that say their state and
+// open their sub-screen; the account, your data and the advanced tools below. Every action answers the same way: its
+// button says what it is doing, a success that does not show gets the brief notice, a failure stays in its own section
+// with "Reintentar".
 
 import { shortTime, type Theme } from '@fit-tracker/contracts';
 import { errorText, exportLocal, UPLOAD_EVERY_MS, type BackgroundRun } from '@fit-tracker/storage';
@@ -12,20 +13,26 @@ import { Alert, AppState, Linking } from 'react-native';
 import { logout, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
 import { isHolding, permanentLinkOn, setPermanentLink } from './band';
-import { BandCard } from './BandCard';
+import { automaticSummary, BandCard, useBand } from './BandCard';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { ProfileRow } from './Profile';
 import { DAY_KINDS, nextUpload, time } from './syncDay';
 import { useTheme } from './theme';
 import { Action, Card, InlineError, Label, LinkRow, Screen, SectionHeader, Segmented, SwitchRow } from './ui';
+import { lastWeatherPush, weatherEnabled } from './weather';
 import { WeatherCard } from './WeatherCard';
+import { alertState } from './weatherAlerts';
 
 const THEMES: readonly { value: Theme; label: string }[] = [
   { value: 'system', label: 'Sistema' },
   { value: 'light', label: 'Claro' },
   { value: 'dark', label: 'Oscuro' },
 ];
+
+/** The sub-screens of Ajustes; Root routes them and Android's back returns to Ajustes. */
+export type SettingsPage = 'link' | 'weather';
+export type SettingsTarget = SettingsPage | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
 
 export function Settings({
   session,
@@ -36,27 +43,54 @@ export function Settings({
   session?: Session;
   onSession: (session?: Session) => void;
   onLogin: () => void;
-  onOpen: (screen: 'simulated' | 'diagnostic' | 'pair' | 'configure') => void;
+  onOpen: (screen: SettingsTarget) => void;
 }) {
   const { theme, setTheme } = useTheme();
+  const band = useBand();
+  const [link, setLink] = useState<string>();
+  const [weather, setWeather] = useState<string>();
+  useEffect(() => {
+    void Promise.all([permanentLinkOn(), isOn(), isAvailable()]).then(([permanent, background, available]) =>
+      setLink(
+        `${permanent ? 'Permanente' : 'Solo al leer'} · ${background && available ? `lee cada ${INTERVAL_MINUTES} min` : 'sin segundo plano'}`,
+      ),
+    );
+    void Promise.all([weatherEnabled(), lastWeatherPush(), alertState()]).then(([on, push, alerts]) => {
+      // An official alert in force is never hidden behind the row.
+      const now = Date.now();
+      const current = alerts?.alerts.filter((alert) => alert.expires > now).length ?? 0;
+      setWeather(
+        on
+          ? `${push ? `Enviado ${shortTime(push.at)}` : 'Todavía no se envió'}${current ? ` · ${current} ${current === 1 ? 'alerta vigente' : 'alertas vigentes'}` : ''}`
+          : 'Desactivado',
+      );
+    });
+  }, []);
 
   return (
     <Screen title="Ajustes">
+      <BandCard band={band} onPair={() => onOpen('pair')} />
       <SectionHeader title="Pulsera" />
-      <BandCard onPair={() => onOpen('pair')} onConfigure={() => onOpen('configure')} />
-      <SectionHeader title="Sincronización" />
       <Card>
-        <PermanentLinkControl />
-        <BackgroundControl />
+        <LinkRow title="Conexión y lectura" detail={link} onPress={() => onOpen('link')} />
+        <LinkRow title="Clima en la pulsera" detail={weather} onPress={() => onOpen('weather')} />
+        {band.paired && (
+          <>
+            <LinkRow title="Mediciones automáticas" detail={automaticSummary(band.automatic)} onPress={() => onOpen('configure')} />
+            <LinkRow
+              title="Detalles y desvincular"
+              detail={`Firmware ${band.details?.firmware ?? 'sin dato'}`}
+              onPress={() => onOpen('band')}
+            />
+          </>
+        )}
       </Card>
-      <SectionHeader title="Clima en la pulsera" />
-      <WeatherCard />
       <SectionHeader title="Cuenta" />
       <Card>
         <Label>{session ? session.name : 'Sin cuenta: lo leído queda en el teléfono'}</Label>
         {session && <ProfileRow session={session} />}
         <Label size="note" muted>
-          Tema (se recuerda en tu cuenta: la web usa el mismo)
+          Tema (la web usa el mismo)
         </Label>
         <Segmented label="Tema" options={THEMES} value={theme} onChange={setTheme} />
       </Card>
@@ -64,12 +98,30 @@ export function Settings({
       <Card>
         <ExportRow />
       </Card>
-      <SectionHeader title="Avanzado" />
+      <SectionHeader title="Herramientas avanzadas" />
       <Card>
-        <LinkRow title="Diagnóstico y registro en vivo" onPress={() => onOpen('diagnostic')} />
-        <LinkRow title="Datos simulados" onPress={() => onOpen('simulated')} />
+        <LinkRow title="Diagnóstico y registro" detail="Pruebas de la pulsera y registro en vivo" onPress={() => onOpen('diagnostic')} />
+        <LinkRow title="Datos simulados" detail="Días inventados para probar la app" onPress={() => onOpen('simulated')} />
       </Card>
       {session ? <Leave session={session} onSession={onSession} /> : <Action title="Entrar" onPress={onLogin} />}
+    </Screen>
+  );
+}
+
+/** Ajustes → Conexión y lectura, or → Clima en la pulsera. */
+export function SettingsPageScreen({ page, onBack }: { page: SettingsPage; onBack: () => void }) {
+  return page === 'link' ? (
+    <Screen title="Conexión y lectura" back={{ label: 'Ajustes', onPress: onBack }}>
+      <Card>
+        <PermanentLinkControl />
+      </Card>
+      <Card>
+        <BackgroundControl />
+      </Card>
+    </Screen>
+  ) : (
+    <Screen title="Clima en la pulsera" back={{ label: 'Ajustes', onPress: onBack }}>
+      <WeatherCard />
     </Screen>
   );
 }
@@ -175,8 +227,8 @@ function PermanentLinkControl() {
         label="Conexión permanente con la pulsera"
         status={
           on
-            ? `${isHolding() ? 'Encendida' : 'Se enciende al abrir la app'}: la pulsera se ve conectada, maneja la música y avisa el ejercicio en curso`
-            : 'Apagada: la pulsera se conecta solo para cada lectura'
+            ? `${isHolding() ? 'Encendida' : 'Se enciende al abrir la app'}. La pulsera queda conectada: maneja la música y avisa el ejercicio en curso.`
+            : 'Apagada. La pulsera se conecta solo para cada lectura.'
         }
         value={on}
         onChange={toggle}

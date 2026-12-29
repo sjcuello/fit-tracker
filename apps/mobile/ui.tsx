@@ -18,13 +18,16 @@ import {
 
 import { useTheme } from './theme';
 
+/** `back` puts "‹ <label>" above the title: every sub-screen goes back the same way (settings-ui-redesign). */
 export function Screen({
   title,
+  back,
   children,
   scroll = true,
   refreshControl,
 }: {
   title?: string;
+  back?: { label: string; onPress: () => void; disabled?: boolean };
   children: ReactNode;
   scroll?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
@@ -32,6 +35,18 @@ export function Screen({
   const { colors } = useTheme();
   const body = (
     <>
+      {back && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Volver a ${back.label}`}
+          onPress={back.onPress}
+          disabled={back.disabled}
+          hitSlop={12}
+          style={[styles.back, { opacity: back.disabled ? 0.4 : 1 }]}
+        >
+          <Label color={colors.action}>‹ {back.label}</Label>
+        </Pressable>
+      )}
       {title && <Text style={[type.title, { color: colors.text }]} accessibilityRole="header">{title}</Text>}
       {children}
     </>
@@ -313,6 +328,7 @@ export const type = StyleSheet.create({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  back: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', marginBottom: -8 },
   header: { marginTop: 12, letterSpacing: 0.8, fontWeight: '600' },
   inlineError: { gap: 8 },
   row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },

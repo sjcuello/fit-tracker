@@ -9,20 +9,21 @@ import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, Vie
 
 import { storedSession, type Session } from './api';
 import { Diagnostic } from './App';
+import { BandDetailsScreen } from './BandCard';
 import { startPermanentLink } from './band';
 import { DayScreen } from './DayScreen';
 import { History } from './History';
 import { log } from './log';
 import { Login } from './Login';
 import { PairScreen } from './PairScreen';
-import { Settings } from './Settings';
+import { Settings, SettingsPageScreen, type SettingsTarget } from './Settings';
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { NoticeHost } from './ui';
 import { refreshLocation, weatherEnabled } from './weather';
 
 type Tab = 'today' | 'history' | 'workouts' | 'settings';
-type Screen = Tab | 'login' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
+type Screen = Tab | 'login' | SettingsTarget;
 const TABS: readonly { value: Tab; label: string }[] = [
   { value: 'today', label: 'Hoy' },
   { value: 'history', label: 'Historial' },
@@ -30,7 +31,21 @@ const TABS: readonly { value: Tab; label: string }[] = [
   { value: 'settings', label: 'Ajustes' },
 ];
 /** Where Android's back button goes from each screen; Hoy has none, so it leaves the app. */
-const BACK: Partial<Record<Screen, Screen>> = { history: 'today', workouts: 'today', settings: 'today', login: 'today', simulated: 'settings', diagnostic: 'settings', pair: 'settings', configure: 'settings' };
+const BACK: Partial<Record<Screen, Screen>> = {
+  history: 'today',
+  workouts: 'today',
+  settings: 'today',
+  login: 'today',
+  link: 'settings',
+  weather: 'settings',
+  band: 'settings',
+  simulated: 'settings',
+  diagnostic: 'settings',
+  pair: 'settings',
+  configure: 'settings',
+};
+/** Sub-screens of Ajustes that keep the tabs, with Ajustes marked. */
+const UNDER_SETTINGS: readonly Screen[] = ['link', 'weather', 'band', 'simulated'];
 
 export default function Root() {
   const system = useColorScheme();
@@ -108,6 +123,11 @@ export default function Root() {
             }}
           />
         );
+      case 'link':
+      case 'weather':
+        return <SettingsPageScreen page={screen} onBack={() => setScreen('settings')} />;
+      case 'band':
+        return <BandDetailsScreen onBack={() => setScreen('settings')} />;
       case 'diagnostic':
         return <Diagnostic onClose={() => setScreen('settings')} />;
       case 'pair':
@@ -123,6 +143,7 @@ export default function Root() {
             session={session}
             onSession={setSession}
             onLogin={() => setScreen('login')}
+            onBack={screen === 'simulated' ? () => setScreen('settings') : undefined}
           />
         );
       case 'history':
@@ -141,7 +162,7 @@ export default function Root() {
         return <Settings session={session} onSession={setSession} onLogin={() => setScreen('login')} onOpen={setScreen} />;
     }
   };
-  const tab: Tab | undefined = screen === 'simulated' ? 'settings' : TABS.some((t) => t.value === screen) ? (screen as Tab) : undefined;
+  const tab: Tab | undefined = screen && UNDER_SETTINGS.includes(screen) ? 'settings' : TABS.some((t) => t.value === screen) ? (screen as Tab) : undefined;
   return (
     <ThemeContext.Provider value={{ colors, theme, setTheme }}>
       <View style={[styles.fill, { backgroundColor: colors.page }]}>

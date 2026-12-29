@@ -186,10 +186,10 @@ export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 
   const Done = ({ text }: { text: string }) => <Label muted>✓ {text}</Label>;
 
   return (
-    <Screen title={start === 'configure' ? 'Configurar la pulsera' : 'Vincular la pulsera'}>
-      <Pressable accessibilityRole="button" onPress={() => onDone('settings')} disabled={busy} hitSlop={12} style={styles.link}>
-        <Label color={busy ? colors.text2 : colors.action}>‹ Volver</Label>
-      </Pressable>
+    <Screen
+      title={start === 'configure' ? 'Mediciones automáticas' : 'Vincular la pulsera'}
+      back={{ label: 'Ajustes', onPress: () => onDone('settings'), disabled: busy }}
+    >
 
       {start === 'prepare' && doneStep('scan') && <Done text="Pulsera restablecida" />}
       {start === 'prepare' && doneStep('configure') && <Done text={`Vinculada: HUAWEI Band 10 · ${shortId(address ?? '')}`} />}
@@ -330,7 +330,6 @@ export function PairScreen({ start = 'prepare', onDone }: { start?: 'prepare' | 
 }
 
 const styles = StyleSheet.create({
-  link: { alignSelf: 'flex-start', paddingVertical: 4 },
   band: { minHeight: 56, padding: 12, borderRadius: 12, gap: 2 },
   choice: { minHeight: 48, paddingVertical: 6, gap: 2 },
 });

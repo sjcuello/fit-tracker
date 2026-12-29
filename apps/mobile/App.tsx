@@ -27,10 +27,10 @@ import { errorText, noDataYet, readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { accelerometerTest, calibrateStress, configureSteps, disableStress, openSession, readAndStore, requestPermissions, rriTest, withBand } from './band';
+import { accelerometerTest, configureSteps, disableStress, openSession, pairedBand, readAndStore, requestPermissions, rriTest, withBand } from './band';
 import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
 import { useTheme } from './theme';
-import { Action, Card, Label, Pill, Screen } from './ui';
+import { Action, Card, Disclosure, Label, Pill, Screen, SectionHeader } from './ui';
 import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
 import { cryptoSelfTest } from './modules/huawei-ble/cryptoSelfTest';
 import { fetchWeather, pushWeather } from './weather';
@@ -48,14 +48,16 @@ const maskName = (name: string | null) => name?.replace(/-[^-\s]+$/, '-***') ?? 
  */
 const hex = (n: number) => n.toString(16).padStart(2, '0');
 
-/** Settings → Diagnóstico: the BLE tools and the live log of the whole app. */
+/** Settings → Diagnóstico: the BLE tools, by risk (settings-ui-redesign), and the live log of the whole app. */
 export function Diagnostic({ onClose }: { onClose: () => void }) {
   const { colors } = useTheme();
   const [devices, setDevices] = useState<ScanResult[]>([]);
   const [picked, setSelected] = useState<ScanResult>();
+  /** The paired band: the default target, so nothing needs a scan first. */
+  const [paired, setPaired] = useState<ScanResult>();
   const [scanning, setScanning] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  /** The operation in progress, and when its countdown ends (the stress calibration). */
+  /** The operation in progress, and when its countdown ends (the sensor tests). */
   const [running, setRunning] = useState<{ title: string; until?: number }>();
   /** How the last operation ended, shown next to the buttons: the log puts it at the top, out of sight. */
   const [last, setLast] = useState<{ title: string; ok: boolean; at: string; error?: string }>();
@@ -72,6 +74,9 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     const back = BackHandler.addEventListener('hardwareBackPress', () => (onClose(), true));
     return () => back.remove();
   }, [onClose]);
+  useEffect(() => {
+    void pairedBand().then((band) => band && setPaired({ address: band.address, name: 'HUAWEI Band 10', rssi: 0 }));
+  }, []);
 
   useEffect(() => {
     const subscriptions = [
@@ -132,7 +137,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       );
     });
 
-  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'heartRate' | 'spo2' | 'stress' | 'stressOff') =>
+  const authenticateAndRead = (device: ScanResult, bind: boolean, write?: 'setup' | 'stressOff') =>
     withLink(device, WRITE_TITLES[write ?? (bind ? 'bind' : 'read')], async (link) => {
       if (bind) append('Vinculando: aceptá el emparejamiento en la pulsera (30 s)…');
       const caps = await openSession(link, device.address, bind);
@@ -147,23 +152,9 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
           `bit 143 (sueño por diccionario): ${hasExpandCapability(expand, 143)}, bit 199 (hora de acostarse): ${hasExpandCapability(expand, 199)}`,
         ],
       });
-      if (write === 'stress') {
-        // After the RR test the band answered reads with empty or rejected replies (20/12): no reading in the same session.
-        await calibrateStress(link, caps, {
-          onMeasuring: (until) => setRunning({ title: 'Calibrando estrés', until }),
-          confirm: (score, level) =>
-            new Promise<boolean>((resolve) =>
-              Alert.alert('Activar estrés', `Puntaje medido: ${score} (nivel ${level}). ¿Lo escribo en la pulsera como calibración?`, [
-                { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-                { text: 'Activar', onPress: () => resolve(true) },
-              ], { cancelable: false }),
-            ),
-        });
-        return;
-      }
       if (write === 'stressOff') return disableStress(link, caps);
-      // Configuration writes: only from the confirmed buttons.
-      if (write) await configureSteps(link, caps, [write === 'setup' ? 'time' : write], () => undefined);
+      // Configuration writes: only from the confirmed button.
+      if (write === 'setup') await configureSteps(link, caps, ['time'], () => undefined);
       append(`Batería: ${(await readBatteryPercent(link.exchange)) ?? '?'} %`);
       await readHealthData(link, caps, device.address);
     });
@@ -229,18 +220,13 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     }
   }
 
-  function confirmStress(device: ScanResult, on: boolean) {
-    Alert.alert(
-      on ? 'Calibrar estrés' : 'Desactivar estrés',
-      on
-        ? 'Configura la sesión (hora y acuerdos, como Configuración inicial), mide 60 s tu frecuencia cardíaca (quieto y sentado) contestando los pedidos de permiso, clima y música de la pulsera y, si aceptás el resultado, activa la medición automática de estrés.'
-        : 'Apaga en la pulsera la medición automática de estrés.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: on ? 'Calibrar' : 'Desactivar', onPress: () => authenticateAndRead(device, false, on ? 'stress' : 'stressOff') },
-      ],
-    );
+  function confirmStressOff(device: ScanResult) {
+    Alert.alert('Desactivar estrés', 'Apaga en la pulsera la medición automática de estrés.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Desactivar', onPress: () => authenticateAndRead(device, false, 'stressOff') },
+    ]);
   }
+
 
   /** Raw-signals lab (R1/R2), opt-in: the RR stream keeps the band's measuring screen on. */
   function confirmRri(device: ScanResult, minutes: number, baselineMinutes: number) {
@@ -349,19 +335,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
     );
   }
 
-  function confirmSpo2(device: ScanResult) {
-    Alert.alert('SpO2 automático', 'Activa en la pulsera la medición automática de oxígeno en sangre. Gasta algo más de batería.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Activar', onPress: () => authenticateAndRead(device, false, 'spo2') },
-    ]);
-  }
 
-  function confirmHeartRate(device: ScanResult) {
-    Alert.alert('FC automática', 'Activa en la pulsera la medición automática de frecuencia cardíaca. Gasta algo más de batería.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Activar', onPress: () => authenticateAndRead(device, false, 'heartRate') },
-    ]);
-  }
 
   function confirmSetup(device: ScanResult) {
     Alert.alert(
@@ -387,7 +361,7 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
 
   const visible = showAll ? devices : devices.filter((d) => /huawei/i.test(d.name ?? ''));
   // With a single band around there is nothing to choose.
-  const selected = picked ?? (visible.length === 1 ? visible[0] : undefined);
+  const selected = picked ?? (visible.length === 1 ? visible[0] : paired);
   const toggle = (key: string) =>
     setUnfolded((keys) => {
       const next = new Set(keys);
@@ -412,47 +386,59 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
   const write = (title: string, onPress: (device: ScanResult) => void) => row(title, () => selected && onPress(selected));
 
   return (
-    <Screen title="Diagnóstico">
-      <Pressable accessibilityRole="button" onPress={onClose} disabled={busy} hitSlop={12} style={styles.link}>
-        <Label color={colors.action}>‹ Volver</Label>
-      </Pressable>
-      {running && (
+    <Screen title="Diagnóstico" back={{ label: 'Ajustes', onPress: onClose, disabled: busy }}>
+      {running ? (
         <Card style={{ backgroundColor: colors.surface2 }}>
           <Label>
             ● {running.title}…{remaining ? ` ${remaining} s` : ''}
           </Label>
+          <Label size="note" muted>
+            Los botones vuelven al terminar.
+          </Label>
         </Card>
+      ) : (
+        last && (
+          <Label size="note" color={last.ok ? undefined : colors.error}>
+            {last.ok ? `Terminó bien: ${last.title}, ${last.at}` : `Falló: ${last.title}, ${last.at}. ${last.error}`}
+          </Label>
+        )
       )}
 
-      <Label size="note" muted style={styles.heading}>PULSERA</Label>
+      <SectionHeader title="Pulsera" />
       <Card style={styles.gap}>
-        {visible.length === 0 && (
-          <Label muted>{scanning ? 'Buscando…' : devices.length ? 'Ninguna pulsera Huawei cerca.' : 'Escaneá para encontrar la pulsera.'}</Label>
-        )}
-        {visible.map((d) => (
-          <Pressable
-            key={d.address}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: selected?.address === d.address }}
-            style={[styles.device, { backgroundColor: selected?.address === d.address ? colors.surface2 : undefined }]}
-            disabled={busy}
-            onPress={() => setSelected(d)}
-          >
-            <Label>{maskName(d.name)}</Label>
-            <Label size="note" muted>
-              {maskAddress(d.address)} · {d.rssi} dBm
-            </Label>
+        <Label>{selected ? maskName(selected.name) : 'Ninguna elegida'}</Label>
+        <Label size="note" muted>
+          {selected ? `${maskAddress(selected.address)}${selected === paired ? ' · la vinculada' : ` · ${selected.rssi} dBm`}` : 'No hay una pulsera vinculada: escaneá para elegir una.'}
+        </Label>
+        <Disclosure title="Usar otra pulsera" summary="Escanear las cercanas">
+          {visible.length === 0 && (
+            <Label size="note" muted>{scanning ? 'Buscando…' : devices.length ? 'Ninguna pulsera Huawei cerca.' : 'Todavía sin escanear.'}</Label>
+          )}
+          {visible.map((d) => (
+            <Pressable
+              key={d.address}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected?.address === d.address }}
+              style={[styles.device, { backgroundColor: selected?.address === d.address ? colors.surface2 : undefined }]}
+              disabled={busy}
+              onPress={() => setSelected(d)}
+            >
+              <Label>{maskName(d.name)}</Label>
+              <Label size="note" muted>
+                {maskAddress(d.address)} · {d.rssi} dBm
+              </Label>
+            </Pressable>
+          ))}
+          <Action kind="secondary" title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={() => void scan()} disabled={scanning || busy} />
+          <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)} hitSlop={12} style={styles.link}>
+            <Label size="note" color={colors.action}>{showAll ? 'Solo pulseras Huawei' : 'Mostrar todos los equipos'}</Label>
           </Pressable>
-        ))}
-        <Action title={scanning ? 'Escaneando…' : 'Escanear (10 s)'} onPress={() => void scan()} disabled={scanning || busy} />
-        <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)} hitSlop={12} style={styles.link}>
-          <Label size="note" color={colors.action}>{showAll ? 'Solo pulseras Huawei' : 'Mostrar todos los equipos'}</Label>
-        </Pressable>
+        </Disclosure>
       </Card>
 
-      <Label size="note" muted style={styles.heading}>LEER (NO CAMBIA NADA)</Label>
-      <Card style={styles.gap}>
-        <Action title="Reconectar y leer" onPress={() => void (selected && authenticateAndRead(selected, false))} disabled={busy || !selected} />
+      <SectionHeader title="Solo lee" />
+      <Card>
+        {row('Reconectar y leer', () => void (selected && authenticateAndRead(selected, false)))}
         {row('LinkParams', () => void (selected && readLinkParams(selected)))}
         {row(
           'Autoprueba cripto',
@@ -470,38 +456,39 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       </Card>
 
       <View style={styles.row}>
-        <Label size="note" muted style={styles.heading}>CAMBIAR LA PULSERA</Label>
-        <Pill tone="error">escribe en la pulsera</Pill>
+        <SectionHeader title="Escribe en la pulsera" />
+        <Pill tone="error">pide confirmar</Pill>
       </View>
       <Card>
         {write('Enviar clima ahora', confirmWeather)}
-        {write('FC automática', confirmHeartRate)}
-        {write('SpO2 automático', confirmSpo2)}
-        {write('Calibrar estrés', (d) => confirmStress(d, true))}
-        {write('Desactivar estrés', (d) => confirmStress(d, false))}
-        {write('Prueba RRI 5 min', (d) => confirmRri(d, 5, 0))}
-        {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
-        {write('Prueba de acelerómetro (60 s)', confirmAccelerometer)}
-        {write('Acelerómetro reconectando (4 × 20 s)', confirmAccelerometerRounds)}
-        {write('Acelerómetro ciclando cada 20 s (2 min)', confirmAccelerometerCycle)}
         {write('Configuración inicial', confirmSetup)}
+        <Label size="note" muted>
+          FC, SpO2 y estrés automáticos: Ajustes → Mediciones automáticas.
+        </Label>
+      </Card>
+
+      <SectionHeader title="Experimentos" />
+      <Card>
+        <Disclosure title="Pruebas de sensores" summary="RRI, acelerómetro y apagar estrés: escriben en la pulsera">
+          {write('Prueba RRI 5 min', (d) => confirmRri(d, 5, 0))}
+          {write('Prueba RRI 30 min + línea base', (d) => confirmRri(d, 30, 30))}
+          {write('Prueba de acelerómetro (60 s)', confirmAccelerometer)}
+          {write('Acelerómetro reconectando (4 × 20 s)', confirmAccelerometerRounds)}
+          {write('Acelerómetro ciclando cada 20 s (2 min)', confirmAccelerometerCycle)}
+          {write('Desactivar estrés', confirmStressOff)}
+        </Disclosure>
+      </Card>
+
+      <SectionHeader title="Peligroso" />
+      <Card>
+        <Label size="note" muted>
+          Solo con la pulsera recién reseteada: con una vinculada a otra app, vincular la resetea.
+        </Label>
         {write('Vincular (solo recién reseteada)', confirmBind)}
       </Card>
 
-      {running ? (
-        <Label size="note" muted>
-          Esperá a que termine {running.title}: los botones vuelven al terminar.
-        </Label>
-      ) : (
-        last && (
-          <Label size="note" color={last.ok ? undefined : colors.error}>
-            {last.ok ? `Terminó bien: ${last.title}, ${last.at}` : `Falló: ${last.title}, ${last.at}. ${last.error}`}
-          </Label>
-        )
-      )}
-
       <View style={styles.row}>
-        <Label size="note" muted style={styles.heading}>REGISTRO</Label>
+        <SectionHeader title="Registro" />
         <Pressable accessibilityRole="button" onPress={clearLog} disabled={busy} hitSlop={12}>
           <Label size="note" color={colors.action}>Limpiar</Label>
         </Pressable>
@@ -549,14 +536,10 @@ const WRITE_TITLES = {
   read: 'Reconectar y leer',
   bind: 'Vincular',
   setup: 'Configuración inicial',
-  heartRate: 'FC automática',
-  spo2: 'SpO2 automático',
-  stress: 'Calibrar estrés',
   stressOff: 'Desactivar estrés',
 } as const;
 
 const styles = StyleSheet.create({
-  heading: { marginTop: 8, letterSpacing: 0.5 },
   gap: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   device: { padding: 12, borderRadius: 12 },
