@@ -42,9 +42,12 @@ import {
   workoutTotalsRequest,
   type Capabilities,
   type Tlv,
+  type WorkoutTotals,
   type WeatherReport,
 } from '@fit-tracker/protocols/huawei';
 import { errorText, getCursor, readableError, readBand, saveStressEntries, saveWorkouts, upsertDevice, type BandReading } from '@fit-tracker/storage';
+import { workoutDuration, workoutName } from '@fit-tracker/contracts';
+import * as Notifications from 'expo-notifications';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { localDeviceId, openLocalDatabase } from './localDatabase';
@@ -142,7 +145,7 @@ const windowStart = async (db: LocalDb, id: string, kind: 'stress' | 'workouts',
 };
 
 /** The band's workouts (change workout-screens), read-only, after the rest: a failure only skips them until the next reading. */
-async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: number) {
+async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: number): Promise<WorkoutTotals[]> {
   const ask = (commandId: number, tlv: Tlv) => link.exchange({ serviceId: WORKOUT_SERVICE_ID, commandId, tlv, sliced: true, timeoutMs: 5000 });
   try {
     const numbers = parseWorkoutCount(await ask(WORKOUT_COUNT_ID, workoutCountRequest(await windowStart(db, id, 'workouts', now), now)));
@@ -150,8 +153,34 @@ async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: numb
     for (const { number } of numbers) workouts.push(parseWorkoutTotals(await ask(WORKOUT_TOTALS_ID, workoutTotalsRequest(number))));
     const saved = await saveWorkouts(db, id, workouts, now);
     log(`Entrenamientos: ${workouts.length} en la pulsera, ${saved} nuevos o cambiados`);
+    return workouts;
   } catch (failure) {
     log(`Entrenamientos sin leer: ${errorText(failure)}`);
+    return [];
+  }
+}
+
+const WORKOUT_CHANNEL = 'workouts';
+/** Start times already notified. ponytail: in memory, a restart within 15 min of the end notifies again. */
+const notifiedWorkouts = new Set<number>();
+
+/** "Otro terminado" / "10 min 5 s · 45 kcal · FC 92–141": workouts that ended in the last 15 min, once each (band-live-workout). */
+async function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: number): Promise<void> {
+  const fresh = workouts.filter((w) => now - w.endTime <= 15 * 60 && !notifiedWorkouts.has(w.startTime));
+  if (fresh.length === 0) return;
+  await Notifications.setNotificationChannelAsync(WORKOUT_CHANNEL, { name: 'Ejercicio terminado', importance: Notifications.AndroidImportance.DEFAULT });
+  if (!(await Notifications.getPermissionsAsync()).granted) return log('Ejercicio terminado: sin permiso de notificaciones');
+  const hr = (v: number | undefined) => (v !== undefined && v >= 1 && v <= 254 ? v : undefined);
+  for (const w of fresh) {
+    const [low, high] = [hr(w.minHeartRate), hr(w.maxHeartRate)];
+    const body = [
+      w.duration === undefined ? 'duración sin dato' : workoutDuration(w.duration),
+      w.calories === undefined ? 'kcal sin dato' : `${w.calories} kcal`,
+      ...(low !== undefined && high !== undefined ? [`FC ${low}–${high}`] : []),
+    ].join(' · ');
+    await Notifications.scheduleNotificationAsync({ content: { title: `${workoutName(w.type)} terminado`, body }, trigger: { channelId: WORKOUT_CHANNEL } });
+    notifiedWorkouts.add(w.startTime);
+    log(`Ejercicio terminado avisado: ${workoutName(w.type)}, ${body}`);
   }
 }
 
@@ -465,6 +494,24 @@ export async function startHolding(): Promise<void> {
               log(`Música: estado enviado ${sendMusicState(button)}`);
             }
           });
+          // A finished workout: read on connect and whenever the band says it has new activity data (0x07/0x0F,
+          // seen 12:19 after a 10 min workout on 29/12; its meaning is a guess).
+          const db = await openLocalDatabase();
+          const id = await localDeviceId(db, device.address);
+          let checking = false;
+          const checkWorkouts = () => {
+            if (checking || !supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) return;
+            checking = true;
+            const now = Math.floor(Date.now() / 1000);
+            void readWorkouts(link, db, id, now)
+              .then((workouts) => notifyFinishedWorkouts(workouts, now))
+              .catch((failure: unknown) => log(`Ejercicio terminado sin avisar: ${errorText(failure)}`))
+              .finally(() => (checking = false));
+          };
+          const stopWorkouts = link.onUnsolicited((m) => {
+            if (m.serviceId === 0x07 && m.commandId === 0x0f) checkWorkouts();
+          });
+          checkWorkouts();
           const since = Date.now();
           // Until the band drops the link or stopHolding() is called.
           await new Promise<void>((resolve) => {
@@ -475,6 +522,7 @@ export async function startHolding(): Promise<void> {
           });
           stop();
           stopMusic();
+          stopWorkouts();
           const pushes = [...seen].map(([key, { n }]) => `${key}×${n}`).join(' ') || 'nada';
           const after = stopped ? await readBatteryPercent(link.exchange).catch(() => undefined) : undefined;
           log(`Conexión permanente: ${stopped ? 'cortada a pedido' : 'se cortó'} después de ${Math.round((Date.now() - since) / 60_000)} min; la pulsera mandó: ${pushes}${after === undefined ? '' : `; batería ${after} %`}`);

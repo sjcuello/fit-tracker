@@ -11,6 +11,9 @@ Investigación (2026-12-29):
 
 ## What Changes
 
+Decidido (tarea 1.4): aviso al terminar el ejercicio, porque la pulsera no informa el ejercicio en curso.
+
+
 - Primero una prueba: con la conexión sostenida, Santiago hace un ejercicio corto en la pulsera y la app registra todo lo que la pulsera manda por su cuenta (servicio/comando y contenido).
 - Según lo que aparezca, a decidir por Santiago:
   - si la pulsera avisa el ejercicio en curso: la notificación fija muestra nombre, tiempo (cronómetro), calorías, FC/intensidad con lo que mande;
@@ -19,7 +22,7 @@ Investigación (2026-12-29):
 ## Capabilities
 
 ### New Capabilities
-- `band-live-workout`: ejercicio en curso en la notificación del teléfono.
+- `band-live-workout`: aviso en el teléfono del ejercicio recién terminado (la pulsera no informa el ejercicio en curso; tarea 1.3).
 
 ## Impact
 
