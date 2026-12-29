@@ -8,12 +8,13 @@ import { readableError } from '@fit-tracker/storage';
 import type { GoalKind } from '@fit-tracker/protocols/huawei';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 import { GOAL_KINDS, setGoal, storedGoals, type BandGoals } from './band';
 import { useLinkText, LINKED } from './BandCard';
 import { log } from './log';
 import { useTheme } from './theme';
-import { Action, Card, InlineError, Label, Screen, SectionHeader, useNotice } from './ui';
+import { Action, Card, InlineError, Label, Screen, useNotice } from './ui';
 
 /** Name, unit, the range a person could mean (to catch a typo before it reaches the band), the − / + step and where a new goal starts. */
 const GOALS: Record<GoalKind, { name: string; unit: string; min: number; max: number; step: number; start: number; note?: string }> = {
@@ -129,64 +130,74 @@ function Step({ label, name, onPress }: { label: string; name: string; onPress: 
   );
 }
 
+const DONUT = 96;
+const RING = 10;
+
+/** One goal as a ring: done of goal, grey and "—" without data (never 0). */
+function Donut({ done, goal, unit }: { done?: number; goal: number; unit: string }) {
+  const { colors } = useTheme();
+  const r = (DONUT - RING) / 2;
+  const length = 2 * Math.PI * r;
+  const share = done === undefined ? 0 : Math.min(1, done / goal);
+  return (
+    <View style={styles.donut}>
+      <View>
+        <Svg width={DONUT} height={DONUT}>
+          <Circle cx={DONUT / 2} cy={DONUT / 2} r={r} stroke={done === undefined ? colors.missing : colors.surface2} strokeWidth={RING} fill="none" />
+          {share > 0 && (
+            <Circle
+              cx={DONUT / 2}
+              cy={DONUT / 2}
+              r={r}
+              stroke={colors.steps}
+              strokeWidth={RING}
+              fill="none"
+              strokeLinecap="round"
+              strokeDasharray={`${share * length} ${length}`}
+              // From the top, clockwise.
+              transform={`rotate(-90 ${DONUT / 2} ${DONUT / 2})`}
+            />
+          )}
+        </Svg>
+        <View style={styles.center}>
+          <Label style={styles.bold}>{done === undefined ? '—' : done.toLocaleString('es-AR')}</Label>
+        </View>
+      </View>
+      <Label size="note" muted>
+        de {goal.toLocaleString('es-AR')} {unit}
+      </Label>
+    </View>
+  );
+}
+
 /**
- * Top of Hoy: today's steps and calories against their goals, and the two rings whose progress only the band knows.
- * `steps` and `kcal` are undefined without data, never 0. Tapping opens Objetivos.
+ * Top of Hoy: today's calories and steps as rings against their goals; exercise and standing stay out, the band does
+ * not send their progress. `steps` and `kcal` are undefined without data, never 0. Tapping opens Objetivos.
  */
 export function GoalsSummary({ steps, kcal, onPress }: { steps?: number; kcal?: number; onPress: () => void }) {
-  const { colors } = useTheme();
   const [goals, setGoals] = useState<BandGoals>();
   useEffect(() => void storedGoals().then(setGoals), []);
   if (!goals) return null;
-  const known = ORDER.filter((k) => goals[k]);
-  const bar = (kind: 'calories' | 'steps', done: number | undefined) => {
-    const goal = goals[kind]?.value;
-    if (!goal) return null;
-    const share = done === undefined ? 0 : Math.min(1, done / goal);
-    return (
-      <View key={kind} style={styles.progress}>
-        <View style={styles.head}>
-          <Label size="note">{GOALS[kind].name}</Label>
-          <Label size="note" muted>
-            {done === undefined ? `sin datos · objetivo ${amount(kind, goal)}` : `${done.toLocaleString('es-AR')} de ${amount(kind, goal)}`}
-          </Label>
-        </View>
-        <View style={[styles.track, { backgroundColor: done === undefined ? colors.missing : colors.surface2 }]}>
-          {share > 0 && <View style={{ flex: share, backgroundColor: colors.steps, borderRadius: 4 }} />}
-          {share < 1 && <View style={{ flex: 1 - share }} />}
-        </View>
-      </View>
-    );
-  };
-  const onBand = (['exercise', 'stand'] as const).filter((k) => goals[k]).map((k) => `${GOALS[k].name} ${amount(k, goals[k]!.value)}`);
+  const known = goals.calories || goals.steps;
   const spoken = [
     goals.calories && `Calorías: ${kcal === undefined ? 'sin datos' : kcal} de ${goals.calories.value}`,
     goals.steps && `Pasos: ${steps === undefined ? 'sin datos' : steps} de ${goals.steps.value}`,
-    ...onBand,
   ]
     .filter(Boolean)
-    .join(', ');
+    .join('. ');
   return (
-    <>
-      <SectionHeader title="Objetivos de hoy" />
-      <Pressable accessibilityRole="button" accessibilityLabel={known.length ? spoken : 'Sin objetivos cargados'} accessibilityHint="Abre Objetivos" onPress={onPress}>
-        <Card>
-          {known.length === 0 ? (
-            <Label>Cargá tus objetivos ›</Label>
-          ) : (
-            <>
-              {bar('calories', kcal)}
-              {bar('steps', steps)}
-              {onBand.length > 0 && (
-                <Label size="note" muted>
-                  {onBand.join(' · ')}: el avance se ve en la pulsera ›
-                </Label>
-              )}
-            </>
-          )}
-        </Card>
-      </Pressable>
-    </>
+    <Pressable accessibilityRole="button" accessibilityLabel={known ? `Objetivos de hoy. ${spoken}` : 'Sin objetivos cargados'} accessibilityHint="Abre Objetivos" onPress={onPress}>
+      <Card>
+        {known ? (
+          <View style={styles.donuts}>
+            {goals.calories && <Donut done={kcal} goal={goals.calories.value} unit="kcal" />}
+            {goals.steps && <Donut done={steps} goal={goals.steps.value} unit="pasos" />}
+          </View>
+        ) : (
+          <Label>Cargá tus objetivos ›</Label>
+        )}
+      </Card>
+    </Pressable>
   );
 }
 
@@ -197,6 +208,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   input: { flex: 1, minHeight: 48, borderRadius: 10, paddingHorizontal: 12, fontSize: 18, textAlign: 'center' },
   step: { width: 56, height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  progress: { gap: 4 },
-  track: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden' },
+  donuts: { flexDirection: 'row', justifyContent: 'space-around' },
+  donut: { alignItems: 'center', gap: 4 },
+  center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  bold: { fontWeight: '700' },
 });

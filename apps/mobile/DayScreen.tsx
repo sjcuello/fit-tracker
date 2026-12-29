@@ -34,9 +34,10 @@ import { LINKED, useLinkText } from './BandCard';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
+import { DayPicker } from './DayPicker';
 import { GoalsSummary } from './Goals';
 import { useTheme } from './theme';
-import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, Tiles, type Tile } from './ui';
+import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, Tiles, useNotice, type Tile } from './ui';
 
 /** One value when both ends are equal. */
 const range = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`);
@@ -195,14 +196,13 @@ export function DayScreen({
   const [day, setDay] = useState<Day>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<string>();
+  const notify = useNotice();
   const [autoError, setAutoError] = useState<string>();
   const [pulled, setPulled] = useState(false);
 
   const show = async (shown: number, before?: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
-    setResult(undefined);
     try {
       await before?.();
       setDay(await load(kind, shown));
@@ -258,9 +258,13 @@ export function DayScreen({
           : `. Sueño sin leer (${readableError(reading.sleepError)})`
         : `. Noches: ${reading.nights.length}`);
     log(reading.sleepError ? `${read} [${reading.sleepError}]` : read);
-    // Shown before sending: without a connection the reading is safe in the phone anyway.
-    setResult(read);
-    if (session) setResult(`${read}\n${await send(session, ask, batch)}`);
+    // A brief notice, only when asked: the details stay in the live log. Shown before sending: without a connection
+    // the reading is safe in the phone anyway.
+    if (ask) notify(`Pulsera leída: ${plural(reading.saved, 'minuto nuevo', 'minutos nuevos')}`);
+    if (session) {
+      const sent = await send(session, ask, batch);
+      if (ask) notify(sent);
+    }
   };
 
   /**
@@ -309,7 +313,6 @@ export function DayScreen({
 
   // Logging in does not send anything: the status says there is something left to send.
   const unsent = day ? day.pending.minutes + day.pending.nights + day.pending.workouts - day.pending.rejected : 0;
-  const date = day ? new Date(day.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
   const lowBattery = day?.battery && day.battery.percent < LOW_BATTERY ? day.battery : undefined;
   const refresh = () => void show(daysAgo, update);
   return (
@@ -332,7 +335,7 @@ export function DayScreen({
               accessibilityState={{ disabled: busy, busy }}
               onPress={refresh}
               disabled={busy}
-              style={[styles.refresh, { backgroundColor: colors.surface }]}
+              style={styles.refresh}
             >
               {busy ? <ActivityIndicator color={colors.action} /> : <Text style={{ color: colors.action, fontSize: 22 }}>⟳</Text>}
             </Pressable>
@@ -350,11 +353,7 @@ export function DayScreen({
           <Label size="note">{texts.notice}</Label>
         </Card>
       )}
-      <View style={styles.row}>
-        <Arrow label="Día anterior" glyph="‹" onPress={() => void show(daysAgo + 1)} disabled={busy || !day?.stored.first || day.stored.first >= day.from} />
-        <Label style={styles.date}>{date}</Label>
-        <Arrow label="Día siguiente" glyph="›" onPress={() => void show(daysAgo - 1)} disabled={busy || daysAgo === 0} />
-      </View>
+      {day && <DayPicker selected={day.from} first={day.stored.first ?? undefined} disabled={busy} onPick={(shown) => void show(shown)} />}
       <View style={styles.status} accessibilityLiveRegion="polite">
         {!session ? (
           <Pressable onPress={onLogin} accessibilityRole="button" hitSlop={12}>
@@ -377,7 +376,7 @@ export function DayScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Enviar ${plural(unsent, 'dato', 'datos')}`}
-            onPress={() => void show(daysAgo, async () => setResult(await send(session)))}
+            onPress={() => void show(daysAgo, async () => notify(await send(session)))}
             disabled={busy}
             hitSlop={12}
           >
@@ -390,7 +389,6 @@ export function DayScreen({
       </View>
       {lowBattery && <Pill tone="error">{describeBattery(lowBattery)}</Pill>}
       {kind === 'simulated' && <Action title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />}
-      {result && <Label size="note" muted>{result}</Label>}
       {error && (
         <Label size="note" color={colors.error} style={styles.alert}>
           {error}
@@ -398,21 +396,6 @@ export function DayScreen({
       )}
       {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} scrollRef={scrollRef} onWorkouts={onWorkouts} onGoals={daysAgo === 0 ? onGoals : undefined} />}
     </Screen>
-  );
-}
-
-function Arrow({ label, glyph, onPress, disabled }: { label: string; glyph: string; onPress: () => void; disabled: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.arrow, { backgroundColor: colors.surface, opacity: disabled ? 0.35 : 1 }]}
-    >
-      <Text style={{ color: colors.text, fontSize: 24 }}>{glyph}</Text>
-    </Pressable>
   );
 }
 
@@ -814,13 +797,10 @@ function DayDetail({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   fill: { flex: 1 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 32 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 24 },
   refresh: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   group: { gap: 12 },
-  date: { flex: 1, textAlign: 'center', fontWeight: '600' },
-  arrow: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   alert: { fontWeight: '600' },
   metricTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 10, height: 10, borderRadius: 999 },
