@@ -1,7 +1,8 @@
-// One day as it is stored on this phone: the readings of the band, or the ones the simulator invents.
-// Each kind has its own database.
+// One day as it is stored on this phone: the readings of the band, or the ones the simulator invents. Each kind has its
+// own database. Laid out as openspec/changes/today-ui-redesign: a compact header, six tiles with the day's numbers, the
+// detail in groups (activity, sleep, heart and stress) and the hourly table folded.
 
-import { kcal } from '@fit-tracker/contracts';
+import { kcal, workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import {
   errorText,
@@ -13,6 +14,7 @@ import {
   readHours,
   readHeartRate,
   readingDue,
+  readWorkouts,
   sleepStages,
   syncOwner,
   upsertDevice,
@@ -21,17 +23,19 @@ import {
   type PendingSync,
   type StageShare,
   type StoredSegment,
+  type StoredWorkout,
 } from '@fit-tracker/storage';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 
 import { storedSession, type Session } from './api';
-import { readPairedBand, storedBattery, type BatteryReading } from './band';
+import { isHolding, isLinked, readPairedBand, storedBattery, type BatteryReading } from './band';
+import { LINKED, useLinkText } from './BandCard';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
 import { useTheme } from './theme';
-import { Action, Card, Label, Pill, Screen } from './ui';
+import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, type } from './ui';
 
 /** One value when both ends are equal. */
 const range = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`);
@@ -94,6 +98,8 @@ interface Day {
   heartRate: HeartRateSpan[];
   /** Last battery level read from the band; only for the band. */
   battery?: BatteryReading;
+  /** The workouts that started this day. */
+  workouts: StoredWorkout[];
 }
 
 async function load(kind: DayKind, daysAgo: number): Promise<Day> {
@@ -118,7 +124,7 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
     ? await db.all<StoredSegment>('SELECT start_at, end_at, stage FROM sleep_segments WHERE session_id = ? ORDER BY seq', [night.id])
     : [];
   const hours = await readHours(db, deviceId, source, from, until);
-  return { from, until, hours, stored, night, stages: sleepStages(segments), heartRate: await readHeartRate(db, deviceId, source, from, until, HEART_SPAN), battery: kind === 'band' ? await storedBattery() : undefined, pending: await pendingSync(db, deviceId) };
+  return { from, until, hours, stored, night, stages: sleepStages(segments), heartRate: await readHeartRate(db, deviceId, source, from, until, HEART_SPAN), battery: kind === 'band' ? await storedBattery() : undefined, pending: await pendingSync(db, deviceId), workouts: await readWorkouts(db, deviceId, source, from, until) };
 }
 
 async function generate(): Promise<void> {
@@ -146,9 +152,11 @@ const confirmOwner = (name: string) =>
     );
   });
 
-const duration = (ms: number) => {
+const duration = (ms: number, short = false) => {
   const minutes = Math.round(ms / 60_000);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+  if (minutes < 60) return `${minutes} min`;
+  const hours = `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+  return short ? hours : `${hours} min`;
 };
 
 /**
@@ -161,6 +169,7 @@ export function DayScreen({
   onSession,
   onLogin,
   onBack,
+  onWorkouts,
   daysAgo: shownFirst = 0,
 }: {
   kind: DayKind;
@@ -171,8 +180,12 @@ export function DayScreen({
   onLogin: () => void;
   /** Shows "‹ Ajustes" above the title. */
   onBack?: () => void;
+  /** Opens Ejercicio from a workout of the day. */
+  onWorkouts?: () => void;
 }) {
   const { colors } = useTheme();
+  const link = useLinkText();
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const texts = TEXTS[kind];
   const [daysAgo, setDaysAgo] = useState(shownFirst);
   const [day, setDay] = useState<Day>();
@@ -262,6 +275,11 @@ export function DayScreen({
         log(`Lectura automática: no hace falta, la última terminó a las ${time(last!)}`);
         return;
       }
+      // ponytail: the screen does not reload when that reading ends; pulling down or coming back shows it.
+      if (isHolding() && !isLinked()) {
+        log('Lectura automática: la conexión permanente lee al conectarse');
+        return;
+      }
       await update(false);
     } catch (failure) {
       log(`Lectura automática: ${errorText(failure)}`);
@@ -288,10 +306,35 @@ export function DayScreen({
   // Logging in does not send anything: the status says there is something left to send.
   const unsent = day ? day.pending.minutes + day.pending.nights + day.pending.workouts - day.pending.rejected : 0;
   const date = day ? new Date(day.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+  const lowBattery = day?.battery && day.battery.percent < LOW_BATTERY ? day.battery : undefined;
+  const refresh = () => void show(daysAgo, update);
   return (
     <Screen
       title={texts.title}
       back={onBack && { label: 'Ajustes', onPress: onBack }}
+      scrollRef={scrollRef}
+      aside={
+        kind === 'band' && (
+          <>
+            {/* Reading per connection is the normal case when the permanent link is off: nothing to say. */}
+            {link.startsWith('○ Se conecta') ? null : (
+              <Label size="note" color={link === LINKED ? colors.action : colors.text2}>
+                {link}
+              </Label>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={busy ? 'Actualizando' : 'Actualizar'}
+              accessibilityState={{ disabled: busy, busy }}
+              onPress={refresh}
+              disabled={busy}
+              style={[styles.refresh, { backgroundColor: colors.surface }]}
+            >
+              {busy ? <ActivityIndicator color={colors.action} /> : <Text style={{ color: colors.action, fontSize: 22 }}>⟳</Text>}
+            </Pressable>
+          </>
+        )
+      }
       refreshControl={
         kind === 'band' ? (
           <RefreshControl refreshing={pulled} onRefresh={pull} colors={[colors.action]} progressBackgroundColor={colors.surface} />
@@ -308,37 +351,48 @@ export function DayScreen({
         <Label style={styles.date}>{date}</Label>
         <Arrow label="Día siguiente" glyph="›" onPress={() => void show(daysAgo - 1)} disabled={busy || daysAgo === 0} />
       </View>
-      <View style={styles.row}>
+      <View style={styles.status} accessibilityLiveRegion="polite">
         {!session ? (
-          <Pressable onPress={onLogin} accessibilityRole="button">
-            <Pill>Sin cuenta: tocá para entrar y enviar</Pill>
+          <Pressable onPress={onLogin} accessibilityRole="button" hitSlop={12}>
+            <Label size="note" color={colors.action}>
+              Sin cuenta: entrá para enviar
+            </Label>
           </Pressable>
         ) : autoError ? (
-          <Pill tone="error">Lectura automática: {autoError}</Pill>
-        ) : unsent ? (
-          <Pill>{plural(unsent, 'dato sin enviar', 'datos sin enviar')}</Pill>
-        ) : day ? (
-          <Pill>{day.stored.last ? `Al día · último dato ${time(day.stored.last)}` : 'Al día'}</Pill>
-        ) : null}
-        {busy && <ActivityIndicator accessibilityLabel="Trabajando" color={colors.action} />}
+          <Label size="note" color={colors.error} style={styles.fill}>
+            Lectura automática: {autoError}
+          </Label>
+        ) : (
+          <Label size="note" muted style={styles.fill}>
+            {[day?.stored.last && `Último dato ${time(day.stored.last)}`, day && (unsent ? plural(unsent, 'dato sin enviar', 'datos sin enviar') : 'todo enviado')]
+              .filter(Boolean)
+              .join(' · ')}
+          </Label>
+        )}
+        {session && unsent > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Enviar ${plural(unsent, 'dato', 'datos')}`}
+            onPress={() => void show(daysAgo, async () => setResult(await send(session)))}
+            disabled={busy}
+            hitSlop={12}
+          >
+            <Label size="note" color={busy ? colors.text2 : colors.action}>
+              Enviar
+            </Label>
+          </Pressable>
+        )}
+        {busy && kind === 'simulated' && <ActivityIndicator accessibilityLabel="Trabajando" color={colors.action} />}
       </View>
-      {day?.battery && (
-        <View style={styles.pills}>
-          <Pill tone={day.battery.percent < LOW_BATTERY ? 'error' : undefined}>{describeBattery(day.battery)}</Pill>
-        </View>
-      )}
-      {kind === 'band' && <Action title="Actualizar" onPress={() => void show(daysAgo, update)} disabled={busy} />}
+      {lowBattery && <Pill tone="error">{describeBattery(lowBattery)}</Pill>}
       {kind === 'simulated' && <Action title="Generar hasta ahora" onPress={() => void show(daysAgo, generate)} disabled={busy} />}
-      {session && unsent > 0 && (
-        <Action kind="secondary" title={`Enviar (${unsent})`} onPress={() => void show(daysAgo, async () => setResult(await send(session)))} disabled={busy} />
-      )}
       {result && <Label size="note" muted>{result}</Label>}
       {error && (
         <Label size="note" color={colors.error} style={styles.alert}>
           {error}
         </Label>
       )}
-      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} />}
+      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} scrollRef={scrollRef} onWorkouts={onWorkouts} />}
     </Screen>
   );
 }
@@ -383,7 +437,7 @@ function Metric({
           {title}
         </Label>
       </View>
-      {value ? <Label size="big">{value}</Label> : <Label size="title" color={colors.text2}>{NO_DATA}</Label>}
+      {value ? <Label size="title">{value}</Label> : <Label color={colors.text2}>{NO_DATA}</Label>}
       {detail && (
         <Label size="note" muted>
           {detail}
@@ -566,8 +620,64 @@ function StepsChart({ day, measured, highest }: { day: Day; measured: HourSummar
   );
 }
 
-function DayDetail({ day, empty, emptyDay }: { day: Day; empty: string; emptyDay?: string }) {
+type GroupKey = 'activity' | 'sleep' | 'heart';
+interface Tile {
+  label: string;
+  value?: string;
+  group: GroupKey;
+}
+
+/** The day at a glance: three tiles per row, each one scrolls to its detail. Absent says "—", never 0. */
+function Tiles({ tiles, onPress }: { tiles: Tile[]; onPress: (group: GroupKey) => void }) {
   const { colors } = useTheme();
+  return (
+    <View style={styles.tiles}>
+      {tiles.map((tile) => (
+        <Pressable
+          key={tile.label}
+          accessibilityRole="button"
+          accessibilityLabel={`${tile.label}: ${tile.value ?? NO_DATA}`}
+          accessibilityHint="Va al detalle"
+          onPress={() => onPress(tile.group)}
+          style={({ pressed }) => [styles.tile, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[type.title, { color: tile.value ? colors.text : colors.text2 }]}>
+            {tile.value ?? '—'}
+          </Text>
+          <Label size="note" muted>
+            {tile.label}
+          </Label>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Group({ title, onLayout, children }: { title: string; onLayout: (event: LayoutChangeEvent) => void; children: ReactNode }) {
+  return (
+    <View style={styles.group} onLayout={onLayout}>
+      <SectionHeader title={title} />
+      {children}
+    </View>
+  );
+}
+
+function DayDetail({
+  day,
+  empty,
+  emptyDay,
+  scrollRef,
+  onWorkouts,
+}: {
+  day: Day;
+  empty: string;
+  emptyDay?: string;
+  scrollRef: RefObject<ScrollViewInstance | null>;
+  onWorkouts?: () => void;
+}) {
+  const { colors } = useTheme();
+  /** Where each group starts in the scroll, for the tiles. */
+  const at = useRef<Partial<Record<GroupKey, number>>>({});
   const { hours, stored, night, pending } = day;
   if (stored.minutes === 0) return <Label muted>{empty}</Label>;
   if (emptyDay && hours.length === 0 && !night) return <Label muted>{emptyDay}</Label>;
@@ -583,68 +693,96 @@ function DayDetail({ day, empty, emptyDay }: { day: Day; empty: string; emptyDay
     const start = day.from + i * HOUR;
     return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0, spo2Count: 0 };
   });
+
+  const stepCount = steps.length ? sum(steps.map((h) => h.steps ?? 0)).toLocaleString('es-AR') : undefined;
+  const kcalCount = calories.length ? kcal(sum(calories.map((h) => h.calories!))).toLocaleString('es-AR') : undefined;
+  const stressRange = stress.length ? range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))) : undefined;
+  const spo2Range = spo2.length ? `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %` : undefined;
+  const heartRange = heart.length ? range(Math.min(...heart.map((h) => h.heartRateMin!)), Math.max(...heart.map((h) => h.heartRateMax!))) : undefined;
+  const tiles: Tile[] = [
+    { label: 'pasos', value: stepCount, group: 'activity' },
+    { label: night?.sleep_score != null ? `sueño · ${night.sleep_score}` : 'sueño', value: night && duration(night.end_at - night.start_at, true), group: 'sleep' },
+    { label: 'FC lpm', value: heartRange, group: 'heart' },
+    { label: 'kcal', value: kcalCount, group: 'activity' },
+    { label: 'estrés', value: stressRange, group: 'heart' },
+    { label: 'SpO2', value: spo2Range, group: 'heart' },
+  ];
+  const place = (group: GroupKey) => (event: LayoutChangeEvent) => {
+    at.current[group] = event.nativeEvent.layout.y;
+  };
+  const jump = (group: GroupKey) => scrollRef.current?.scrollTo({ y: Math.max(0, (at.current[group] ?? 0) - 8), animated: true });
+
   return (
     <>
-      <Metric
-        title="Pasos"
-        color={colors.steps}
-        {...(steps.length ? { value: sum(steps.map((h) => h.steps ?? 0)).toLocaleString('es-AR'), detail: `${plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos')}`, spoken: describeSteps(steps, highest) } : {})}
-      >
-        {steps.length > 0 && <StepsChart day={day} measured={steps} highest={highest} />}
-      </Metric>
-      <Metric
-        title="Calorías"
-        color={colors.steps}
-        {...(calories.length ? { value: kcal(sum(calories.map((h) => h.calories!))).toLocaleString('es-AR'), detail: 'kcal, según la pulsera' } : {})}
-      />
-      <Metric
-        title="Estrés"
-        color={colors.sleep}
-        {...(stress.length
-          ? {
-              value: range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))),
-              detail: `puntaje de la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}`,
-            }
-          : {})}
-      />
-      <Metric
-        title="SpO2"
-        color={colors.heart}
-        {...(spo2.length
-          ? {
-              value: `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %`,
-              detail: `oxígeno en sangre, mínimo y máximo · ${plural(sum(spo2.map((h) => h.spo2Count)), 'medición', 'mediciones')}`,
-            }
-          : {})}
-      />
-      <Metric
-        title="Frecuencia cardíaca"
-        color={colors.heart}
-        {...(heart.length
-          ? {
-              value: `${Math.min(...heart.map((h) => h.heartRateMin!))}–${Math.max(...heart.map((h) => h.heartRateMax!))}`,
-              detail: `lpm, mínima y máxima · FC en ${coverage.withHeartRate} de ${coverage.elapsed} horas`,
-            }
-          : {})}
-      >
-        {day.heartRate.length > 0 && <HeartChart day={day} />}
-      </Metric>
-      <Metric
-        title="Sueño"
-        color={colors.sleep}
-        {...(night
-          ? {
-              value: duration(night.end_at - night.start_at),
-              detail: `${time(night.start_at)} a ${time(night.end_at)} · puntaje ${night.sleep_score ?? NO_DATA}`,
-              spoken: `${nightVitals(night)
-                .map(([label, value]) => `${label}: ${value}`)
-                .join(', ')}. ${describeStages(day.stages)}`,
-            }
-          : {})}
-      >
-        {night && <Vitals night={night} />}
-        {night && <Stages stages={day.stages} />}
-      </Metric>
+      <Tiles tiles={tiles} onPress={jump} />
+      <Group title="Actividad" onLayout={place('activity')}>
+        <Metric
+          title="Pasos"
+          color={colors.steps}
+          {...(stepCount ? { value: stepCount, detail: plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos'), spoken: describeSteps(steps, highest) } : {})}
+        >
+          {steps.length > 0 && <StepsChart day={day} measured={steps} highest={highest} />}
+        </Metric>
+        <Metric title="Calorías" color={colors.steps} {...(kcalCount ? { value: `${kcalCount} kcal`, detail: 'según la pulsera' } : {})} />
+        {day.workouts.length > 0 && (
+          <Card>
+            <View style={styles.metricTitle}>
+              <View style={[styles.dot, { backgroundColor: colors.steps }]} />
+              <Label size="note" muted>
+                Ejercicios
+              </Label>
+            </View>
+            {day.workouts.map((w) => (
+              <LinkRow
+                key={w.start_at}
+                title={workoutName(w.activity_code ?? undefined)}
+                detail={`${time(w.start_at)} · ${w.duration_seconds === null ? 'duración sin datos' : workoutDuration(w.duration_seconds)} · ${
+                  w.calories_raw === null ? 'kcal sin datos' : `${w.calories_raw} kcal`
+                }`}
+                onPress={onWorkouts ?? (() => undefined)}
+                disabled={!onWorkouts}
+              />
+            ))}
+          </Card>
+        )}
+      </Group>
+      <Group title={day.until - day.from < 24 * HOUR ? 'Sueño · anoche' : 'Sueño'} onLayout={place('sleep')}>
+        <Metric
+          title="Sueño"
+          color={colors.sleep}
+          {...(night
+            ? {
+                value: duration(night.end_at - night.start_at),
+                detail: `${time(night.start_at)} a ${time(night.end_at)} · puntaje ${night.sleep_score ?? NO_DATA}`,
+                spoken: `${nightVitals(night)
+                  .map(([label, value]) => `${label}: ${value}`)
+                  .join(', ')}. ${describeStages(day.stages)}`,
+              }
+            : {})}
+        >
+          {night && <Stages stages={day.stages} />}
+          {night && <Vitals night={night} />}
+        </Metric>
+      </Group>
+      <Group title="Corazón y estrés" onLayout={place('heart')}>
+        <Metric
+          title="Frecuencia cardíaca"
+          color={colors.heart}
+          {...(heartRange ? { value: `${heartRange} lpm`, detail: `mínima y máxima · FC en ${coverage.withHeartRate} de ${coverage.elapsed} horas` } : {})}
+        >
+          {day.heartRate.length > 0 && <HeartChart day={day} />}
+        </Metric>
+        <Metric
+          title="Estrés"
+          color={colors.sleep}
+          {...(stressRange ? { value: stressRange, detail: `puntaje de la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}` } : {})}
+        />
+        <Metric
+          title="SpO2"
+          color={colors.heart}
+          {...(spo2Range ? { value: spo2Range, detail: `oxígeno en sangre, mínimo y máximo · ${plural(sum(spo2.map((h) => h.spo2Count)), 'medición', 'mediciones')}` } : {})}
+        />
+      </Group>
       {pending.rejected > 0 && (
         <Label size="note" color={colors.error}>
           {plural(pending.rejected, 'dato no se pudo enviar', 'datos no se pudieron enviar')}: tienen un valor que la API no acepta. Siguen guardados en el teléfono.
@@ -656,55 +794,60 @@ function DayDetail({ day, empty, emptyDay }: { day: Day; empty: string; emptyDay
         </Label>
       )}
       <Card>
-        <Label style={styles.section}>Por hora</Label>
-        {all.map((h) => (
-          <View
-            key={h.start}
-            style={styles.hour}
-            accessible
-            accessibilityLabel={`${time(h.start)}: ${h.stepMinutes ? `${h.steps} pasos` : NO_DATA}${h.heartRateMinutes ? `, FC ${h.heartRateMin} a ${h.heartRateMax}` : ''}`}
-          >
-            <Label size="note" muted style={styles.label}>
-              {time(h.start)}
-            </Label>
-            <View style={[styles.track, !h.stepMinutes && { backgroundColor: colors.missing, paddingHorizontal: 6 }]}>
-              {h.stepMinutes ? (
-                <View style={[styles.bar, { backgroundColor: colors.steps, width: `${((h.steps ?? 0) / highest) * 100}%` }]} />
-              ) : (
-                <Label size="note" muted>
-                  {NO_DATA}
-                </Label>
-              )}
+        <Disclosure title="Por hora" summary="Pasos y FC mínima–máxima de cada hora">
+          {all.map((h) => (
+            <View
+              key={h.start}
+              style={styles.hour}
+              accessible
+              accessibilityLabel={`${time(h.start)}: ${h.stepMinutes ? `${h.steps} pasos` : NO_DATA}${h.heartRateMinutes ? `, FC ${h.heartRateMin} a ${h.heartRateMax}` : ''}`}
+            >
+              <Label size="note" muted style={styles.label}>
+                {time(h.start)}
+              </Label>
+              <View style={[styles.track, !h.stepMinutes && { backgroundColor: colors.missing, paddingHorizontal: 6 }]}>
+                {h.stepMinutes ? (
+                  <View style={[styles.bar, { backgroundColor: colors.steps, width: `${((h.steps ?? 0) / highest) * 100}%` }]} />
+                ) : (
+                  <Label size="note" muted>
+                    {NO_DATA}
+                  </Label>
+                )}
+              </View>
+              <Label size="note" style={styles.value}>
+                {h.stepMinutes ? h.steps : '—'}
+              </Label>
+              <Label size="note" style={styles.value}>
+                {h.heartRateMinutes ? `${h.heartRateMin}–${h.heartRateMax}` : '—'}
+              </Label>
             </View>
-            <Label size="note" style={styles.value}>
-              {h.stepMinutes ? h.steps : '—'}
-            </Label>
-            <Label size="note" style={styles.value}>
-              {h.heartRateMinutes ? `${h.heartRateMin}–${h.heartRateMax}` : '—'}
-            </Label>
-          </View>
-        ))}
-        <Label size="note" muted>
-          Columnas: hora, pasos y FC mínima–máxima en lpm.
-        </Label>
+          ))}
+          <Label size="note" muted>
+            Columnas: hora, pasos y FC mínima–máxima en lpm.
+          </Label>
+          <Label size="note" muted>
+            Guardado en el teléfono: {plural(stored.minutes, 'minuto', 'minutos')}.
+            {stored.last === null ? '' : ` Último dato: ${new Date(stored.last).toLocaleDateString('es-AR')} ${time(stored.last)}.`}
+          </Label>
+        </Disclosure>
       </Card>
-      <Label size="note" muted>
-        Guardado en el teléfono: {plural(stored.minutes, 'minuto', 'minutos')}.
-        {stored.last === null ? '' : ` Último dato: ${new Date(stored.last).toLocaleDateString('es-AR')} ${time(stored.last)}.`}
-      </Label>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  pills: { flexDirection: 'row' },
+  fill: { flex: 1 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 32 },
+  refresh: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { flexBasis: '30%', flexGrow: 1, borderRadius: 16, padding: 12, minHeight: 72, justifyContent: 'center' },
+  group: { gap: 12 },
   date: { flex: 1, textAlign: 'center', fontWeight: '600' },
   arrow: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   alert: { fontWeight: '600' },
   metricTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 10, height: 10, borderRadius: 999 },
-  section: { fontWeight: '600', marginBottom: 4 },
   hour: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 },
   label: { width: 44, fontVariant: ['tabular-nums'] },
   track: { flex: 1, height: 18, justifyContent: 'center', borderRadius: 4 },

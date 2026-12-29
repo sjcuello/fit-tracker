@@ -144,6 +144,7 @@ export default function Root() {
             onSession={setSession}
             onLogin={() => setScreen('login')}
             onBack={screen === 'simulated' ? () => setScreen('settings') : undefined}
+            onWorkouts={screen === 'today' ? () => setScreen('workouts') : undefined}
           />
         );
       case 'history':

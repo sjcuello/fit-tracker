@@ -51,7 +51,8 @@ Por hora ▸                (plegado)
 - `today-screen`: orden de Hoy, con encabezado compacto, resumen, detalle por grupos y la tabla por hora plegada.
 
 ### Modified Capabilities
-<!-- Se completan al escribir las specs, después de revisar app-design y mobile-simulated-day. -->
+- `band-battery`: la batería se ve en Ajustes; en Hoy solo cuando está baja.
+- `batched-upload`: lo pendiente se ve en la línea de estado de Hoy, con el enlace "Enviar".
 
 ## Impact
 

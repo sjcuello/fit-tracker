@@ -1,7 +1,7 @@
 // The few pieces every screen is built from (openspec/changes/app-design/design.md): calm surfaces, one action color,
 // touch targets of 48 dp or more.
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   Pressable,
@@ -11,6 +11,7 @@ import {
   Text,
   View,
   type RefreshControlProps,
+  type ScrollViewInstance,
   type StyleProp,
   type TextStyle,
   type ViewProps,
@@ -18,16 +19,23 @@ import {
 
 import { useTheme } from './theme';
 
-/** `back` puts "‹ <label>" above the title: every sub-screen goes back the same way (settings-ui-redesign). */
+/**
+ * `back` puts "‹ <label>" above the title: every sub-screen goes back the same way (settings-ui-redesign). `aside` sits
+ * at the right of the title; `scrollRef` lets the screen scroll to one of its parts.
+ */
 export function Screen({
   title,
   back,
+  aside,
+  scrollRef,
   children,
   scroll = true,
   refreshControl,
 }: {
   title?: string;
   back?: { label: string; onPress: () => void; disabled?: boolean };
+  aside?: ReactNode;
+  scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
   scroll?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
@@ -47,12 +55,19 @@ export function Screen({
           <Label color={colors.action}>‹ {back.label}</Label>
         </Pressable>
       )}
-      {title && <Text style={[type.title, { color: colors.text }]} accessibilityRole="header">{title}</Text>}
+      {title && (
+        <View style={styles.titleRow}>
+          <Text style={[type.title, styles.fill, { color: colors.text }]} accessibilityRole="header">
+            {title}
+          </Text>
+          {aside}
+        </View>
+      )}
       {children}
     </>
   );
   return scroll ? (
-    <ScrollView style={{ backgroundColor: colors.page }} contentContainerStyle={styles.screen} refreshControl={refreshControl}>
+    <ScrollView ref={scrollRef} style={{ backgroundColor: colors.page }} contentContainerStyle={styles.screen} refreshControl={refreshControl}>
       {body}
     </ScrollView>
   ) : (
@@ -328,6 +343,7 @@ export const type = StyleSheet.create({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   back: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', marginBottom: -8 },
   header: { marginTop: 12, letterSpacing: 0.8, fontWeight: '600' },
   inlineError: { gap: 8 },

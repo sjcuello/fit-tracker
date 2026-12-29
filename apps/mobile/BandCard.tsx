@@ -54,8 +54,18 @@ export function automaticSummary(automatic: BandAutomatic): string {
   return on.length ? `Activadas: ${on.join(' · ')}` : 'FC, SpO2 y estrés: no activadas desde esta app';
 }
 
-const LINKED = '● Conectada';
+export const LINKED = '● Conectada';
 const linkText = () => (isLinked() ? LINKED : isHolding() ? '○ Conectando…' : '○ Se conecta para cada lectura');
+
+/** The permanent link's state in words; it connects and drops on its own, so it is checked every 2 s while shown. */
+export function useLinkText(): string {
+  const [text, setText] = useState(linkText);
+  useEffect(() => {
+    const timer = setInterval(() => setText(linkText()), 2_000);
+    return () => clearInterval(timer);
+  }, []);
+  return text;
+}
 
 /** `onPair` opens the pairing flow when there is no band. */
 export function BandCard({ band, onPair }: { band: BandState; onPair: () => void }) {
@@ -63,12 +73,7 @@ export function BandCard({ band, onPair }: { band: BandState; onPair: () => void
   const notify = useNotice();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [link, setLink] = useState(linkText);
-  useEffect(() => {
-    // The permanent link connects and drops on its own: its state is a module variable, so it is checked while shown.
-    const timer = setInterval(() => setLink(linkText()), 2_000);
-    return () => clearInterval(timer);
-  }, []);
+  const link = useLinkText();
 
   const readNow = async () => {
     setBusy(true);
