@@ -11,7 +11,7 @@ import { readSetting, writeSetting } from './weather';
 const ENABLED_KEY = 'health.enabled';
 const LAST_KEY = 'health.last';
 /** What is written up to iteration 3: workouts, the day's activity, its heart rate and SpO2. */
-export const HEALTH_TYPES: readonly HealthType[] = ['exercise', 'heart_rate', 'oxygen_saturation', 'steps', 'active_calories', 'distance'];
+export const HEALTH_TYPES: readonly HealthType[] = ['exercise', 'heart_rate', 'oxygen_saturation', 'steps', 'active_calories', 'distance', 'sleep'];
 
 /** The last run, for the screen's status line. */
 export interface HealthRun {

@@ -6,7 +6,7 @@ import type { StepSample } from '@fit-tracker/protocols/huawei';
 import { migrate } from './database.ts';
 import { BATCH_LIMIT, exportToHealth, resetHealthExport, type HealthPort, type HealthRecord, type HealthType } from './health-export.ts';
 import { openNodeDatabase } from './node-sqlite.ts';
-import { saveStepSamples, saveWorkouts, upsertDevice } from './repositories.ts';
+import { saveSleepSession, saveStepSamples, saveWorkouts, upsertDevice } from './repositories.ts';
 
 const ALL: HealthType[] = ['exercise', 'heart_rate', 'distance', 'active_calories', 'steps'];
 // 22/12 13:42:12 UTC, in seconds like the band.
@@ -250,4 +250,41 @@ test('an hour with heart rate in 40 minutes has 40 samples, each SpO2 is its own
       [`ft:spo2:dev-1:${(hour + 51 * 60) * 1000}`, 1e13 + 1_000, false],
     ],
   );
+});
+
+test('a night is one sleep session with its stages inside it, in its own zone; a corrected night replaces it', async () => {
+  const db = await setup();
+  // 24 stages of 20 minutes from 23:40 Córdoba (02:40 UTC), with HRV and breathing in the summary.
+  const begin = 1_766_457_600;
+  const stages = ['light', 'deep', 'rem', 'awake', 'nap', 'unknown'] as const;
+  const segments = Array.from({ length: 24 }, (_, i) => ({ start: begin + i * 1200, end: begin + (i + 1) * 1200, stage: stages[i % 6]!, code: 1 }));
+  const night = { recordStart: begin, recordEnd: begin + 24 * 1200, timezone: 'America/Argentina/Cordoba', summary: { sleepScore: 80, avgHrv: 48, avgBreathRate: 15 }, segments };
+  // As the band sends it: the time awake before falling asleep, before the night, and a last stage past its end.
+  const awakeBefore = { start: begin - 600, end: begin, stage: 'awake' as const, code: 4 };
+  const pastEnd = { ...segments[23]!, end: segments[23]!.end + 360 };
+  await saveSleepSession(db, 'dev-1', { ...night, segments: [awakeBefore, ...segments.slice(0, 23), pastEnd] }, 1_000);
+  await saveSleepSession(db, 'dev-1', { ...night, recordStart: begin + 86_400, recordEnd: begin + 90_000, segments: [] }, 1_000, 'simulator');
+  const { port, calls } = fakePort();
+  await exportToHealth(db, 'dev-1', port, ['sleep']);
+  assert.equal(calls.length, 1);
+  const [record] = calls[0]!;
+  assert.deepEqual(Object.keys(record!).sort(), ['end', 'id', 'kind', 'stages', 'start', 'version', 'zone']);
+  assert.ok(record?.kind === 'sleep');
+  assert.equal(record.id, `ft:sleep:dev-1:${begin * 1000}`);
+  assert.equal(record.zone, 'America/Argentina/Cordoba');
+  assert.deepEqual(
+    record.stages,
+    segments.map((g) => ({ start: g.start * 1000, end: g.end * 1000, stage: g.stage })),
+  );
+
+  // The band sends the night again with one stage more, the end moved with it.
+  const extra = { start: begin + 24 * 1200, end: begin + 25 * 1200, stage: 'light' as const, code: 1 };
+  await saveSleepSession(db, 'dev-1', { ...night, recordEnd: extra.end, segments: [...segments, extra] }, 2_000);
+  await exportToHealth(db, 'dev-1', port, ['sleep']);
+  const corrected = calls[1]![0]!;
+  assert.ok(corrected.kind === 'sleep');
+  assert.equal(corrected.id, record.id);
+  assert.ok(corrected.version > record.version);
+  assert.equal(corrected.stages.length, 25);
+  assert.equal(corrected.end, extra.end * 1000);
 });

@@ -14,6 +14,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
@@ -43,6 +44,7 @@ private val PERMISSIONS = mapOf(
   "active_calories" to HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
   "steps" to HealthPermission.getWritePermission(StepsRecord::class),
   "oxygen_saturation" to HealthPermission.getWritePermission(OxygenSaturationRecord::class),
+  "sleep" to HealthPermission.getWritePermission(SleepSessionRecord::class),
 )
 
 private fun typesOf(granted: Set<String>) = PERMISSIONS.filterValues { it in granted }.keys.toList()
@@ -54,6 +56,7 @@ private val RECORD_CLASSES: Map<String, KClass<out Record>> = mapOf(
   "active_calories" to ActiveCaloriesBurnedRecord::class,
   "steps" to StepsRecord::class,
   "oxygen_saturation" to OxygenSaturationRecord::class,
+  "sleep" to SleepSessionRecord::class,
 )
 
 private val BAND = Device(type = Device.TYPE_FITNESS_BAND, manufacturer = "Huawei", model = "Band 10")
@@ -109,14 +112,26 @@ private fun exerciseType(activity: String?): Int = when (activity) {
   else -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
 }
 
+/** The band's stages (sleep_segments.stage); a nap is plain sleep. */
+private fun sleepStage(stage: Any?): Int = when (stage) {
+  "light" -> SleepSessionRecord.STAGE_TYPE_LIGHT
+  "deep" -> SleepSessionRecord.STAGE_TYPE_DEEP
+  "rem" -> SleepSessionRecord.STAGE_TYPE_REM
+  "awake" -> SleepSessionRecord.STAGE_TYPE_AWAKE
+  "nap" -> SleepSessionRecord.STAGE_TYPE_SLEEPING
+  else -> SleepSessionRecord.STAGE_TYPE_UNKNOWN
+}
+
 private fun instant(value: Any?) = Instant.ofEpochMilli((value as Number).toLong())
 
 /** One record of packages/storage HealthRecord; throws IllegalArgumentException when Health Connect would refuse it. */
 private fun toRecord(r: Map<String, Any?>): Record {
   val start = instant(r["start"])
   val end = instant(r["end"])
-  val startOffset = ZONE.rules.getOffset(start)
-  val endOffset = ZONE.rules.getOffset(end)
+  // A night carries the zone it was read in; the rest is the band's home zone.
+  val zone = (r["zone"] as String?)?.let { runCatching { ZoneId.of(it) }.getOrElse { throw IllegalArgumentException("Unknown zone $it") } } ?: ZONE
+  val startOffset = zone.rules.getOffset(start)
+  val endOffset = zone.rules.getOffset(end)
   val id = r["id"] as String
   val version = (r["version"] as Number).toLong()
   // Workouts are started on the band: actively recorded by it; the rest of the day is recorded on its own.
@@ -147,6 +162,13 @@ private fun toRecord(r: Map<String, Any?>): Record {
     )
     "spo2" -> OxygenSaturationRecord(
       time = start, zoneOffset = startOffset, metadata = metadata, percentage = Percentage((r["percent"] as Number).toDouble()),
+    )
+    "sleep" -> SleepSessionRecord(
+      startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
+      stages = (r["stages"] as List<*>).map {
+        val stage = it as Map<*, *>
+        SleepSessionRecord.Stage(instant(stage["start"]), instant(stage["end"]), sleepStage(stage["stage"]))
+      },
     )
     else -> throw IllegalArgumentException("Unknown kind ${r["kind"]}")
   }

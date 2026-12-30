@@ -3,12 +3,13 @@
 // progress. The port (Health Connect now, HealthKit later) only translates and writes.
 
 import { healthActivity, workoutName, type HealthActivity } from '@fit-tracker/contracts';
+import type { SleepStage } from '@fit-tracker/protocols/huawei';
 
 import type { SqlDatabase } from './database.ts';
 import { HUAWEI_SOURCE } from './repositories.ts';
 
 /** The data types a person grants one by one. */
-export type HealthType = 'exercise' | 'heart_rate' | 'distance' | 'active_calories' | 'steps' | 'oxygen_saturation';
+export type HealthType = 'exercise' | 'heart_rate' | 'distance' | 'active_calories' | 'steps' | 'oxygen_saturation' | 'sleep';
 
 interface Base {
   /** `ft:<kind>:<deviceId>:<startMs>`: the same data always lands on the same record. */
@@ -27,7 +28,9 @@ export type HealthRecord =
   | (Base & { kind: 'distance15'; meters: number })
   | (Base & { kind: 'hr60'; samples: { time: number; bpm: number }[] })
   /** A spot measurement: start is its time, end the same. */
-  | (Base & { kind: 'spo2'; percent: number });
+  | (Base & { kind: 'spo2'; percent: number })
+  /** A night in the zone it was read in; no score, HRV or breathing (they have no type or are not ours to claim). */
+  | (Base & { kind: 'sleep'; zone: string; stages: { start: number; end: number; stage: SleepStage }[] });
 
 const TYPE_OF: Record<HealthRecord['kind'], HealthType> = {
   workout: 'exercise',
@@ -36,6 +39,7 @@ const TYPE_OF: Record<HealthRecord['kind'], HealthType> = {
   distance15: 'distance',
   hr60: 'heart_rate',
   spo2: 'oxygen_saturation',
+  sleep: 'sleep',
 };
 
 export interface HealthWriteResult {
@@ -248,7 +252,63 @@ const VITALS: Source = {
   },
 };
 
-const SOURCES = [WORKOUTS, MINUTES, VITALS];
+interface NightRow {
+  start_at: number;
+  end_at: number;
+  timezone: string;
+  received_at: number;
+  seg_start: number | null;
+  seg_end: number | null;
+  stage: SleepStage | null;
+}
+
+const SLEEP: Source = {
+  key: 'health.export.sleep',
+  generation: 1,
+  types: ['sleep'],
+  async newest(db, deviceId) {
+    const [row] = await db.all<{ at: number | null }>('SELECT max(received_at) AS at FROM sleep_sessions WHERE device_id = ? AND source = ?', [
+      deviceId,
+      HUAWEI_SOURCE,
+    ]);
+    return row?.at ?? 0;
+  },
+  /** Each changed night whole, with its stages. A corrected night keeps its start, so it lands on the same record. */
+  async changed(db, deviceId, s, generation) {
+    const rows = await db.all<NightRow>(
+      `SELECT n.start_at, n.end_at, n.timezone, n.received_at, g.start_at AS seg_start, g.end_at AS seg_end, g.stage
+       FROM sleep_sessions n LEFT JOIN sleep_segments g ON g.session_id = n.id
+       WHERE n.device_id = ? AND n.source = ? AND n.start_at > ? AND n.received_at > ? AND n.received_at <= ?
+       ORDER BY n.start_at, g.seq`,
+      [deviceId, HUAWEI_SOURCE, s.after, s.done, s.snapshot],
+    );
+    const items: Item[] = [];
+    for (const r of rows) {
+      if (items.at(-1)?.start !== r.start_at) {
+        const night: HealthRecord = {
+          kind: 'sleep',
+          id: recordId('sleep', deviceId, r.start_at),
+          version: versionOf(generation, r.received_at),
+          start: r.start_at,
+          end: r.end_at,
+          zone: r.timezone,
+          stages: [],
+        };
+        items.push({ start: r.start_at, records: [night] });
+      }
+      const night = items.at(-1)!.records[0]!;
+      if (night.kind !== 'sleep' || r.seg_start === null || r.seg_end === null || r.stage === null) continue;
+      // The band adds the time awake before falling asleep (and sometimes after waking) outside the night; Health
+      // Connect refuses stages outside the session, and the app's night does not count them either.
+      const start = Math.max(r.seg_start, night.start);
+      const end = Math.min(r.seg_end, night.end);
+      if (end > start) night.stages.push({ start, end, stage: r.stage });
+    }
+    return items;
+  },
+};
+
+const SOURCES = [WORKOUTS, MINUTES, VITALS, SLEEP];
 
 /** Progress back to zero: the next run sends the whole history ("Quitar de Health Connect"). */
 export async function resetHealthExport(db: SqlDatabase): Promise<void> {
@@ -334,7 +394,7 @@ async function cleanUp(db: SqlDatabase, deviceId: string, port: HealthPort, gran
 
 /**
  * Sends what changed since the last run, oldest first, only of the granted types: workouts, then the day's 15-minute
- * slots, then its hours of heart rate and SpO2. Progress moves after each accepted batch; a failed call stops the run and the next one resumes there.
+ * slots, then its hours of heart rate and SpO2, then the nights. Progress moves after each accepted batch; a failed call stops the run and the next one resumes there.
  */
 export async function exportToHealth(db: SqlDatabase, deviceId: string, port: HealthPort, granted: readonly HealthType[]): Promise<ExportResult> {
   const result: ExportResult = { written: 0, rejected: [], remaining: 0 };

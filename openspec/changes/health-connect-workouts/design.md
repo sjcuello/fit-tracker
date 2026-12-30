@@ -115,6 +115,13 @@ Resultado de la iteración 3 (30/12):
 - La limpieza de lo que dejó de generarse es una sola, por tipo: `health.export.removed` guarda los tipos de registro ya borrados (`workout-kcal`, `workout-distance`, `workout-hr`) y cada uno se borra una vez, cuando su tipo tiene permiso. `health.export.cleanup` ya no se lee.
 - Borrar por `clientRecordId` un id que no existe no da error: la primera corrida de la iteración 3 volvió a borrar los kcal y la distancia ya borrados sin fallar.
 
+Resultado de la iteración 4 (30/12):
+
+- La fuente `sleep` manda cada noche cambiada entera, con id por su inicio (que no cambia si la pulsera corrige el fin) y el desfase de su zona guardada.
+- La pulsera agrega un tramo despierto antes de dormirse, que termina justo en el inicio de la sesión (de 6 a 103 min en las noches guardadas), y a veces un tramo que pasa el fin. Health Connect rechaza la sesión entera ("Failed requirement"): 8 de 10 noches en la primera prueba. Los tramos se recortan a la sesión, así el inicio, el fin y la duración coinciden con la app, que tampoco cuenta ese rato.
+- Un registro rechazado no se reintenta: el avance de la fuente sigue. Para reenviarlo hace falta un cambio en el dato o "Quitar de Health Connect" y encender de nuevo.
+- Google Fit muestra el tiempo dormido sin los tramos despierto (28/12: 7 h 46 min), y la app la sesión entera (8 h 13): no es una diferencia de datos.
+
 ### 7. Paso de la iteración 1 a la 2 y a la 3: una sola fuente por métrica
 
 - En la iteración 1, las kcal y la distancia de un entrenamiento son las de su resumen (`calories_raw`, `distance_raw`), comprobadas contra la pantalla de la pulsera. La FC del entrenamiento es un registro con las muestras por minuto de su ventana.

@@ -244,13 +244,18 @@ La app MUST escribir la FC de todo el día en tramos de una hora, con una muestr
 
 Cada noche guardada MUST escribirse como una sesión de sueño:
 - con su inicio y fin, en la zona horaria guardada de la noche;
-- con sus tramos: liviano → sueño ligero, profundo → sueño profundo, REM → REM, despierto → despierto, siesta → durmiendo, desconocido → desconocido.
+- con sus tramos: liviano → sueño ligero, profundo → sueño profundo, REM → REM, despierto → despierto, siesta → durmiendo, desconocido → desconocido;
+- con los tramos recortados al inicio y fin de la noche: Health Connect rechaza tramos fuera de la sesión, y la pulsera agrega el rato despierto antes de dormirse.
 
 Una noche corregida por la pulsera MUST reemplazar a la anterior.
 
 #### Scenario: Una noche
 - **WHEN** la pulsera registró una noche con 24 tramos
 - **THEN** Health Connect tiene una sesión de sueño con esos 24 tramos y sus mismos inicios y fines
+
+#### Scenario: Despierto antes de dormirse
+- **WHEN** la pulsera registró una noche de 00:50 a 09:03 con un tramo despierto de 00:42 a 00:50
+- **THEN** Health Connect tiene la sesión de 00:50 a 09:03 sin ese tramo
 
 #### Scenario: Noche corregida
 - **WHEN** la pulsera vuelve a mandar una noche ya exportada con un tramo más

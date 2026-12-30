@@ -78,7 +78,7 @@
 
   Registrar fecha, pasos y resultado en `docs/DEVICE_CAPABILITIES.md`
 
-  30/12, hecho con los entrenamientos ya guardados (ver `DEVICE_CAPABILITIES.md`): encender, historial, tipos y valores del 22/12 y del 29/12, sin duplicados al reenviar, FC negada, "Quitar". Falta: un entrenamiento nuevo en segundo plano con la pantalla apagada, dos "Actualizar" seguidos con un entrenamiento nuevo, y qué muestra Google Health
+  30/12, hecho con los entrenamientos ya guardados (ver `DEVICE_CAPABILITIES.md`): encender, historial, tipos y valores del 22/12 y del 29/12, sin duplicados al reenviar, FC negada, "Quitar". Falta: un entrenamiento nuevo en segundo plano con la pantalla apagada, dos "Actualizar" seguidos con un entrenamiento nuevo, y qué muestra Google Health. Google Fit (lee Health Connect) muestra el 22/12 "Levantamiento de pesas" 13:42, 19 min, y las caminatas como "Caminata al aire libre" con la distancia de los tramos; no muestra las kcal en la lista. Queda solo lo del entrenamiento nuevo
 - [x] 1.11 Actualizar la documentación:
   - `docs/DEVICE_CAPABILITIES.md`: fila "Exportación a Health Connect (entrenamientos)" con el estado probado;
   - `docs/REUSE_MATRIX.md`: tabla de tipos de Gadgetbridge y plugin de manifest de `react-native-health-connect`;
@@ -125,10 +125,12 @@
 
 ## 4. Iteración 4: sueño
 
-- [ ] 4.1 Agregar a `healthExport.ts` el registro `sleep` por noche, con la zona horaria guardada y las etapas (`light` → ligero, `deep` → profundo, `rem` → REM, `awake` → despierto, `nap` → durmiendo, `unknown` → desconocido), sin HRV, respiración ni puntaje. Verificar con tests: una noche de 24 tramos da 24 etapas con los mismos bordes; una noche corregida da una versión mayor y el mismo identificador; ningún registro lleva HRV ni respiración
-- [ ] 4.2 Agregar `WRITE_SLEEP` al manifest y `SleepSessionRecord` en Kotlin (`autoRecorded`), y pedir el permiso nuevo. Verificar: `pnpm install:phone` compila
-- [ ] 4.3 **Física (moto g84), `blocked/unverified` hasta hacerla.** Una noche en Health Connect y en Google Health tiene las mismas etapas y horarios que la app. Anotar en `docs/DEVICE_CAPABILITIES.md`
-- [ ] 4.4 Actualizar `docs/DEVICE_CAPABILITIES.md` y `docs/PROGRESS.md`. Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real. Dejar el mensaje de commit listo
+- [x] 4.1 Agregar a `healthExport.ts` el registro `sleep` por noche, con la zona horaria guardada y las etapas (`light` → ligero, `deep` → profundo, `rem` → REM, `awake` → despierto, `nap` → durmiendo, `unknown` → desconocido), sin HRV, respiración ni puntaje. Verificar con tests: una noche de 24 tramos da 24 etapas con los mismos bordes; una noche corregida da una versión mayor y el mismo identificador; ningún registro lleva HRV ni respiración
+- [x] 4.2 Agregar `WRITE_SLEEP` al manifest y `SleepSessionRecord` en Kotlin (`autoRecorded`), y pedir el permiso nuevo. Verificar: `pnpm install:phone` compila
+- [x] 4.3 **Física (moto g84), `blocked/unverified` hasta hacerla.** Una noche en Health Connect y en Google Health tiene las mismas etapas y horarios que la app. Anotar en `docs/DEVICE_CAPABILITIES.md`
+
+  30/12: la noche del 28/12 en Health Connect tiene los 31 tramos guardados, con sus horarios, sin el despierto previo a dormirse; la de hoy, 01:58–09:32, 7 h 34 como la app. Google Fit muestra las dos noches con esos horarios. Las etapas se compararon contra los datos guardados (la base local), no contra el gráfico de la app
+- [x] 4.4 Actualizar `docs/DEVICE_CAPABILITIES.md` y `docs/PROGRESS.md`. Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real. Dejar el mensaje de commit listo
 
 ## 5. Iteración 5: iPhone (Meli), change propio
 
@@ -141,4 +143,4 @@
 
 ## 6. Cierre
 
-- [ ] 6.1 Actualizar `docs/PROGRESS.md` con el estado de cada iteración (hecha o `blocked/unverified`) y confirmar que `docs/REUSE_MATRIX.md`, `docs/third-party.md` y `docs/DEVICE_CAPABILITIES.md` reflejan lo probado. Verificar: `pnpm -s exec openspec validate health-connect-workouts` pasa
+- [x] 6.1 Actualizar `docs/PROGRESS.md` con el estado de cada iteración (hecha o `blocked/unverified`) y confirmar que `docs/REUSE_MATRIX.md`, `docs/third-party.md` y `docs/DEVICE_CAPABILITIES.md` reflejan lo probado. Verificar: `pnpm -s exec openspec validate health-connect-workouts` pasa
