@@ -69,7 +69,7 @@ Alternativa descartada: **`bandLink.ts` y `band.ts` importándose entre sí**. M
 
 `apps/mobile/localDatabase.ts` exporta las versiones atadas a la base de la pulsera, con la misma firma que hoy tienen las de `weather.ts`, que se borran. `theme.ts`, `syncDay.ts` (con la base del tipo de día) y `health-export.ts` pasan a usarlas.
 
-Para no cambiar lo guardado, la misma migración del registro convierte `ui.theme` y `ui.theme.unsent` a JSON con `json_quote(value)`. Así el tema sigue siendo el mismo texto y `'1'` pasa a `"1"`, que el código lee como texto. `sync.lastSentAt` ya es un número válido en JSON.
+Para no cambiar lo guardado, una migración local propia, después de la del registro, convierte `ui.theme` y `ui.theme.unsent` a JSON con `json_quote(value)`. Así el tema sigue siendo el mismo texto y `'1'` pasa a `"1"`, que el código lee como texto. `sync.lastSentAt` ya es un número válido en JSON.
 
 Alternativa descartada: **un lector que pruebe JSON y, si falla, devuelva el texto**. Escondería valores corruptos.
 
