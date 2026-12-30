@@ -50,7 +50,7 @@ Construir una app multiplataforma que obtenga datos directamente de una pulsera 
 | P1 — despliegue | API, DB, Auth, web en nube, backups, monitoreo y observación de costo | Smoke test real y recuperación probada |
 | P2 — experimentación | RR en vivo, acelerómetro/giroscopio, PPG si se demuestra, algoritmos personalizados, exportación y servicios adicionales | Feature flags, pruebas físicas, medición de batería y fiabilidad |
 
-Fuera de MVP: custom firmware, flasheo, watchfaces/apps de terceros, ECG, diagnósticos médicos, IA/LLM, gamificación, notificaciones avanzadas, integración con Strava/Health Connect/HealthKit como destino, microservicios, Kubernetes, Redis, Kafka, colas externas y pipelines de streaming masivo. Agregar solo si hay necesidad real.
+Fuera de MVP: custom firmware, flasheo, watchfaces/apps de terceros, ECG, diagnósticos médicos, IA/LLM, gamificación, notificaciones avanzadas, integración con Strava como destino (Health Connect y HealthKit como destino entran a alcance por `docs/adr/0015-health-connect.md`), microservicios, Kubernetes, Redis, Kafka, colas externas y pipelines de streaming masivo. Agregar solo si hay necesidad real.
 
 ---
 
@@ -257,7 +257,7 @@ Amplify ofrece además `aws amplifygen3 local run` con Postgres/Auth/API en Dock
 
 Realizar de forma separada y con consentimiento: (A) Huawei Health sola, (B) nuestra app sola, (C) ambos procesos instalados y app oficial desconectada, (D) ambas intentando conexión, sólo si se puede ensayar sin perder pairing o historial. Registrar si el firmware permite una o varias sesiones y qué sucede con reconexión, notificaciones y registros. No intentar mantener dos sesiones autenticadas simultáneas por defecto. Si hay conflicto, modo exclusivo con onboarding guiado, instrucciones de retorno y exportación previa. No eliminar perfiles o resetear automáticamente.
 
-Ruta alternativa por sistema operativo: evaluar HealthKit en iOS / Health Connect en Android únicamente para métricas que Huawei Health realmente publique y que el usuario autorice. Verificar catálogo en la práctica; puede faltar HRV, etapas, datos crudos o detalle. Es una fuente de datos procesados, no reemplaza al protocolo propio. No exigirla si la app BLE funciona independientemente.
+Ruta alternativa por sistema operativo: evaluar HealthKit en iOS / Health Connect en Android únicamente para métricas que Huawei Health realmente publique y que el usuario autorice. Verificar catálogo en la práctica; puede faltar HRV, etapas, datos crudos o detalle. Es una fuente de datos procesados, no reemplaza al protocolo propio. No exigirla si la app BLE funciona independientemente. Como destino, Health Connect (y después HealthKit) recibe lo que lee la app propia, con opt-in por teléfono (ADR 0015, change `health-connect-workouts`).
 
 ### 5.3 Interfaces de software
 

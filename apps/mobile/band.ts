@@ -59,6 +59,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { fetchWeather, pushWeather, readSetting, weatherIfDue, writeSetting } from './weather';
+import { exportHealth } from './healthExport';
 import { checkAlerts } from './weatherAlerts';
 import { setDevicePaired, storedSession } from './api';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeHashes, nativeRandomBytes, secureStore } from './modules/huawei-ble';
@@ -152,6 +153,8 @@ export async function readAndStore(link: HuaweiLink, address: string, caps: Capa
   const reading = await readBand(db, id, link, { expandCapabilities, timezone, now });
   await readStress(link, db, id, now);
   if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) notifyFinishedWorkouts(await readWorkouts(link, db, id, now), now);
+  // Every path to the band stores through here; awaited so a background task does not end mid-write.
+  await exportHealth(id);
   return reading;
 }
 

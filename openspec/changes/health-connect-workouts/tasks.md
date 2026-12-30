@@ -1,19 +1,19 @@
 ## 0. Preparación
 
-- [ ] 0.1 Cambiar el maestro §53 (sacar "Health Connect/HealthKit como destino" de "Fuera de MVP", con referencia al ADR 0015) y agregar en §260 que Health Connect también es destino. Verificar: `rg -n "Health Connect" docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md` muestra §53 apuntando a `docs/adr/0015-health-connect.md`
+- [x] 0.1 Cambiar el maestro §53 (sacar "Health Connect/HealthKit como destino" de "Fuera de MVP", con referencia al ADR 0015) y agregar en §260 que Health Connect también es destino. Verificar: `rg -n "Health Connect" docs/CLAUDE_CODE_HUAWEI_BAND_10_MASTER.md` muestra §53 apuntando a `docs/adr/0015-health-connect.md`
 - [ ] 0.2 Pasar el ADR 0015 de "propuesto" a "aceptado" al cerrar la tarea 1.10. Verificar: el encabezado del ADR dice "aceptado" con fecha
 
 ## 1. Iteración 1: base y entrenamientos
 
-- [ ] 1.1 Agregar `expo-build-properties` (devDependency de `apps/mobile`, `android.minSdkVersion: 26` en `app.json`) y `androidx.health.connect:connect-client` 1.1.x en el `build.gradle` del módulo nuevo. Verificar: `pnpm install` sin errores y `pnpm --filter @fit-tracker/mobile typecheck` en verde
-- [ ] 1.2 Crear el módulo local `apps/mobile/modules/health-connect`:
+- [x] 1.1 Agregar `expo-build-properties` (dependencia de `apps/mobile`, como la deja `expo install`, `android.minSdkVersion: 26` en `app.json`) y `androidx.health.connect:connect-client` 1.1.x en el `build.gradle` del módulo nuevo. Verificar: `pnpm install` sin errores y `pnpm --filter @fit-tracker/mobile typecheck` en verde
+- [x] 1.2 Crear el módulo local `apps/mobile/modules/health-connect`:
   - `expo-module.config.json` solo Android;
   - `build.gradle`;
   - `AndroidManifest.xml` con los `WRITE_EXERCISE`, `WRITE_HEART_RATE`, `WRITE_DISTANCE`, `WRITE_ACTIVE_CALORIES_BURNED` y `<queries>` de `com.google.android.apps.healthdata`;
   - un config plugin local para el intent-filter de la política en `MainActivity` y el `activity-alias` de `VIEW_PERMISSION_USAGE`.
 
   Verificar: después de `pnpm install:phone`, el manifest fusionado (`apps/mobile/android/app/build/intermediates/merged_manifests/debug/**/AndroidManifest.xml`) tiene los cuatro permisos, el alias y `minSdkVersion 26`
-- [ ] 1.3 **Física (moto g84), bloqueante.** Implementar `availability`, `grantedTypes` y `requestTypes` (decisión 3, con su plan B) y probar en el teléfono, con la app instalada fuera de Play:
+- [x] 1.3 **Física (moto g84), bloqueante.** Implementar `availability`, `grantedTypes` y `requestTypes` (decisión 3, con su plan B) y probar en el teléfono, con la app instalada fuera de Play:
   - `availability` da `available`;
   - aparece la pantalla de permisos de Health Connect;
   - lo concedido vuelve a JS;

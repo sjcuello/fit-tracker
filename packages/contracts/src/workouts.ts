@@ -162,6 +162,139 @@ export const workoutName = (code: number | undefined): string =>
     ? 'Tipo sin dato'
     : (WORKOUT_NAMES[code] ?? `Tipo desconocido (código ${code})`);
 
+/**
+ * A platform-neutral activity kind for health stores (change health-connect-workouts): Android maps it to
+ * ExerciseSessionRecord.EXERCISE_TYPE_<KIND>, iOS to an HKWorkoutActivityType. Only kinds that describe the activity;
+ * the rest is `other`, and the session title still says the real name.
+ */
+export type HealthActivity =
+  | 'running'
+  | 'running_treadmill'
+  | 'walking'
+  | 'hiking'
+  | 'biking'
+  | 'biking_stationary'
+  | 'swimming_pool'
+  | 'swimming_open_water'
+  | 'table_tennis'
+  | 'badminton'
+  | 'tennis'
+  | 'soccer'
+  | 'basketball'
+  | 'volleyball'
+  | 'elliptical'
+  | 'rowing_machine'
+  | 'stair_climbing_machine'
+  | 'stair_climbing'
+  | 'yoga'
+  | 'pilates'
+  | 'exercise_class'
+  | 'strength_training'
+  | 'high_intensity_interval_training'
+  | 'boot_camp'
+  | 'martial_arts'
+  | 'boxing'
+  | 'fencing'
+  | 'dancing'
+  | 'gymnastics'
+  | 'skating'
+  | 'ice_skating'
+  | 'ice_hockey'
+  | 'frisbee_disc'
+  | 'handball'
+  | 'baseball'
+  | 'softball'
+  | 'cricket'
+  | 'rugby'
+  | 'squash'
+  | 'sailing'
+  | 'surfing'
+  | 'rowing'
+  | 'paddling'
+  | 'rock_climbing'
+  | 'paragliding'
+  | 'other';
+
+/** Band activity code → kind; the correspondences follow Gadgetbridge's Huawei and Health Connect tables (numbers only). */
+const HEALTH_ACTIVITIES: Partial<Record<number, HealthActivity>> = {
+  1: 'running',
+  2: 'walking',
+  3: 'biking',
+  4: 'hiking',
+  5: 'running_treadmill',
+  6: 'swimming_pool',
+  7: 'biking_stationary',
+  8: 'swimming_open_water',
+  11: 'running',
+  13: 'walking',
+  14: 'hiking',
+  128: 'table_tennis',
+  129: 'badminton',
+  130: 'tennis',
+  131: 'soccer',
+  132: 'basketball',
+  133: 'volleyball',
+  134: 'elliptical',
+  135: 'rowing_machine',
+  136: 'stair_climbing_machine',
+  137: 'yoga',
+  138: 'pilates',
+  139: 'exercise_class',
+  140: 'strength_training',
+  141: 'biking_stationary',
+  142: 'elliptical',
+  143: 'high_intensity_interval_training',
+  145: 'boot_camp',
+  146: 'strength_training',
+  147: 'strength_training',
+  148: 'martial_arts',
+  149: 'boxing',
+  150: 'martial_arts',
+  151: 'martial_arts',
+  152: 'fencing',
+  153: 'dancing',
+  154: 'dancing',
+  155: 'dancing',
+  156: 'dancing',
+  157: 'strength_training',
+  158: 'martial_arts',
+  159: 'martial_arts',
+  160: 'gymnastics',
+  161: 'gymnastics',
+  162: 'dancing',
+  163: 'skating',
+  164: 'martial_arts',
+  165: 'dancing',
+  167: 'dancing',
+  169: 'frisbee_disc',
+  177: 'stair_climbing',
+  181: 'badminton',
+  182: 'handball',
+  183: 'baseball',
+  184: 'softball',
+  185: 'cricket',
+  186: 'rugby',
+  187: 'soccer',
+  188: 'volleyball',
+  191: 'squash',
+  194: 'sailing',
+  195: 'surfing',
+  197: 'rowing',
+  198: 'rowing',
+  199: 'rowing',
+  200: 'rowing',
+  202: 'paddling',
+  203: 'ice_skating',
+  204: 'ice_hockey',
+  209: 'skating',
+  210: 'rock_climbing',
+  213: 'biking',
+  215: 'paragliding',
+};
+
+export const healthActivity = (code: number | undefined): HealthActivity =>
+  (code === undefined ? undefined : HEALTH_ACTIVITIES[code]) ?? 'other';
+
 /** "18 min 33 s", "1 h 05 min 10 s": with seconds, as the band shows it. */
 export function workoutDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600);

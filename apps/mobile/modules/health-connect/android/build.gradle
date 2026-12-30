@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.fittracker'
+version = '0.0.0'
+
+android {
+  namespace "com.fittracker.healthconnect"
+}
+
+dependencies {
+  // Health Connect's official client (Apache-2.0); needs minSdk 26 (expo-build-properties in app.json).
+  implementation "androidx.health.connect:connect-client:1.1.0"
+}

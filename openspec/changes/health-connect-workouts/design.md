@@ -61,6 +61,14 @@ removeOurs(types: HealthType[]): Promise<void>;
 
 `PermissionController.createRequestPermissionResultContract()` se lanza con la API de resultados de actividad de expo-modules-core. Es un riesgo técnico: se verifica en la tarea 1.3 antes de construir lo demás. Si no funciona, el plan B es lanzar el intent de Health Connect con `startActivityForResult` desde `OnActivityResult` del módulo.
 
+Resultado de la tarea 1.3 (30/12):
+
+- En Android 14 y después, el contrato termina en `requestPermissions` del sistema, porque los permisos de Health Connect son permisos de ejecución. Esa respuesta llega por `onRequestPermissionsResult` y el registro de resultados de Expo no la recibe, así que la promesa quedaba colgada.
+- Por eso en Android 14 y después el pedido va por el servicio de permisos de Expo (`appContext.permissions.askForPermissions`), y en Android 13 y antes sigue el contrato.
+- En los dos casos, lo concedido se lee después con `getGrantedPermissions`.
+- Después de que la persona niega un permiso, Android no vuelve a mostrar la pantalla (`USER_FIXED`). En ese caso, "Pedir permisos" pasa a "Abrir Health Connect", que abre el inicio de Health Connect: la pantalla de permisos de una app solo la puede abrir el sistema.
+- La pantalla relee lo concedido cada vez que la app vuelve al frente.
+
 ### 4. Qué se escribe: identificadores y versiones deterministas
 
 - **Identificador**: `ft:<kind>:<deviceId>:<startMs>`.

@@ -8,6 +8,8 @@ Procedencia, licencia, decisión de uso y atribución (maestro §2.1). Las copia
 | Gadgetbridge Huawei SAA | https://github.com/SyriusM/Gadgetbridge-huawei-saa | `huawei-saa-accelerometer` @ `bbee6dbbc64717b4302a90092217c5e14d028d2c` (2026-10-24) | AGPLv3 | Referencia para RRI y acelerómetro RAW (Fase 6). |
 | Band Health Sync | https://github.com/xiaoyou5602/band-health-sync | `master` @ `e7e6883fef8ee258093dfe4327a1e515da132527` (2026-11-27) | AGPLv3 | Referencia de cadencia de historial, TruSleep y subida a servidor propio. |
 | Huawhoop | https://github.com/Kuberwastaken/Huawhoop | `main` @ `b14531b68bbaa4ae5f22eeaedc4a908fdf121837` (2026-05-27) | **Sin licencia** | Solo hallazgos y documentación (`FINDINGS.md`, `AUDIT.md`, etc.). **No se copia código.** Lo que se implemente a partir de sus hallazgos es una implementación original. |
+| Jetpack Health Connect (`androidx.health.connect:connect-client`) | https://developer.android.com/jetpack/androidx/releases/health-connect | `1.1.0` (Maven) | Apache-2.0 | Dependencia del módulo `apps/mobile/modules/health-connect`: escribe en Health Connect (ADR 0015). |
+| react-native-health-connect | https://github.com/matinzd/react-native-health-connect | — (solo lectura de su documentación y su plugin) | MIT | Patrón del config plugin de la política de privacidad; no se usa la librería ni se copia su código. |
 
 ## Notas
 

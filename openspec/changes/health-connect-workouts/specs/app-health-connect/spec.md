@@ -37,6 +37,10 @@ Después de "Activar", la app MUST pedir con la pantalla de permisos de Health C
 - **WHEN** Santiago concede ejercicio pero no frecuencia cardíaca
 - **THEN** se escriben las sesiones y las kcal y distancia, no se escribe FC, y la pantalla dice "Sin permiso: frecuencia cardíaca" con "Pedir permisos"
 
+#### Scenario: Android ya no pregunta
+- **WHEN** Santiago negó la FC una vez y toca "Pedir permisos"
+- **THEN** la pantalla de permisos no aparece, la app no queda esperando y el acceso pasa a "Abrir Health Connect" con la indicación de entrar a los permisos de Fit Tracker; al volver con la FC concedida, "Sin permiso" desaparece
+
 #### Scenario: Permiso quitado desde el sistema
 - **WHEN** Santiago quita todos los permisos desde los ajustes de Health Connect y la pulsera se lee
 - **THEN** la lectura termina bien, no se escribe nada en Health Connect y la pantalla dice que falta el permiso, con "Pedir permisos"

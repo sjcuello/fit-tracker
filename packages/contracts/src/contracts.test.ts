@@ -12,6 +12,7 @@ import {
   workoutDistance,
   workoutDuration,
   workoutName,
+  healthActivity,
   profileForm,
   parseProfileForm,
   EMPTY_PROFILE,
@@ -317,4 +318,13 @@ test('a workout says its confirmed type and its duration with seconds', () => {
   assert.equal(workoutDuration(3910), '1 h 05 min 10 s');
   assert.equal(workoutDistance(110), '0,11\u00a0km');
   assert.equal(workoutDistance(1234), '1,23\u00a0km');
+});
+
+test('a workout goes to health stores as a neutral kind, other when it has none', () => {
+  assert.equal(healthActivity(2), 'walking');
+  assert.equal(healthActivity(140), 'strength_training');
+  // Pádel is not tennis: the title says it.
+  assert.equal(healthActivity(224), 'other');
+  assert.equal(healthActivity(250), 'other');
+  assert.equal(healthActivity(undefined), 'other');
 });

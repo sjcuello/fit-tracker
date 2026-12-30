@@ -13,6 +13,8 @@ import { BandDetailsScreen } from './BandCard';
 import { startPermanentLink } from './band';
 import { DayScreen } from './DayScreen';
 import { ExportScreen } from './ExportScreen';
+import { HealthConnectScreen } from './HealthConnectScreen';
+import { HealthConnect } from './modules/health-connect';
 import { History } from './History';
 import { log } from './log';
 import { Login } from './Login';
@@ -49,9 +51,10 @@ const BACK: Partial<Record<Screen, Screen>> = {
   goals: 'me',
   simulated: 'me',
   export: 'me',
+  health: 'me',
 };
 /** Sub-screens that keep the tabs, with their tab marked. */
-const UNDER: Partial<Record<Screen, Tab>> = { link: 'device', weather: 'device', band: 'device', goals: 'me', simulated: 'me', export: 'me' };
+const UNDER: Partial<Record<Screen, Tab>> = { link: 'device', weather: 'device', band: 'device', goals: 'me', simulated: 'me', export: 'me', health: 'me' };
 
 export default function Root() {
   const system = useColorScheme();
@@ -78,7 +81,8 @@ export default function Root() {
     storedSession().then(
       (stored) => {
         setSession(stored);
-        setScreen(stored ? 'today' : 'login');
+        // Health Connect opens the app to show what it copies and where it may go: the screen that says it.
+        setScreen(HealthConnect.openedForPolicy() ? 'health' : stored ? 'today' : 'login');
         pullTheme(stored);
         if (stored) void pullProfile(stored);
       },
@@ -145,6 +149,8 @@ export default function Root() {
         return <SettingsPageScreen page={screen} onBack={() => setScreen('device')} />;
       case 'goals':
         return <GoalsScreen back={{ me: 'Yo', today: 'Hoy', history: 'Historial' }[goalsFrom]} onBack={() => setScreen(goalsFrom)} />;
+      case 'health':
+        return <HealthConnectScreen onBack={() => setScreen('me')} />;
       case 'export':
         return <ExportScreen onBack={() => setScreen('me')} />;
       case 'band':

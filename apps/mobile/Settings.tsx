@@ -13,6 +13,7 @@ import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './backgroun
 import { isHolding, permanentLinkOn, setPermanentLink, storedGoals } from './band';
 import { automaticSummary, BandCard, useBand } from './BandCard';
 import { log } from './log';
+import { healthEnabled } from './healthExport';
 import { ProfileRow } from './Profile';
 import { nextUpload, time } from './syncDay';
 import { useTheme } from './theme';
@@ -29,7 +30,7 @@ const THEMES: readonly { value: Theme; label: string }[] = [
 
 /** The sub-screens of Pulsera and Yo; Root routes them and Android's back returns to their tab. */
 export type SettingsPage = 'link' | 'weather';
-export type SettingsTarget = SettingsPage | 'goals' | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure' | 'export';
+export type SettingsTarget = SettingsPage | 'goals' | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure' | 'export' | 'health';
 
 /** Pulsera tab: the band on top, then one-line rows that say their state and open their sub-screen, and the diagnostics. */
 export function DeviceTab({ onOpen }: { onOpen: (screen: SettingsTarget) => void }) {
@@ -94,7 +95,9 @@ export function MeTab({
 }) {
   const { theme, setTheme } = useTheme();
   const [goals, setGoals] = useState<string>();
+  const [health, setHealth] = useState<string>();
   useEffect(() => {
+    void healthEnabled().then((on) => setHealth(on ? 'Enviando lo que lee la pulsera' : 'Apagado'));
     void storedGoals().then((g) => {
       const parts = [g.calories && `${g.calories.value} kcal`, g.exercise && `${g.exercise.value} min`, g.stand && `${g.stand.value} h de pie`].filter(Boolean);
       setGoals(parts.length ? parts.join(' · ') : 'Sin cargar');
@@ -121,6 +124,7 @@ export function MeTab({
       <SectionHeader title="Tus datos" />
       <Card>
         <LinkRow title="Exportar datos" detail="Planillas por período, o una copia completa" onPress={() => onOpen('export')} />
+        <LinkRow title="Health Connect" detail={health} onPress={() => onOpen('health')} />
         <LinkRow title="Datos simulados" detail="Días inventados para probar la app" onPress={() => onOpen('simulated')} />
       </Card>
       {session ? <Leave session={session} onSession={onSession} /> : <Action title="Entrar" onPress={onLogin} />}
