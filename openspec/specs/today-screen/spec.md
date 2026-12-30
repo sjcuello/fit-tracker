@@ -1,7 +1,7 @@
 # today-screen Specification
 
 ## Purpose
-Cómo se ordena Hoy en la app: un encabezado compacto, los objetivos de hoy en donas, el detalle por grupos con sus gráficos y la tabla por hora plegada.
+Cómo se ordena Hoy en la app: un encabezado compacto, los objetivos de hoy en donas, y el detalle por grupos, cada uno con su gráfico.
 
 ## Requirements
 
@@ -36,15 +36,19 @@ Deslizar hacia abajo MUST seguir actualizando. Si la lectura automática encuent
 ### Requirement: Detalle por grupos
 
 El detalle MUST quedar en tres grupos con encabezado:
-1. Actividad: pasos con su gráfico, calorías y los ejercicios del día.
+1. Actividad: pasos y calorías, cada uno con su gráfico por hora, y los ejercicios del día.
 2. Sueño: "Sueño · anoche" en el día de hoy.
-3. Corazón y estrés: FC con su gráfico, estrés y SpO2.
+3. Corazón y estrés: FC, estrés y SpO2, cada uno con su gráfico.
 
-Cada ejercicio MUST abrir la pestaña Ejercicio. La tabla por hora MUST quedar plegada al abrir, con el resumen de lo guardado en el teléfono adentro.
+Cada ejercicio MUST abrir la pestaña Ejercicio. Hoy MUST NOT tener una tabla por hora: lo de cada hora está en los gráficos.
 
 #### Scenario: Día con un ejercicio
 - **WHEN** el día tiene un ejercicio "Otro" de 10 min
 - **THEN** Actividad lo muestra con hora, duración y kcal, y tocarlo abre Ejercicio
+
+#### Scenario: Final de Hoy
+- **WHEN** Santiago baja hasta el final de Hoy
+- **THEN** la última tarjeta es SpO2, sin "Por hora"
 
 ### Requirement: Objetivos de hoy
 

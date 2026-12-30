@@ -1,17 +1,17 @@
 # app-workouts-tab Specification
 
 ## Purpose
-Pestaña de entrenamientos de la app móvil: la semana de entrenamiento en un gráfico y el detalle de los entrenamientos de un día, con los valores que dio la pulsera y lo no medido como ausente.
+Pestaña de entrenamientos de la app móvil: minutos por semana, la semana elegida día por día y la lista de sus entrenamientos (o los de un día), con los valores que dio la pulsera y lo no medido como ausente.
 
 ## Requirements
 
 ### Requirement: Pestaña de entrenamientos
 
-La app MUST tener una cuarta pestaña abajo, entre Historial y Ajustes, que abre la pantalla "Ejercicio" con los datos de la base local del teléfono, sin red. El botón atrás de Android MUST volver a Hoy desde esa pestaña.
+La app MUST tener una pestaña "Ejercicio" abajo, entre Historial y Pulsera, que abre la pantalla "Ejercicio" con los datos de la base local del teléfono, sin red. El botón atrás de Android MUST volver a Hoy desde esa pestaña.
 
 #### Scenario: Abrir la pestaña
 - **WHEN** el usuario toca la pestaña Ejercicio
-- **THEN** ve la pantalla "Ejercicio" con el gráfico de las últimas 12 semanas y el detalle de hoy, aunque el teléfono no tenga red
+- **THEN** ve la pantalla "Ejercicio" con los minutos por semana, "Esta semana" día por día y sus entrenamientos, aunque el teléfono no tenga red
 
 #### Scenario: Atrás
 - **WHEN** está en la pestaña Ejercicio y aprieta atrás
@@ -19,16 +19,17 @@ La app MUST tener una cuarta pestaña abajo, entre Historial y Ajustes, que abre
 
 ### Requirement: Gráfico de 7 días
 
-La pantalla MUST mostrar arriba una barra por cada una de las últimas 12 semanas (lunes a domingo locales, la actual a la derecha).
+La pantalla MUST mostrar arriba "Minutos por semana": una barra por semana (lunes a domingo locales, la actual a la derecha), de las últimas 12, desde la primera con entrenamientos. Con una sola semana MUST NOT mostrarse.
 - La altura de cada barra es la suma de las duraciones de los entrenamientos que empezaron esa semana, en minutos (`duration_seconds`, fuente `huawei_history`, tipo `device_estimate`).
 - La escala va de 0 a la semana con más minutos, y arriba a la derecha MUST decir ese máximo ("máx. 88 min").
-- Debajo MUST mostrar los 7 días de la semana elegida, con un círculo por día con entrenamientos cuyo tamaño crece con sus minutos.
+- Las barras MUST ser del mismo azul que Historial, y la semana elegida MUST quedar subrayada.
+- Debajo, la semana elegida MUST mostrar su resumen ("20 min, 3 entrenamientos · 55 kcal") y una barra por día con sus minutos, sin leyenda.
 - Un entrenamiento MUST contarse en el día y la semana locales de su inicio.
 - La duración MUST salir solo de la pulsera, nunca de fin menos inicio.
 
 #### Scenario: Semana con entrenamientos
 - **WHEN** hay entrenamientos en las últimas 12 semanas
-- **THEN** cada semana con entrenamientos muestra una barra proporcional a sus minutos, la escala va de 0 a los minutos de la semana con más y arriba se lee ese máximo
+- **THEN** el gráfico empieza en la primera semana con entrenamientos, cada semana con entrenamientos muestra una barra proporcional a sus minutos y arriba se lee el máximo
 
 #### Scenario: Semana sin entrenamientos
 - **WHEN** una semana no tiene ningún entrenamiento
@@ -36,7 +37,7 @@ La pantalla MUST mostrar arriba una barra por cada una de las últimas 12 semana
 
 #### Scenario: Día sin entrenamientos
 - **WHEN** un día de la semana elegida no tiene entrenamientos
-- **THEN** se ve un punto chico gris y su texto dice "sin entrenamientos", nunca "0 min"
+- **THEN** no tiene barra ni gris, y su texto dice "sin entrenamientos", nunca "0 min"
 
 #### Scenario: Duración ausente
 - **WHEN** un entrenamiento no trae duración
@@ -52,19 +53,25 @@ La pantalla MUST mostrar arriba una barra por cada una de las últimas 12 semana
 
 ### Requirement: Elegir el día
 
-La pantalla MUST mostrar debajo de los días el detalle del día elegido; por defecto, la semana actual y hoy. Tocar una semana MUST elegirla y elegir su último día con entrenamientos, o su domingo (hoy si es la actual) si no tiene. Tocar un día MUST elegir ese día. Lo elegido MUST verse marcado.
+Por defecto MUST estar elegida la semana actual, y la lista de abajo MUST tener todos sus entrenamientos, cada uno con su día.
+- Una semana se elige con ‹ y › o tocando su barra. › MUST estar apagado en la semana actual y ‹ en la primera con entrenamientos.
+- Elegir una semana MUST mostrar toda la semana en la lista.
+- Tocar un día MUST dejar en la lista solo sus entrenamientos, con su nombre como título y "Toda la semana" para volver.
+- Tocar el mismo día otra vez MUST volver a toda la semana.
+- Los días que todavía no pasaron MUST NOT poder tocarse.
+- Una lista con un solo entrenamiento MUST abrirlo.
 
 #### Scenario: Por defecto
-- **WHEN** se abre la pestaña
-- **THEN** están elegidas la semana actual y hoy
+- **WHEN** se abre la pestaña el miércoles 30 y el martes 29 hubo 3 entrenamientos
+- **THEN** se ve "Esta semana" y la lista "Entrenamientos" con los 3, cada uno con "mar 29"
 
 #### Scenario: Tocar otra semana
-- **WHEN** el usuario toca una semana pasada cuyo último entrenamiento fue el miércoles
-- **THEN** la semana queda marcada, la tira muestra sus 7 días y el detalle, el miércoles
+- **WHEN** el usuario toca ‹ o la barra de la semana del 21/12
+- **THEN** la semana queda elegida, la tira muestra sus 7 días y la lista sus entrenamientos
 
 #### Scenario: Tocar otro día
-- **WHEN** el usuario toca el lunes de la semana elegida
-- **THEN** el lunes queda marcado y el detalle muestra los entrenamientos del lunes
+- **WHEN** el usuario toca el martes 29
+- **THEN** la lista muestra solo los entrenamientos del martes con el título "Martes 29", y "Toda la semana" vuelve a la semana
 
 ### Requirement: Detalle del entrenamiento
 
@@ -170,6 +177,7 @@ Dentro del detalle desplegado de un entrenamiento, la línea "FC por minuto" MUS
 ### Requirement: Minutos de intensidad de la semana
 
 Debajo del resumen de la semana elegida, la pantalla MUST mostrar "Minutos de intensidad: N" (el equivalente) y "La OMS sugiere 150 por semana" como dato, sin metas, barras de progreso ni premios.
+- Con 0, MUST decir por qué: "Ningún minuto llegó a N lpm, donde empieza la intensidad moderada" si hay minutos con FC, o "Los entrenamientos no tienen FC".
 - Hay un plegable "¿Cómo se calcula?", cerrado al abrir la pantalla.
 - El plegable MUST decir:
   - los moderados y los vigorosos, con los lpm de cada umbral;
@@ -180,6 +188,10 @@ Debajo del resumen de la semana elegida, la pantalla MUST mostrar "Minutos de in
 #### Scenario: Semana con entrenamientos
 - **WHEN** la semana elegida tiene entrenamientos con FC y hay FC máxima
 - **THEN** se lee "Minutos de intensidad: N" y "La OMS sugiere 150 por semana", y al abrir "¿Cómo se calcula?" los moderados, los vigorosos y los umbrales en lpm
+
+#### Scenario: Intensidad cero
+- **WHEN** ningún minuto con FC de la semana llegó al umbral moderado de 120 lpm
+- **THEN** se lee "Minutos de intensidad: 0" y "Ningún minuto llegó a 120 lpm, donde empieza la intensidad moderada"
 
 #### Scenario: Sin año de nacimiento
 - **WHEN** no hay año de nacimiento en el teléfono
@@ -217,6 +229,7 @@ Debajo de los minutos de intensidad, la pantalla MUST mostrar la carga de la sem
 - La fórmula MUST explicarse en palabras dentro de "¿Cómo se calcula?": cada minuto suma el número de su zona y debajo de la zona 1 no suma (TRIMP de Edwards).
 - MUST NOT dar consejos de entrenamiento ni hablar de riesgo de lesión.
 - Si algún minuto de los entrenamientos de la semana no tiene FC, MUST decir que la carga está incompleta.
+- Con carga 0 y sin minutos faltantes, MUST decir "Ningún minuto llegó a la zona 1 (N lpm)".
 - Sin año de nacimiento o sin entrenamientos en la semana MUST NOT mostrar carga.
 
 #### Scenario: Sin historia suficiente
