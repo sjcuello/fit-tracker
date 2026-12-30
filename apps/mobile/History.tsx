@@ -4,7 +4,7 @@
 
 import { goalAt, goalStreaks } from '@fit-tracker/algorithms';
 import { kcal } from '@fit-tracker/contracts';
-import { heartRateCoverage, readHours, readWorkouts, type StoredWorkout } from '@fit-tracker/storage';
+import { mean, readHours, readings, readWorkouts, summarizeDay, type DaySummary, type Readings, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -23,46 +23,10 @@ const PERIODS = [
 type Period = (typeof PERIODS)[number]['value'];
 const MONTH_WEEKS = 5;
 
-interface DayRow {
-  from: number;
-  to: number;
+interface DayRow extends DaySummary {
   /** Counted back from today, as Hoy takes it; negative for a day still to come. */
   daysAgo: number;
-  steps?: number;
-  /** Small calories, as the band sends them. */
-  calories?: number;
-  heartMin?: number;
-  heartMax?: number;
-  /** Finished day with heart rate in fewer than 12 of its hours. */
-  incomplete: boolean;
-  /** Longest night that ended that day, in milliseconds. */
-  sleep?: number;
-  /** Minutes of the workouts that started that day; unknown when one of them has no duration. */
-  exercise?: number;
-  stress?: Readings;
-  spo2?: Readings;
 }
-
-/** The band's readings of a span: averages are their sum over their count, never a mean of means. */
-interface Readings {
-  sum: number;
-  count: number;
-  min: number;
-  max: number;
-}
-
-/** The readings of some hours or days together, or undefined when none has any. */
-function readings(parts: ({ sum?: number; count: number; min?: number; max?: number } | undefined)[]): Readings | undefined {
-  const known = parts.flatMap((p) => (p && p.count > 0 ? [p] : []));
-  if (!known.length) return undefined;
-  return {
-    sum: known.reduce((n, p) => n + p.sum!, 0),
-    count: known.reduce((n, p) => n + p.count, 0),
-    min: Math.min(...known.map((p) => p.min!)),
-    max: Math.max(...known.map((p) => p.max!)),
-  };
-}
-const mean = (r?: Readings) => (r ? Math.round(r.sum / r.count) : undefined);
 
 interface WeekRow {
   from: number;
@@ -116,33 +80,7 @@ async function loadDays(
     const dayStart = midnight(shift);
     const end = midnight(shift + 1);
     if (shift > 0) return { from: dayStart, to: end, daysAgo: -shift, incomplete: false };
-    const inDay = hours.filter((h) => h.start >= dayStart && h.start < end);
-    const steps = inDay.filter((h) => h.stepMinutes > 0);
-    const heart = inDay.filter((h) => h.heartRateMinutes > 0);
-    const calories = inDay.filter((h) => h.calories !== undefined);
-    const stress = readings(inDay.map((h) => ({ sum: h.stressSum, count: h.stressCount, min: h.stressMin, max: h.stressMax })));
-    const spo2 = readings(inDay.map((h) => ({ sum: h.spo2Sum, count: h.spo2Count, min: h.spo2Min, max: h.spo2Max })));
-    const sleep = Math.max(0, ...nights.filter((n) => n.end_at >= dayStart && n.end_at < end).map((n) => n.end_at - n.start_at));
-    const trained = workouts.filter((w) => w.start_at >= dayStart && w.start_at < end);
-    const exercise =
-      trained.some((w) => w.duration_seconds === null) || (!trained.length && !inDay.length)
-        ? undefined
-        : Math.round(trained.reduce((n, w) => n + w.duration_seconds!, 0) / 60);
-    return {
-      from: dayStart,
-      to: end,
-      daysAgo: -shift,
-      incomplete: heartRateCoverage(inDay, dayStart, Math.min(end, now), now >= end).incomplete,
-      ...(steps.length ? { steps: steps.reduce((n, h) => n + (h.steps ?? 0), 0) } : {}),
-      ...(calories.length ? { calories: calories.reduce((n, h) => n + h.calories!, 0) } : {}),
-      ...(heart.length
-        ? { heartMin: Math.min(...heart.map((h) => h.heartRateMin!)), heartMax: Math.max(...heart.map((h) => h.heartRateMax!)) }
-        : {}),
-      ...(sleep ? { sleep } : {}),
-      ...(exercise === undefined ? {} : { exercise }),
-      ...(stress ? { stress } : {}),
-      ...(spo2 ? { spo2 } : {}),
-    };
+    return { ...summarizeDay(hours, nights, workouts, dayStart, end, now), daysAgo: -shift };
   });
   const periodFrom = midnight(start);
   const periodTo = midnight(start + count);

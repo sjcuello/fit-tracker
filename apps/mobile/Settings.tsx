@@ -4,9 +4,7 @@
 // failure stays in its own section with "Reintentar".
 
 import { shortTime, type Theme } from '@fit-tracker/contracts';
-import { errorText, exportLocal, UPLOAD_EVERY_MS, type BackgroundRun } from '@fit-tracker/storage';
-import { File, Paths } from 'expo-file-system';
-import { shareAsync } from 'expo-sharing';
+import { errorText, UPLOAD_EVERY_MS, type BackgroundRun } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking } from 'react-native';
 
@@ -14,10 +12,9 @@ import { logout, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
 import { isHolding, permanentLinkOn, setPermanentLink, storedGoals } from './band';
 import { automaticSummary, BandCard, useBand } from './BandCard';
-import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { ProfileRow } from './Profile';
-import { DAY_KINDS, nextUpload, time } from './syncDay';
+import { nextUpload, time } from './syncDay';
 import { useTheme } from './theme';
 import { Action, Card, InlineError, Label, LinkRow, Screen, SectionHeader, Segmented, SwitchRow } from './ui';
 import { lastWeatherPush, weatherEnabled } from './weather';
@@ -32,7 +29,7 @@ const THEMES: readonly { value: Theme; label: string }[] = [
 
 /** The sub-screens of Pulsera and Yo; Root routes them and Android's back returns to their tab. */
 export type SettingsPage = 'link' | 'weather';
-export type SettingsTarget = SettingsPage | 'goals' | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure';
+export type SettingsTarget = SettingsPage | 'goals' | 'band' | 'simulated' | 'diagnostic' | 'pair' | 'configure' | 'export';
 
 /** Pulsera tab: the band on top, then one-line rows that say their state and open their sub-screen, and the diagnostics. */
 export function DeviceTab({ onOpen }: { onOpen: (screen: SettingsTarget) => void }) {
@@ -123,7 +120,7 @@ export function MeTab({
       </Card>
       <SectionHeader title="Tus datos" />
       <Card>
-        <ExportRow />
+        <LinkRow title="Exportar datos" detail="Planillas por período, o una copia completa" onPress={() => onOpen('export')} />
         <LinkRow title="Datos simulados" detail="Días inventados para probar la app" onPress={() => onOpen('simulated')} />
       </Card>
       {session ? <Leave session={session} onSession={onSession} /> : <Action title="Entrar" onPress={onLogin} />}
@@ -146,44 +143,6 @@ export function SettingsPageScreen({ page, onBack }: { page: SettingsPage; onBac
     <Screen title="Clima en la pulsera" back={{ label: 'Pulsera', onPress: onBack }}>
       <WeatherCard />
     </Screen>
-  );
-}
-
-/** What the band left on this phone, as a JSON file the person shares where they want; the simulated data stays out. */
-function ExportRow() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const run = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const data = await exportLocal(await openLocalDatabase(DAY_KINDS.band.database));
-      const today = new Date();
-      // The local date: in Cordoba after 21:00 the UTC one is already tomorrow.
-      const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const file = new File(Paths.cache, `fit-tracker-telefono-${date}.json`);
-      file.create({ overwrite: true });
-      await file.write(JSON.stringify(data));
-      log(`Exportación: ${data.minuteMetrics.length} minutos, ${data.sleepSessions.length} noches y ${data.workouts.length} entrenamientos`);
-      // The system's share sheet is the answer: no notice on top of it.
-      await shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Exportar mis datos' });
-    } catch (failure) {
-      log(`Exportación: ${errorText(failure)}`);
-      setError(`No se pudo exportar. ${errorText(failure)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <LinkRow
-        title={busy ? 'Exportando…' : 'Exportar datos del teléfono'}
-        detail="Archivo JSON para guardar o compartir"
-        onPress={() => void run()}
-        disabled={busy}
-      />
-      {error && <InlineError text={error} onRetry={() => void run()} />}
-    </>
   );
 }
 

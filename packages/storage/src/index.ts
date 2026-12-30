@@ -12,6 +12,8 @@ export * from './background-run.ts';
 export * from './readable-error.ts';
 export * from './sleep-stages.ts';
 export * from './coverage.ts';
+export * from './day-summary.ts';
+export * from './period-export.ts';
 export * from './local-export.ts';
 export * from './weather.ts';
 export * from './weather-alerts.ts';

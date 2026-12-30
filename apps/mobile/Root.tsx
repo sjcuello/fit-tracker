@@ -12,6 +12,7 @@ import { Diagnostic } from './App';
 import { BandDetailsScreen } from './BandCard';
 import { startPermanentLink } from './band';
 import { DayScreen } from './DayScreen';
+import { ExportScreen } from './ExportScreen';
 import { History } from './History';
 import { log } from './log';
 import { Login } from './Login';
@@ -47,9 +48,10 @@ const BACK: Partial<Record<Screen, Screen>> = {
   configure: 'device',
   goals: 'me',
   simulated: 'me',
+  export: 'me',
 };
 /** Sub-screens that keep the tabs, with their tab marked. */
-const UNDER: Partial<Record<Screen, Tab>> = { link: 'device', weather: 'device', band: 'device', goals: 'me', simulated: 'me' };
+const UNDER: Partial<Record<Screen, Tab>> = { link: 'device', weather: 'device', band: 'device', goals: 'me', simulated: 'me', export: 'me' };
 
 export default function Root() {
   const system = useColorScheme();
@@ -143,6 +145,8 @@ export default function Root() {
         return <SettingsPageScreen page={screen} onBack={() => setScreen('device')} />;
       case 'goals':
         return <GoalsScreen back={{ me: 'Yo', today: 'Hoy', history: 'Historial' }[goalsFrom]} onBack={() => setScreen(goalsFrom)} />;
+      case 'export':
+        return <ExportScreen onBack={() => setScreen('me')} />;
       case 'band':
         return <BandDetailsScreen onBack={() => setScreen('device')} />;
       case 'diagnostic':

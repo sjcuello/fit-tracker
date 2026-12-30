@@ -17,7 +17,7 @@ import { useTheme } from './theme';
 import { Action, Card, InlineError, Label, Screen, useNotice } from './ui';
 
 /** Name, unit (and how a screen reader says it), the range a person could mean (to catch a typo before it reaches the band), the − / + step and where a new goal starts. */
-const GOALS: Record<GoalKind, { name: string; unit: string; spoken: string; min: number; max: number; step: number; start: number; note?: string }> = {
+export const GOALS: Record<GoalKind, { name: string; unit: string; spoken: string; min: number; max: number; step: number; start: number; note?: string }> = {
   calories: { name: 'Calorías', unit: 'kcal', spoken: 'kilocalorías', min: 10, max: 5_000, step: 10, start: 300, note: 'Anillo de movimiento' },
   exercise: { name: 'Ejercicio', unit: 'min', spoken: 'minutos', min: 1, max: 600, step: 5, start: 30, note: 'Anillo de ejercicio' },
   stand: { name: 'De pie', unit: 'h', spoken: 'horas', min: 1, max: 24, step: 1, start: 12, note: 'Anillo de estar de pie' },
