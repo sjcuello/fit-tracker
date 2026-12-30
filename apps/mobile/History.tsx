@@ -39,7 +39,30 @@ interface DayRow {
   sleep?: number;
   /** Minutes of the workouts that started that day; unknown when one of them has no duration. */
   exercise?: number;
+  stress?: Readings;
+  spo2?: Readings;
 }
+
+/** The band's readings of a span: averages are their sum over their count, never a mean of means. */
+interface Readings {
+  sum: number;
+  count: number;
+  min: number;
+  max: number;
+}
+
+/** The readings of some hours or days together, or undefined when none has any. */
+function readings(parts: ({ sum?: number; count: number; min?: number; max?: number } | undefined)[]): Readings | undefined {
+  const known = parts.flatMap((p) => (p && p.count > 0 ? [p] : []));
+  if (!known.length) return undefined;
+  return {
+    sum: known.reduce((n, p) => n + p.sum!, 0),
+    count: known.reduce((n, p) => n + p.count, 0),
+    min: Math.min(...known.map((p) => p.min!)),
+    max: Math.max(...known.map((p) => p.max!)),
+  };
+}
+const mean = (r?: Readings) => (r ? Math.round(r.sum / r.count) : undefined);
 
 interface WeekRow {
   from: number;
@@ -52,6 +75,8 @@ interface WeekRow {
   steps?: number;
   calories?: number;
   sleep?: number;
+  stress?: Readings;
+  spo2?: Readings;
 }
 
 /** Local midnight `shift` days from today's. */
@@ -95,6 +120,8 @@ async function loadDays(
     const steps = inDay.filter((h) => h.stepMinutes > 0);
     const heart = inDay.filter((h) => h.heartRateMinutes > 0);
     const calories = inDay.filter((h) => h.calories !== undefined);
+    const stress = readings(inDay.map((h) => ({ sum: h.stressSum, count: h.stressCount, min: h.stressMin, max: h.stressMax })));
+    const spo2 = readings(inDay.map((h) => ({ sum: h.spo2Sum, count: h.spo2Count, min: h.spo2Min, max: h.spo2Max })));
     const sleep = Math.max(0, ...nights.filter((n) => n.end_at >= dayStart && n.end_at < end).map((n) => n.end_at - n.start_at));
     const trained = workouts.filter((w) => w.start_at >= dayStart && w.start_at < end);
     const exercise =
@@ -113,6 +140,8 @@ async function loadDays(
         : {}),
       ...(sleep ? { sleep } : {}),
       ...(exercise === undefined ? {} : { exercise }),
+      ...(stress ? { stress } : {}),
+      ...(spo2 ? { spo2 } : {}),
     };
   });
   const periodFrom = midnight(start);
@@ -145,6 +174,8 @@ function toWeeks(rows: DayRow[]): WeekRow[] {
     const steps = averageOf(finished.map((d) => d.steps));
     const calories = averageOf(finished.map((d) => d.calories));
     const sleep = averageOf(days.map((d) => d.sleep));
+    const stress = readings(days.map((d) => d.stress));
+    const spo2 = readings(days.map((d) => d.spo2));
     return {
       from: week[0].from,
       to: week[6].to,
@@ -153,6 +184,8 @@ function toWeeks(rows: DayRow[]): WeekRow[] {
       ...(steps === undefined ? {} : { steps }),
       ...(calories === undefined ? {} : { calories }),
       ...(sleep === undefined ? {} : { sleep }),
+      ...(stress ? { stress } : {}),
+      ...(spo2 ? { spo2 } : {}),
     };
   });
 }
@@ -200,6 +233,8 @@ const lastDay = (to: number) => to - 1;
 interface Column {
   key: number;
   value?: number;
+  /** Where a range starts (SpO2): the column goes from here to `value`. */
+  low?: number;
   /** Below the column: the day of the month, or the week's Monday. */
   below: string;
   /** For the screen reader, with its article: "el lunes 28", "la semana del 21/12". */
@@ -210,33 +245,49 @@ interface Column {
   future: boolean;
 }
 
-/** One column per day or week, oldest first: one without a value is grey (no data, never 0). */
+/**
+ * One column per day or week, oldest first: one without a value is grey (no data, never 0). Columns with `low` are
+ * ranges, on a scale from the lowest to the highest of them with a point of room, as the SpO2 chart in Hoy.
+ */
 function ByDay({ columns, unit, name, format, color }: { columns: Column[]; unit: 'día' | 'semana'; name: string; format: (n: number) => string; color: string }) {
   const { colors } = useTheme();
   const measured = columns.filter((c) => c.value !== undefined);
   const highest = Math.max(1, ...measured.map((c) => c.value!));
   const top = measured.find((c) => c.value === highest);
   const past = columns.filter((c) => !c.future).length;
+  const ranged = measured.some((c) => c.low !== undefined);
+  const lowest = ranged ? Math.min(...measured.map((c) => c.low!)) : 0;
+  const floor = ranged ? lowest - 1 : 0;
+  const ceiling = ranged ? highest + 1 : highest;
+  const y = (v: number) => ((v - floor) / (ceiling - floor)) * CHART_HEIGHT;
+  const summary = !top ? 'sin datos' : ranged ? `de ${format(lowest)} a ${format(highest)}` : `máximo ${format(highest)} ${top.spoken}`;
   return (
     <Card>
-      <View
-        accessible
-        accessibilityLabel={`Gráfico de ${name} por ${unit}: ${top ? `máximo ${format(highest)} ${top.spoken}` : 'sin datos'}, ${measured.length} de ${past} ${unit}s con datos`}
-      >
+      <View accessible accessibilityLabel={`Gráfico de ${name} por ${unit}: ${summary}, ${measured.length} de ${past} ${unit}s con datos`}>
         <View style={styles.chartRow}>
           <View style={styles.scale}>
             <Label size="note" muted>
               {format(highest)}
             </Label>
             <Label size="note" muted>
-              0
+              {ranged ? format(lowest) : 0}
             </Label>
           </View>
           <View style={[styles.chart, { height: CHART_HEIGHT }]}>
             {columns.map((c) => (
               <View key={c.key} style={[styles.column, c.value === undefined && !c.future && { backgroundColor: colors.missing }]}>
                 {c.value !== undefined && (
-                  <View style={[styles.columnBar, { height: (c.value / highest) * CHART_HEIGHT, backgroundColor: color, opacity: c.light ? 0.45 : 1 }]} />
+                  <View
+                    style={[
+                      styles.columnBar,
+                      {
+                        bottom: y(c.low ?? floor),
+                        height: c.low === undefined ? y(c.value) : Math.max(3, y(c.value) - y(c.low)),
+                        backgroundColor: color,
+                        opacity: c.light ? 0.45 : 1,
+                      },
+                    ]}
+                  />
                 )}
               </View>
             ))}
@@ -379,12 +430,19 @@ export function History({ onOpen, onWorkouts, onGoals }: { onOpen: (daysAgo: num
   const skip = before >= 2 ? before : 0;
   const gapLine = before >= 2 && (before === units.length ? 'Sin datos en este período' : `${span(units[0].from, lastDay(units[before - 1].to))}: sin datos`);
 
-  const dayColumns = (value: (d: DayRow) => number | undefined, light: boolean): Column[] =>
+  const dayColumns = (value: (d: DayRow) => number | undefined, light: boolean, low?: (d: DayRow) => number | undefined): Column[] =>
     rows.slice(skip).map((d) => {
       const name = new Date(d.from).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' });
-      return { key: d.from, below: String(new Date(d.from).getDate()), spoken: `el ${name}`, light: light && d.daysAgo === 0, future: d.daysAgo < 0, ...(d.daysAgo >= 0 ? { value: value(d) } : {}) };
+      return {
+        key: d.from,
+        below: String(new Date(d.from).getDate()),
+        spoken: `el ${name}`,
+        light: light && d.daysAgo === 0,
+        future: d.daysAgo < 0,
+        ...(d.daysAgo >= 0 ? { value: value(d), ...(low ? { low: low(d) } : {}) } : {}),
+      };
     });
-  const weekColumns = (value: (w: WeekRow) => number | undefined): Column[] =>
+  const weekColumns = (value: (w: WeekRow) => number | undefined, low?: (w: WeekRow) => number | undefined): Column[] =>
     weeks.slice(skip).map((w) => ({
       key: w.from,
       below: w.offset === 0 ? 'Esta' : shortDate(w.from),
@@ -392,7 +450,12 @@ export function History({ onOpen, onWorkouts, onGoals }: { onOpen: (daysAgo: num
       light: w.offset === 0,
       future: false,
       value: value(w),
+      ...(low ? { low: low(w) } : {}),
     }));
+  // Over every reading of the period, not a mean of the daily ones.
+  const stressAverage = mean(readings(past.map((d) => d.stress)));
+  const spo2Average = mean(readings(past.map((d) => d.spo2)));
+  const averaged = (value?: number, unit = '') => (value === undefined ? 'sin datos' : `promedio ${value}${unit}`);
   const chart = firstWithData !== -1;
 
   return (
@@ -425,6 +488,22 @@ export function History({ onOpen, onWorkouts, onGoals }: { onOpen: (daysAgo: num
             name="sueño"
             format={hm}
             color={colors.sleep}
+          />
+          <SectionHeader title={`${month ? 'Estrés por semana' : 'Estrés por día'} · ${averaged(stressAverage)}`} />
+          <ByDay
+            columns={month ? weekColumns((w) => mean(w.stress)) : dayColumns((d) => mean(d.stress), true)}
+            unit={month ? 'semana' : 'día'}
+            name="estrés"
+            format={String}
+            color={colors.sleep}
+          />
+          <SectionHeader title={`${month ? 'SpO2 por semana' : 'SpO2 por día'}, mínima y máxima · ${averaged(spo2Average, ' %')}`} />
+          <ByDay
+            columns={month ? weekColumns((w) => w.spo2?.max, (w) => w.spo2?.min) : dayColumns((d) => d.spo2?.max, true, (d) => d.spo2?.min)}
+            unit={month ? 'semana' : 'día'}
+            name="SpO2"
+            format={(n) => `${n} %`}
+            color={colors.heart}
           />
         </>
       )}
@@ -479,7 +558,7 @@ const styles = StyleSheet.create({
   spacer: { width: 52 },
   chart: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   column: { flex: 1, marginHorizontal: 1, borderRadius: 3, justifyContent: 'flex-end' },
-  columnBar: { borderRadius: 3 },
+  columnBar: { position: 'absolute', left: 0, right: 0, borderRadius: 3 },
   dates: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   dateLabel: { flex: 1, textAlign: 'center' },
 });
