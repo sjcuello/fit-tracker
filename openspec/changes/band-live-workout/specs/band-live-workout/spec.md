@@ -5,11 +5,19 @@ Avisar en el teléfono, también con la pantalla bloqueada, el ejercicio que se 
 ## ADDED Requirements
 
 ### Requirement: Ejercicio en curso
-Con la conexión permanente activa, cuando la pulsera avisa que empezó un ejercicio, la app MUST mostrar una notificación fija "Ejercicio en curso", con la hora de inicio y el tiempo transcurrido corriendo, también con la pantalla bloqueada y la app en segundo plano. El tiempo MUST correr aunque la app no se ejecute. Un aviso de la pulsera con otro valor MUST solo anotarse en el registro de Diagnóstico, sin notificación.
+La pulsera avisa su estado de uso: "sin poner" al sacársela y "puesta" al ponérsela, y repite "puesta" al empezar un ejercicio. Con la conexión permanente activa, un "puesta" con la pulsera ya puesta MUST mostrar una notificación fija "Ejercicio en curso", con la hora de inicio y el tiempo transcurrido corriendo, también con la pantalla bloqueada y la app en segundo plano. El tiempo MUST correr aunque la app no se ejecute. Un "puesta" justo después de un "sin poner" MUST solo anotarse ("Pulsera: puesta, sin ejercicio"). Un "sin poner" MUST quitar el "Ejercicio en curso" si está a la vista, sin tocar un aviso de terminado. Otro valor MUST solo anotarse en el registro de Diagnóstico, sin notificación.
 
 #### Scenario: Empieza un ejercicio con el teléfono bloqueado
 - **WHEN** Santiago empieza "Otro" en la pulsera a las 16:20 con el teléfono bloqueado y la pantalla apagada
 - **THEN** aparece "Ejercicio en curso · Desde las 16:20" con el tiempo corriendo, sin abrir la app
+
+#### Scenario: Ponerse la pulsera sin ejercicio
+- **WHEN** Santiago se saca la pulsera a las 18:03 y se la vuelve a poner a las 18:07, sin empezar un ejercicio
+- **THEN** no aparece "Ejercicio en curso", y el registro dice que se la sacó y que se la puso
+
+#### Scenario: Sacarse la pulsera con un "en curso" a la vista
+- **WHEN** hay un "Ejercicio en curso" en el teléfono y Santiago se saca la pulsera
+- **THEN** la notificación desaparece y el registro dice "ejercicio en curso quitado"
 
 #### Scenario: Otro aviso de estado de uso
 - **WHEN** la pulsera manda el aviso de estado de uso con un valor que no es el de inicio

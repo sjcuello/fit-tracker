@@ -258,6 +258,15 @@ class HuaweiBleModule : Module() {
       true
     }
 
+    /** Removes the "in progress" notification if it is showing (the band came off); a summary stays. */
+    Function("cancelWorkoutInProgress") {
+      val context = appContext.reactContext ?: throw BleException("No context")
+      val manager = context.getSystemService(NotificationManager::class.java)
+      val ongoing = manager.activeNotifications.any { it.id == WORKOUT_NOTIFICATION_ID && it.isOngoing }
+      if (ongoing) manager.cancel(WORKOUT_NOTIFICATION_ID)
+      ongoing
+    }
+
     Function("stopKeepAlive") {
       stopWatchingMusic()
       appContext.reactContext?.let { it.stopService(Intent(it, BandLinkService::class.java)) }

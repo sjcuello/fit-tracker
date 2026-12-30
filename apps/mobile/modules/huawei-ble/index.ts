@@ -28,6 +28,8 @@ declare class HuaweiBleModule extends NativeModule<Events> {
   stopKeepAlive(): void;
   /** In progress with a chronometer from startMs, or (without it) the finished summary; false if notifications are off. */
   workoutNotification(title: string, text: string, startMs?: number): boolean;
+  /** Removes the "in progress" notification if it shows; true when it did. A finished summary stays. */
+  cancelWorkoutInProgress(): boolean;
   /** Prototype (band-live-link): an Android media key code (KeyEvent.KEYCODE_MEDIA_*) to the app that plays. */
   mediaKey(keyCode: number): void;
   setMusicVolume(volume: number): void;

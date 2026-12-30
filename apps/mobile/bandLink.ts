@@ -95,6 +95,9 @@ function readWithBand(address: string, weather: WeatherReport | undefined): Prom
 let holding: { stop: () => Promise<void>; wake: () => void } | undefined;
 let held: { link: HuaweiLink; caps: Capabilities; address: string } | undefined;
 let heldReading: Promise<BandReading> | undefined;
+// ponytail: the last wear status lives in memory; after the app restarts, putting the band on before it is ever taken
+// off shows "in progress" once. Store it if that happens often.
+let wearState: number | undefined;
 
 export const isHolding = () => holding !== undefined;
 /** True while the permanent link has the band connected and set up. */
@@ -217,9 +220,14 @@ function startHolding(address: string): void {
           const stopWorkouts = link.onUnsolicited((m) => {
             if (m.kind !== 'tlv') return;
             if (m.serviceId === DEVICE_CONFIG_SERVICE_ID && m.commandId === 0x3d) {
+              // The wear status (WearStatus): 01 off, 02 on. Starting a workout sends 02 again while worn, so 02 right
+              // after 01 is the band put on, not a workout (band-live-workout 4.4, 30/12).
               const state = m.tlv.find((e) => e.tag === 0x01)?.value.at(-1);
-              // ponytail: 02 = workout started, seen once; Gadgetbridge calls it WearStatus, so other values are only logged.
+              const before = wearState;
+              wearState = state;
+              if (state === 0x01) return log(`Pulsera: sin poner (01/3d)${HuaweiBle.cancelWorkoutInProgress() ? ', ejercicio en curso quitado' : ''}`);
               if (state !== 0x02) return log(`Pulsera: estado ${state ?? '—'} (01/3d)`);
+              if (before === 0x01) return log('Pulsera: puesta (01/3d), sin ejercicio');
               const shown = HuaweiBle.workoutNotification('Ejercicio en curso', `Desde las ${new Date().toTimeString().slice(0, 5)}`, Date.now());
               log(`Ejercicio empezado${shown ? '' : ': sin permiso de notificaciones'}`);
             } else if (m.serviceId === 0x07 && m.commandId === 0x0f) {
