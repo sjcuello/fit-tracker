@@ -31,6 +31,7 @@ import {
   discoverCapabilities,
   downloadFile,
   generateDeviceUuid,
+  HuaweiCodecError,
   PRODUCT_INFO_COMMAND_ID,
   parseProductInfo,
   parseRri,
@@ -172,7 +173,16 @@ async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: numb
   try {
     const numbers = parseWorkoutCount(await ask(WORKOUT_COUNT_ID, workoutCountRequest(await windowStart(db, id, 'workouts', now), now)));
     const workouts = [];
-    for (const { number } of numbers) workouts.push(parseWorkoutTotals(await ask(WORKOUT_TOTALS_ID, workoutTotalsRequest(number))));
+    for (const { number } of numbers) {
+      try {
+        workouts.push(parseWorkoutTotals(await ask(WORKOUT_TOTALS_ID, workoutTotalsRequest(number))));
+      } catch (failure) {
+        // The band may refuse one workout's totals (status 123001 seen on 30/12); the rest still count. A timeout or a
+        // lost link still stops the reading.
+        if (!(failure instanceof HuaweiCodecError && failure.code === 'COMMAND_REJECTED')) throw failure;
+        log(`Entrenamiento ${number} sin leer: ${errorText(failure)}`);
+      }
+    }
     const saved = await saveWorkouts(db, id, workouts, now);
     log(`Entrenamientos: ${workouts.length} en la pulsera, ${saved} nuevos o cambiados`);
     return workouts;

@@ -1,6 +1,6 @@
 # ADR 0015 — Health Connect (y más adelante Apple Salud) como destino de los datos
 
-- **Estado**: propuesto (2026-12-30). Santiago aprobó el alcance y las dependencias; queda aceptado al cerrar la iteración 1 del change `health-connect-workouts`.
+- **Estado**: aceptado (2026-12-30). Propuesto el mismo día; aceptado al cerrar la prueba física de la iteración 1 (tarea 1.10 de `health-connect-workouts`, change `health-connect-accept`): un entrenamiento nuevo llegó a Health Connect con el teléfono bloqueado y la pantalla apagada.
 - **Contexto**:
   - El maestro §53 deja "integración con Strava/Health Connect/HealthKit como destino" fuera del MVP, "solo si hay necesidad real". El §260 solo contempla Health Connect/HealthKit como fuente alternativa.
   - Santiago pidió (2026-12-30) que los entrenamientos y el resto de los datos de la pulsera lleguen a Google Health y a otras apps, como hacen Garmin y Gadgetbridge. Pidió también exportar todo lo posible, con el historial completo, y aceptó que esas apps copien los datos a sus nubes.
