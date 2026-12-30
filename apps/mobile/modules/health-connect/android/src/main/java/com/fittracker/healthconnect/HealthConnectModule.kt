@@ -13,6 +13,7 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -38,6 +39,7 @@ private val PERMISSIONS = mapOf(
   "heart_rate" to HealthPermission.getWritePermission(HeartRateRecord::class),
   "distance" to HealthPermission.getWritePermission(DistanceRecord::class),
   "active_calories" to HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
+  "steps" to HealthPermission.getWritePermission(StepsRecord::class),
 )
 
 private fun typesOf(granted: Set<String>) = PERMISSIONS.filterValues { it in granted }.keys.toList()
@@ -47,6 +49,7 @@ private val RECORD_CLASSES: Map<String, KClass<out Record>> = mapOf(
   "heart_rate" to HeartRateRecord::class,
   "distance" to DistanceRecord::class,
   "active_calories" to ActiveCaloriesBurnedRecord::class,
+  "steps" to StepsRecord::class,
 )
 
 private val BAND = Device(type = Device.TYPE_FITNESS_BAND, manufacturer = "Huawei", model = "Band 10")
@@ -112,8 +115,9 @@ private fun toRecord(r: Map<String, Any?>): Record {
   val endOffset = ZONE.rules.getOffset(end)
   val id = r["id"] as String
   val version = (r["version"] as Number).toLong()
-  // Workouts are started on the band: actively recorded by it.
-  val metadata = Metadata.activelyRecorded(BAND, id, version)
+  // Workouts are started on the band: actively recorded by it; the day's slots are recorded on their own.
+  val metadata = if (r["kind"] == "workout" || r["kind"] == "workout-hr") Metadata.activelyRecorded(BAND, id, version)
+  else Metadata.autoRecorded(BAND, id, version)
   return when (r["kind"]) {
     "workout" -> ExerciseSessionRecord(
       startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
@@ -126,11 +130,15 @@ private fun toRecord(r: Map<String, Any?>): Record {
         HeartRateRecord.Sample(instant(sample["time"]), (sample["bpm"] as Number).toLong())
       },
     )
-    "workout-kcal" -> ActiveCaloriesBurnedRecord(
+    "steps15" -> StepsRecord(
+      startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
+      count = (r["count"] as Number).toLong(),
+    )
+    "kcal15" -> ActiveCaloriesBurnedRecord(
       startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
       energy = Energy.kilocalories((r["kcal"] as Number).toDouble()),
     )
-    "workout-distance" -> DistanceRecord(
+    "distance15" -> DistanceRecord(
       startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
       distance = Length.meters((r["meters"] as Number).toDouble()),
     )
@@ -172,15 +180,17 @@ class HealthConnectModule : Module() {
     }
 
     AsyncFunction("requestTypes") Coroutine { types: List<String> ->
-      val wanted = types.mapNotNull(PERMISSIONS::get).toHashSet()
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      // Only what is missing: Health Connect closes its screen when any permission asked for is user-fixed, even a
+      // granted one.
+      val wanted = (types.mapNotNull(PERMISSIONS::get) - client.permissionController.getGrantedPermissions()).toHashSet()
+      if (wanted.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         // From Android 14 they are runtime permissions: the contract would go through requestPermissions, whose answer
         // never reaches Expo's activity results, so ask through Expo's permissions service instead.
         val service = appContext.permissions ?: throw CodedException("No permissions service")
         suspendCancellableCoroutine<Unit> { done ->
           service.askForPermissions({ if (done.isActive) done.resume(Unit) }, *wanted.toTypedArray())
         }
-      } else {
+      } else if (wanted.isNotEmpty()) {
         withContext(Dispatchers.Main) { permissions.launch(wanted) }
       }
       typesOf(client.permissionController.getGrantedPermissions())
@@ -206,6 +216,11 @@ class HealthConnectModule : Module() {
     }
 
     /** Deletes every record of these types written by this app; Health Connect never lets it touch other apps' data. */
+    AsyncFunction("removeIds") Coroutine { type: String, ids: List<String> ->
+      val record = RECORD_CLASSES[type] ?: throw CodedException("Unknown type $type")
+      client.deleteRecords(record, recordIdsList = emptyList(), clientRecordIdsList = ids)
+    }
+
     AsyncFunction("removeOurs") Coroutine { types: List<String> ->
       for (type in types) RECORD_CLASSES[type]?.let { client.deleteRecords(it, TimeRangeFilter.after(Instant.EPOCH)) }
     }

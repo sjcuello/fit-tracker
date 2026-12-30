@@ -10,8 +10,8 @@ import { readSetting, writeSetting } from './weather';
 
 const ENABLED_KEY = 'health.enabled';
 const LAST_KEY = 'health.last';
-/** What iteration 1 writes. */
-export const HEALTH_TYPES: readonly HealthType[] = ['exercise', 'heart_rate', 'active_calories', 'distance'];
+/** What is written up to iteration 2: workouts and the day's activity. */
+export const HEALTH_TYPES: readonly HealthType[] = ['exercise', 'heart_rate', 'steps', 'active_calories', 'distance'];
 
 /** The last run, for the screen's status line. */
 export interface HealthRun {
@@ -19,7 +19,7 @@ export interface HealthRun {
   at: number;
   written: number;
   rejected: number;
-  /** Workouts still to send: the history continues on the next reading. */
+  /** Records still to send: the history continues on the next reading. */
   remaining: number;
   /** The whole run failed; the raw error is in Diagnóstico. */
   failed: boolean;

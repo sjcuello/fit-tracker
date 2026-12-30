@@ -101,6 +101,13 @@ Lo que cambie durante la corrida tiene `received_at > snapshot` y entra en la si
 - El desfase de cada registro sale de `America/Argentina/Cordoba` en ese instante. En el sueño sale de `sleep_sessions.timezone`.
 - Un tramo se escribe solo si tiene al menos un minuto con dato de esa métrica: ausente no es 0.
 - Las calorías por minuto se dividen por 1000 (cal → kcal).
+- Health Connect exige al menos 1 paso por registro: un tramo de 0 pasos no lleva registro de pasos. En el total del día no cambia nada.
+
+Resultado de la iteración 2 (30/12):
+
+- Cada fuente (`workouts`, `minutes`) tiene su estado y sus tipos. Un tipo nuevo reinicia solo su fuente: dar pasos reenvía los tramos, no los entrenamientos.
+- Los `workout-kcal` y `workout-distance` de la iteración 1 se borran por `clientRecordId` una sola vez, por tipo, cuando ese tipo tiene permiso. Lo pendiente queda en `health.export.cleanup`.
+- Health Connect cierra su pantalla de permisos si **alguno** de los pedidos está fijado por el usuario (`USER_FIXED`), aunque ya esté concedido. Por eso `requestTypes` pide solo los que faltan.
 
 ### 7. Paso de la iteración 1 a la 2 y a la 3: una sola fuente por métrica
 

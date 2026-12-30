@@ -214,7 +214,7 @@ La app MUST escribir la actividad de todo el día en tramos de 15 min, a partir 
 - kcal activas (las calorías por minuto vienen en cal y se pasan a kcal, `device_estimate`);
 - distancia en metros (`device_estimate`; la suma por minuto da 3 % más que el total del día de la pulsera, ver `DEVICE_CAPABILITIES.md`).
 
-Un tramo sin ningún minuto con dato MUST NOT escribirse. Desde esta iteración, kcal y distancia MUST salir solo de los tramos del día. Las kcal y la distancia por entrenamiento de la iteración 1 MUST quitarse de Health Connect, para que el total del día no cuente dos veces los minutos del entrenamiento.
+Un tramo sin ningún minuto con dato MUST NOT escribirse. Un tramo de 0 pasos MUST NOT tener registro de pasos, porque Health Connect no acepta un registro de pasos con 0; un 0 medido de kcal o de distancia sí se escribe. Desde esta iteración, kcal y distancia MUST salir solo de los tramos del día. Las kcal y la distancia por entrenamiento de la iteración 1 MUST quitarse de Health Connect, para que el total del día no cuente dos veces los minutos del entrenamiento.
 
 #### Scenario: Pasos de un día
 - **WHEN** la pulsera registró 5.570 pasos en el día

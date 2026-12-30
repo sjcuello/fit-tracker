@@ -90,22 +90,24 @@
 
 ## 2. Iteración 2: actividad del día
 
-- [ ] 2.1 Agregar a `healthExport.ts` los registros `steps15`, `kcal15` y `distance15` desde `minute_metrics`:
+- [x] 2.1 Agregar a `healthExport.ts` los registros `steps15`, `kcal15` y `distance15` desde `minute_metrics`:
   - tramos de 15 min alineados en UTC;
   - suma de deltas;
   - cal → kcal;
   - un tramo sin datos no se escribe.
 
   Verificar con tests: un día sintético con 5.570 pasos suma 5.570 en los tramos; 208.000 cal dan 208 kcal; una hora sin minutos no produce registros
-- [ ] 2.2 Implementar el paso desde la iteración 1: subir `generation` de la fuente `minutes`, poner `done = 0` y, una sola vez, `removeOurs` por `clientRecordId` de los `workout-kcal` y `workout-distance` ya escritos, que dejan de generarse. Verificar con un test contra un puerto falso: después de la transición no queda ningún `workout-kcal` ni `workout-distance`, y las sesiones siguen
-- [ ] 2.3 Agregar `WRITE_STEPS` al manifest y `StepsRecord` en Kotlin (`autoRecorded`), y pedir el permiso nuevo desde la pantalla. Verificar: `pnpm install:phone` compila y el manifest fusionado tiene `WRITE_STEPS`
+- [x] 2.2 Implementar el paso desde la iteración 1: subir `generation` de la fuente `minutes`, poner `done = 0` y, una sola vez, `removeOurs` por `clientRecordId` de los `workout-kcal` y `workout-distance` ya escritos, que dejan de generarse. Verificar con un test contra un puerto falso: después de la transición no queda ningún `workout-kcal` ni `workout-distance`, y las sesiones siguen
+- [x] 2.3 Agregar `WRITE_STEPS` al manifest y `StepsRecord` en Kotlin (`autoRecorded`), y pedir el permiso nuevo desde la pantalla. Verificar: `pnpm install:phone` compila y el manifest fusionado tiene `WRITE_STEPS`
 - [ ] 2.4 **Física (moto g84), `blocked/unverified` hasta hacerla.**
   - los pasos de esta app en Health Connect para un día completo coinciden con la app y con la pulsera;
   - las kcal del día son la suma de los tramos, sin sumar aparte las del entrenamiento (comparar el total de Google Health con la app);
   - la hora de carga queda sin registros.
 
   Anotar en `docs/DEVICE_CAPABILITIES.md`
-- [ ] 2.5 Actualizar `docs/DEVICE_CAPABILITIES.md` y `docs/PROGRESS.md`. Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real. Dejar el mensaje de commit listo
+
+  30/12, parcial: el permiso de pasos se pidió solo y se concedió; la primera corrida borró los kcal y distancia por entrenamiento y escribió 734 tramos de kcal y distancia; al dar pasos, 1.045 registros. Falta comparar los pasos y las kcal de un día completo con la app (el teléfono se desconectó de adb durante la comparación)
+- [x] 2.5 Actualizar `docs/DEVICE_CAPABILITIES.md` y `docs/PROGRESS.md`. Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real. Dejar el mensaje de commit listo
 
 ## 3. Iteración 3: FC y SpO₂ del día
 

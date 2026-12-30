@@ -19,12 +19,13 @@ const SETTINGS_ACTION =
 const NAMES: Record<HealthType, string> = {
   exercise: 'ejercicio',
   heart_rate: 'frecuencia cardíaca',
+  steps: 'pasos',
   active_calories: 'calorías activas',
   distance: 'distancia',
 };
 
 export const POLICY = [
-  'Con esto encendido, la app copia a Health Connect, en este teléfono, lo que midió tu pulsera: tus entrenamientos con su frecuencia cardíaca, calorías y distancia.',
+  'Con esto encendido, la app copia a Health Connect, en este teléfono, lo que midió tu pulsera: tus entrenamientos con su frecuencia cardíaca, y los pasos, las calorías activas y la distancia de todo el día.',
   'Las apps que autorices en Health Connect (por ejemplo Google Health o Strava), y el backup de Health Connect si lo activaste, pueden copiar esos datos a sus nubes, fuera del control de esta app.',
   'Apagarlo no borra lo ya copiado. "Quitar de Health Connect" borra solo lo que escribió esta app, no las copias que otras apps ya hayan tomado.',
   'La app solo escribe: no lee nada de Health Connect.',
@@ -89,6 +90,11 @@ export function HealthConnectScreen({ onBack }: { onBack: () => void }) {
     // Undefined while another run is going: keep showing the last one.
     setRun((await exportHealth(band.id)) ?? (await lastHealthRun()));
     setSending(false);
+  };
+
+  /** A type granted now sends its history right away. */
+  const askAndSend = async () => {
+    if ((await ask()).length) await send();
   };
 
   const turnOn = async () => {
@@ -167,7 +173,7 @@ export function HealthConnectScreen({ onBack }: { onBack: () => void }) {
         )}
         {on && !sending && !!run?.remaining && (
           <Label size="note" muted>
-            Enviando historial: {plural(run.remaining, 'entrenamiento falta', 'entrenamientos faltan')}, sigue en la próxima lectura.
+            Enviando historial: {plural(run.remaining, 'registro falta', 'registros faltan')}, sigue en la próxima lectura.
           </Label>
         )}
         {on && missing.length > 0 && (
@@ -181,7 +187,7 @@ export function HealthConnectScreen({ onBack }: { onBack: () => void }) {
                 <Action kind="secondary" title="Abrir Health Connect" onPress={() => void Linking.sendIntent(SETTINGS_ACTION)} />
               </>
             ) : (
-              <Action kind="secondary" title={busy ? 'Pidiendo…' : 'Pedir permisos'} onPress={() => void ask()} disabled={busy} />
+              <Action kind="secondary" title={busy ? 'Pidiendo…' : 'Pedir permisos'} onPress={() => void askAndSend()} disabled={busy} />
             )}
           </>
         )}
