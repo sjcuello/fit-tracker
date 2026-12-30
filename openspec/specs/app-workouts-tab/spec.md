@@ -169,7 +169,7 @@ Dentro del detalle desplegado de un entrenamiento, la línea "FC por minuto" MUS
 
 ### Requirement: Minutos de intensidad de la semana
 
-Debajo del resumen de la semana elegida, la pantalla MUST mostrar "Minutos de intensidad: N" (el equivalente) y "La OMS sugiere 150 por semana" como dato, sin metas, barras de progreso, rachas ni premios.
+Debajo del resumen de la semana elegida, la pantalla MUST mostrar "Minutos de intensidad: N" (el equivalente) y "La OMS sugiere 150 por semana" como dato, sin metas, barras de progreso ni premios.
 - Hay un plegable "¿Cómo se calcula?", cerrado al abrir la pantalla.
 - El plegable MUST decir:
   - los moderados y los vigorosos, con los lpm de cada umbral;
@@ -191,7 +191,7 @@ Debajo del resumen de la semana elegida, la pantalla MUST mostrar "Minutos de in
 
 ### Requirement: Comparar con los propios entrenamientos
 
-En el detalle de cada entrenamiento con duración y tipo, la pantalla MUST compararlo por duración con los entrenamientos anteriores del mismo tipo (mismo `activity_code`, inicio anterior, con duración) de todo lo guardado en el teléfono: "Primer entrenamiento de este tipo" si no hay anteriores; "El más largo de este tipo hasta ahora (N en total)" si dura más que todos; si no, "X min más que tu promedio de este tipo (N anteriores)" o "X min menos…". Un entrenamiento sin duración o sin tipo MUST NOT compararse. Sin medallas, rachas ni premios.
+En el detalle de cada entrenamiento con duración y tipo, la pantalla MUST compararlo por duración con los entrenamientos anteriores del mismo tipo (mismo `activity_code`, inicio anterior, con duración) de todo lo guardado en el teléfono: "Primer entrenamiento de este tipo" si no hay anteriores; "El más largo de este tipo hasta ahora (N en total)" si dura más que todos; si no, "X min más que tu promedio de este tipo (N anteriores)" o "X min menos…". Un entrenamiento sin duración o sin tipo MUST NOT compararse. Sin medallas ni premios.
 
 #### Scenario: Primero de su tipo
 - **WHEN** las pesas del 22/12 son el primer levantamiento de pesas guardado

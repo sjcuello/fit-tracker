@@ -1,7 +1,7 @@
 # today-screen Specification
 
 ## Purpose
-Cómo se ordena Hoy en la app: un encabezado compacto, el resumen del día en seis casillas, el detalle por grupos y la tabla por hora plegada.
+Cómo se ordena Hoy en la app: un encabezado compacto, los objetivos de hoy en donas, el detalle por grupos con sus gráficos y la tabla por hora plegada.
 
 ## Requirements
 
@@ -33,14 +33,6 @@ Deslizar hacia abajo MUST seguir actualizando. Si la lectura automática encuent
 - **WHEN** toca la fecha
 - **THEN** ve el mes con los días sin datos y los futuros apagados, y tocar un día lo muestra y cierra el calendario
 
-### Requirement: Resumen del día
-
-Debajo del encabezado, Hoy MUST mostrar 6 casillas: pasos, sueño (con el puntaje), FC mínima–máxima, calorías, estrés y SpO2. Tocar una casilla MUST llevar el scroll a su grupo. Un valor ausente MUST verse "—" y MUST NOT verse como 0.
-
-#### Scenario: Día sin SpO2
-- **WHEN** el día no tiene mediciones de SpO2
-- **THEN** la casilla de SpO2 dice "—"
-
 ### Requirement: Detalle por grupos
 
 El detalle MUST quedar en tres grupos con encabezado:
@@ -56,7 +48,7 @@ Cada ejercicio MUST abrir la pestaña Ejercicio. La tabla por hora MUST quedar p
 
 ### Requirement: Objetivos de hoy
 
-Arriba de las casillas, solo en el día de hoy, Hoy MUST mostrar los objetivos.
+Debajo del encabezado y arriba de los grupos, solo en el día de hoy, Hoy MUST mostrar los objetivos. Hoy MUST NOT mostrar casillas de resumen.
 
 - **Calorías y pasos:** MUST verse en dos donas lado a lado, cada una con lo hecho en el centro y "de <objetivo> <unidad>" debajo. Si falta el dato del día, la dona MUST quedar gris con "—", nunca 0.
 - **Ejercicio y de pie:** MUST NOT mostrarse en Hoy. La pulsera no manda su avance y, solos, no suman (Santiago, 29/12). Se ven en Objetivos.
@@ -70,7 +62,7 @@ Arriba de las casillas, solo en el día de hoy, Hoy MUST mostrar los objetivos.
 
 #### Scenario: Otro día
 - **WHEN** Hoy muestra un día pasado
-- **THEN** no hay objetivos
+- **THEN** no hay objetivos y Actividad queda debajo del encabezado
 
 #### Scenario: Abrir y volver
 - **WHEN** Santiago toca la tarjeta y después el botón atrás
