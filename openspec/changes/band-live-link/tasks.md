@@ -22,9 +22,9 @@
 - [ ] 2.7 Con la app cerrada desde recientes: qué pasa con la conexión
 - [x] 2.8 Decidido por Santiago (2026-12-29): queda, por defecto, con un interruptor en Ajustes para volver a la conexión por lectura (ADR 0014). 2.5–2.7 se miden con la versión real (sección 4)
 
-## 3. Clima tras vincular (si se aprueba)
+## 3. Clima tras vincular (aprobado por Santiago el 30/12)
 
-- [ ] 3.1 Mandar el clima al final de "Vincular la pulsera"
+- [x] 3.1 Mandar el clima al final de "Vincular la pulsera". `bindBand` olvida el último envío (`forgetWeatherPush`) antes de soltar la pulsera, así la primera lectura que sigue lo manda aunque el último envío sea reciente (si el clima está encendido). `blocked/unverified` en el teléfono: se ve al vincular la pulsera de Meli (`band-setup-ux` 3.2), buscando "Clima enviado" en el registro después de "Vincular la pulsera"
 
 ## 4. Conexión permanente por defecto (ADR 0014)
 

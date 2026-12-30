@@ -6,7 +6,7 @@
 - [x] 1.4 README y ADR 0013
 - [x] 1.6 LaunchAgent semanal (`pnpm db:backup:railway:weekly`, domingos 12:00, a `~/Backups/fit-tracker`, 8 semanas): el comando vive en el plist porque macOS no deja a launchd leer `~/Documents`; instalado y corrido con `launchctl kickstart` (salida 0) y la copia restaurada en PostgreSQL 18 con las 12 tablas iguales (2026-12-28)
 - [ ] 1.7 Ver en `~/Backups/fit-tracker/backup.log` la primera corrida programada (domingo 3/1)
-- [ ] 1.5 `pnpm db:restore:check` con una copia local (sin verificar: los contenedores de la Mac están apagados)
+- [x] 1.5 `pnpm db:restore:check` con una copia local. Hecho el 30/12: copia nueva con `pnpm db:backup:local`, restaurada en un PostgreSQL descartable con las mismas filas en las 12 tablas
 
 ## 2. Railway
 

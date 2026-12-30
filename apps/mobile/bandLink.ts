@@ -6,7 +6,7 @@ import { errorText, type BandReading } from '@fit-tracker/storage';
 import { readSetting, writeSetting } from './localDatabase';
 import { AUTOMATIC_KEY, answerBandRequests, authTokenKey, bandDevice, hasPermissions, openSession, pairedBand, readOnLink, reportPairing, requestPermissions, saveGoals, setupNow } from './band';
 import { log } from './log';
-import { fetchWeather, pushWeather, weatherIfDue } from './weather';
+import { fetchWeather, forgetWeatherPush, pushWeather, weatherIfDue } from './weather';
 import { checkAlerts } from './weatherAlerts';
 import { HuaweiBle, androidBleTransport, nativeCipher, nativeRandomBytes, secureStore } from './modules/huawei-ble';
 
@@ -40,7 +40,13 @@ async function connectAndRun<T>(address: string, step: (link: HuaweiLink, mtu: n
 }
 
 /** Pairs a band that was just reset by hand: the person accepts on the band within 30 s. */
-export const bindBand = (address: string) => withBand(address, (link) => openSession(link, address, true));
+export const bindBand = (address: string) =>
+  withBand(address, async (link) => {
+    const caps = await openSession(link, address, true);
+    // Before the permanent link comes back, so its first reading already sends the weather (band-live-link 3.1).
+    await forgetWeatherPush();
+    return caps;
+  });
 
 /**
  * Local only (change band-unpair): deletes the session key, so the app stops reading the band. The device row stays,

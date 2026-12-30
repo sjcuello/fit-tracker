@@ -37,6 +37,8 @@ export const weatherEnabled = async () => (await readSetting<boolean>(ENABLED_KE
 export const setWeatherEnabled = (on: boolean) => writeSetting(ENABLED_KEY, on);
 export const storedLocation = () => readSetting<StoredLocation>(LOCATION_KEY);
 export const lastWeatherPush = () => readSetting<WeatherPush>(LAST_PUSH_KEY);
+/** A band just reset has no forecast: the next reading sends it, however recent the last push was. */
+export const forgetWeatherPush = () => writeSetting(LAST_PUSH_KEY, null);
 
 /**
  * Only with the app open (no background location): on start and from "Actualizar ubicación". With ask=false it
