@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
-import { storedSession, type Session } from './api';
+import { profile, storedSession, type Session } from './api';
 import { Diagnostic } from './App';
 import { BandDetailsScreen } from './BandCard';
 import { startPermanentLink } from './band';
@@ -21,7 +21,7 @@ import { DeviceTab, MeTab, SettingsPageScreen, type SettingsTarget } from './Set
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { NoticeHost } from './ui';
-import { refreshLocation, weatherEnabled } from './weather';
+import { BIRTH_YEAR_KEY, refreshLocation, weatherEnabled, writeSetting } from './weather';
 
 type Tab = 'today' | 'history' | 'workouts' | 'device' | 'me';
 type Screen = Tab | 'login' | SettingsTarget;
@@ -64,6 +64,13 @@ export default function Root() {
   const pullTheme = (current?: Session) => {
     if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${errorText(failure)}`));
   };
+
+  /** The birth year on the phone follows the account that just logged in; absent until read, never the previous one's. */
+  const pullBirthYear = (current: Session) =>
+    writeSetting(BIRTH_YEAR_KEY, null)
+      .then(() => profile(current))
+      .then((p) => writeSetting(BIRTH_YEAR_KEY, p.birthYear))
+      .catch((failure: unknown) => log(`Perfil: ${errorText(failure)}`));
 
   useEffect(() => {
     storedTheme().then(setThemeState, () => undefined);
@@ -121,11 +128,11 @@ export default function Root() {
         return (
           <Login
             onDone={(opened) => {
-              if (opened) {
-                setSession(opened);
-                pullTheme(opened);
-              }
-              setScreen('today');
+              if (!opened) return setScreen('today');
+              setSession(opened);
+              pullTheme(opened);
+              // Hoy reads the birth year when it opens, so it waits for this account's.
+              void pullBirthYear(opened).finally(() => setScreen('today'));
             }}
           />
         );
