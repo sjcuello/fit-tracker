@@ -42,8 +42,9 @@ export async function exportHealth(deviceId: string): Promise<HealthRun | undefi
     for (const { id, reason } of result.rejected) log(`Health Connect rechazó ${id}: ${reason}`, { error: true });
     if (result.failure) log(`Health Connect: envío cortado (${errorText(result.failure)}), sigue en la próxima lectura`, { error: true });
     const run = { at: Date.now(), written: result.written, rejected: result.rejected.length, remaining: result.remaining, failed: !!result.failure };
-    // A run with nothing new keeps the last one that wrote, for the status line.
-    if (!run.written && !run.rejected && !run.failed) return (await lastHealthRun()) ?? run;
+    // A run with nothing new keeps the last one that wrote, for the status line; never a stale failure.
+    const last = await lastHealthRun();
+    if (!run.written && !run.rejected && !run.failed && last && !last.failed) return last;
     log(`Health Connect: ${run.written} registros escritos, ${run.rejected} rechazados`);
     await writeSetting(LAST_KEY, run);
     return run;
@@ -59,9 +60,10 @@ export async function exportHealth(deviceId: string): Promise<HealthRun | undefi
 
 /** Deletes what this app wrote, turns the copy off and sets the progress back to zero. Phone and server data stay. */
 export async function removeFromHealth(): Promise<void> {
+  // Off first, so a reading that starts meanwhile does not write again after the delete.
+  await setHealthEnabled(false);
   const granted = await HealthConnect.grantedTypes();
   await HealthConnect.removeOurs(granted);
-  await setHealthEnabled(false);
   await resetHealthExport(await openLocalDatabase());
   await writeSetting(LAST_KEY, null);
   log(`Health Connect: quitado lo escrito por esta app (${granted.join(', ') || 'sin permisos'})`);

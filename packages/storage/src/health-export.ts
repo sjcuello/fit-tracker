@@ -44,7 +44,7 @@ export interface HealthPort {
 }
 
 /** Per source in local_settings. Rows with done < received_at ≤ snapshot and a start after `after` are still to send. */
-export interface ExportState {
+interface ExportState {
   done: number;
   snapshot: number | null;
   /** Start of the last workout of the last accepted batch; -1 before the first. */

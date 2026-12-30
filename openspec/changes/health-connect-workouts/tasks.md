@@ -20,8 +20,8 @@
   - el enlace de la política abre la app.
 
   Anotar el resultado en `docs/DEVICE_CAPABILITIES.md`. Si la pantalla de permisos no aparece, frenar el change y avisar a Santiago. Queda `blocked/unverified` hasta hacerlo
-- [ ] 1.4 `healthActivity(code)` en `packages/contracts` (junto a `workoutName`), con la tabla neutra tomada de Gadgetbridge (decisión 10). Verificar: `pnpm --filter @fit-tracker/contracts test` pasa con casos 2 → `walking`, 140 → `strength_training`, 224 → `other`, 250 → `other` y `undefined` → `other`
-- [ ] 1.5 Armar los registros de entrenamiento en `packages/storage` (nuevo `healthExport.ts`):
+- [x] 1.4 `healthActivity(code)` en `packages/contracts` (junto a `workoutName`), con la tabla neutra tomada de Gadgetbridge (decisión 10). Verificar: `pnpm --filter @fit-tracker/contracts test` pasa con casos 2 → `walking`, 140 → `strength_training`, 224 → `other`, 250 → `other` y `undefined` → `other`
+- [x] 1.5 Armar los registros de entrenamiento en `packages/storage` (nuevo `healthExport.ts`):
   - sesión con título `workoutName`;
   - `workout-hr` con las muestras por minuto de la ventana;
   - `workout-kcal`, `workout-distance`;
@@ -36,26 +36,26 @@
   - un entrenamiento `simulator` no produce nada;
   - la misma fila da la misma versión dos veces;
   - una corrección da una versión mayor
-- [ ] 1.6 Agregar a `healthExport.ts` el estado `{ done, snapshot, after }` en `local_settings`, las tandas de ≤ 1000 registros y la reanudación (decisión 5), contra un puerto falso. Verificar con tests:
+- [x] 1.6 Agregar a `healthExport.ts` el estado `{ done, snapshot, after }` en `local_settings`, las tandas de ≤ 1000 registros y la reanudación (decisión 5), contra un puerto falso. Verificar con tests:
   - 1.200 registros salen en tandas de 1000 y 200;
   - un rechazo por límite deja `after` en la última tanda aceptada y la corrida siguiente sigue desde ahí sin reenviar;
   - un registro rechazado no frena los demás y queda contado;
   - una corrida sin cambios no llama a `write`;
   - `done = 0` reenvía todo
-- [ ] 1.7 Implementar en Kotlin `write` y `removeOurs` para los cuatro tipos:
+- [x] 1.7 Implementar en Kotlin `write` y `removeOurs` para los cuatro tipos:
   - traducción neutra → `ExerciseSessionRecord` con `EXERCISE_TYPE_*` y título, `HeartRateRecord`, `ActiveCaloriesBurnedRecord`, `DistanceRecord`;
   - `Metadata.activelyRecorded(clientRecordId, clientRecordVersion, Device("Huawei", "Band 10", TYPE_FITNESS_BAND))`;
   - desfase de `America/Argentina/Cordoba`;
   - rechazos por registro devueltos a JS.
 
   Verificar: `pnpm install:phone` compila, y la prueba de la tarea 1.10
-- [ ] 1.8 Llamar `exportToHealth()` después de guardar cada lectura en `apps/mobile/band.ts`, cuando corre al tocar "Actualizar", en la conexión permanente y en la tarea de `background.ts`:
+- [x] 1.8 Llamar `exportToHealth()` después de guardar cada lectura en `apps/mobile/band.ts`, cuando corre al tocar "Actualizar", en la conexión permanente y en la tarea de `background.ts`:
   - errores aislados;
   - una corrida a la vez (bandera en memoria con `ponytail:`);
   - detalle en el registro de Diagnóstico.
 
   Verificar: `pnpm --filter @fit-tracker/mobile typecheck` y `pnpm lint` en verde, y la tarea 1.10
-- [ ] 1.9 Agregar la fila "Health Connect" en Tus datos y su pantalla:
+- [x] 1.9 Agregar la fila "Health Connect" en Tus datos y su pantalla:
   - interruptor apagado por defecto;
   - diálogo de consentimiento con el texto de la spec;
   - permisos y permisos parciales con "Pedir permisos";
@@ -77,14 +77,16 @@
   - anotar si Google Health muestra el título y las kcal.
 
   Registrar fecha, pasos y resultado en `docs/DEVICE_CAPABILITIES.md`
-- [ ] 1.11 Actualizar la documentación:
+
+  30/12, hecho con los entrenamientos ya guardados (ver `DEVICE_CAPABILITIES.md`): encender, historial, tipos y valores del 22/12 y del 29/12, sin duplicados al reenviar, FC negada, "Quitar". Falta: un entrenamiento nuevo en segundo plano con la pantalla apagada, dos "Actualizar" seguidos con un entrenamiento nuevo, y qué muestra Google Health
+- [x] 1.11 Actualizar la documentación:
   - `docs/DEVICE_CAPABILITIES.md`: fila "Exportación a Health Connect (entrenamientos)" con el estado probado;
   - `docs/REUSE_MATRIX.md`: tabla de tipos de Gadgetbridge y plugin de manifest de `react-native-health-connect`;
   - `docs/third-party.md`: `connect-client` (Apache-2.0), Gadgetbridge (AGPLv3, solo números) y `react-native-health-connect` (MIT, patrón del plugin);
   - `docs/PROGRESS.md`.
 
   Verificar: `rg -n "Health Connect" docs/DEVICE_CAPABILITIES.md docs/REUSE_MATRIX.md docs/third-party.md docs/PROGRESS.md` encuentra las cuatro
-- [ ] 1.12 Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` y anotar la salida real. Correr `/ponytail-review` sobre la iteración. Dejar el mensaje de commit listo, sin commitear
+- [x] 1.12 Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` y anotar la salida real. Correr `/ponytail-review` sobre la iteración. Dejar el mensaje de commit listo, sin commitear
 
 ## 2. Iteración 2: actividad del día
 

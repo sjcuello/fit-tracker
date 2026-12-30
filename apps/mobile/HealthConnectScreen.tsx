@@ -86,7 +86,8 @@ export function HealthConnectScreen({ onBack }: { onBack: () => void }) {
     const band = await pairedBand();
     if (!band) return;
     setSending(true);
-    setRun(await exportHealth(band.id));
+    // Undefined while another run is going: keep showing the last one.
+    setRun((await exportHealth(band.id)) ?? (await lastHealthRun()));
     setSending(false);
   };
 
