@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { login, loginAsAlice, type Session } from './api';
-import { log } from './log';
+import { clearLog, log } from './log';
 import { useTheme } from './theme';
 import { Action, Card, Label, Screen } from './ui';
 
@@ -20,6 +20,8 @@ export function Login({ onDone }: { onDone: (session?: Session) => void }) {
     setError(undefined);
     try {
       const session = await open();
+      // A session that expired never went through "Cerrar sesión": the log of whoever was here goes now.
+      clearLog();
       log(`Sesión abierta: ${session.name}`);
       onDone(session);
     } catch (failure) {

@@ -8,7 +8,7 @@
   - muestra la fecha si la línea no es de hoy;
   - `clearLog` borra la tabla.
   
-  Cerrar sesión (`Settings.tsx`) llama a `clearLog`. Verificar: typecheck y lint
+  Cerrar sesión (`Settings.tsx`) y entrar (`Login.tsx`) llaman a `clearLog`. Verificar: typecheck y lint
 - [x] 1.3 Actualizar el comentario de cabecera de `log.ts` ("In memory only") con lo nuevo: qué se guarda, dónde y por cuánto
 
 ## 2. Entrenamientos con test (decisión 2)

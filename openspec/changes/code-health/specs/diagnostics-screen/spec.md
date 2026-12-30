@@ -8,7 +8,7 @@ El registro MUST sobrevivir a que Android cierre o reinicie la app: al volver a 
 
 El registro MUST guardarse solo en este teléfono, en su base cifrada, y MUST conservar como máximo las líneas de los últimos 3 días y 5000 líneas; lo más viejo se descarta. MUST NOT incluir claves, tokens, MAC completas ni nombres, y MUST NOT salir del teléfono: no entra en "Exportar datos" ni se envía al servidor.
 
-"Limpiar" MUST borrar el registro también de lo guardado. Cerrar sesión MUST borrar el registro guardado.
+"Limpiar" MUST borrar el registro también de lo guardado. Cerrar sesión y entrar con una cuenta MUST borrar el registro guardado, también cuando la sesión anterior venció sin cerrarse.
 
 #### Scenario: Error en una lectura
 - **WHEN** una lectura falla
@@ -33,3 +33,7 @@ El registro MUST guardarse solo en este teléfono, en su base cifrada, y MUST co
 #### Scenario: Otra cuenta en el mismo teléfono
 - **WHEN** Santiago cierra sesión y entra otra cuenta en el mismo teléfono
 - **THEN** Diagnóstico no muestra ninguna línea registrada antes del cierre de sesión
+
+#### Scenario: Sesión vencida y otra cuenta
+- **WHEN** la sesión de Santiago vence, la app vuelve a la pantalla de entrar y entra otra cuenta
+- **THEN** Diagnóstico no muestra ninguna línea registrada antes de entrar

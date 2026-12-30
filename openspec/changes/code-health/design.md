@@ -34,7 +34,7 @@ Una migración local nueva crea `diagnostic_log` (`id` autoincremental, `group_i
 
 - Al abrir la app, `log.ts` carga los últimos 50 grupos de la tabla y sigue los ids desde el mayor guardado.
 - Al abrir y cada 200 líneas se borra lo de más de 3 días y lo que exceda 5000 líneas.
-- "Limpiar" y cerrar sesión borran la tabla.
+- "Limpiar", cerrar sesión y entrar con una cuenta borran la tabla. Entrar cubre la sesión que venció sin pasar por "Cerrar sesión" (hallazgo del review del 30/12).
 - La hora se muestra con fecha cuando no es de hoy.
 - Va en la base de la pulsera (`fit-tracker.db`), que es la que está cifrada con la clave del teléfono; la exportación local elige sus tablas una por una y no la incluye.
 
@@ -99,7 +99,7 @@ La carga de datos, que ya cancela los pedidos viejos, no se toca.
 ## Risks / Trade-offs
 
 - **[Mover `band.ts` rompe algo que solo se ve con la pulsera]** → Se mueve código sin editarlo, con typecheck y lint, y se verifica en el moto g84: lectura, conexión permanente, aviso de entrenamiento y objetivos. Sin el teléfono queda `blocked/unverified`.
-- **[El registro guarda valores de salud en el teléfono]** → Solo en la base cifrada, 3 días como máximo, fuera de la exportación; cerrar sesión lo borra.
+- **[El registro guarda valores de salud en el teléfono]** → Solo en la base cifrada, 3 días como máximo, fuera de la exportación; cerrar sesión o entrar con una cuenta lo borra.
 - **[INSERT por línea con la conexión permanente activa]** → Unas pocas líneas por minuto, en la cola de la base; se mide en el teléfono que leer y avisar no se demora.
 - **[Escrituras perdidas si la app muere justo después de `log()`]** → Se aceptan. Esa última línea se puede perder, pero todo lo anterior queda, que es lo que hoy falta.
 - **[La migración de `ui.theme` corre en un teléfono con valores raros]** → `json_quote` convierte cualquier texto en JSON válido; el código ya trata un tema desconocido como "system".
