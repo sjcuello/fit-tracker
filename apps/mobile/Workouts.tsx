@@ -33,7 +33,7 @@ import { openLocalDatabase } from './localDatabase';
 import { DAY_KINDS, storedDevice } from './syncDay';
 import { useTheme } from './theme';
 import { Card, Disclosure, Label, Screen } from './ui';
-import { BIRTH_YEAR_KEY, readSetting } from './weather';
+import { storedProfile } from './weather';
 
 const WEEKS = 12;
 const MINUTE = 60_000;
@@ -71,7 +71,7 @@ async function load(): Promise<Loaded> {
   const dayStarts = Array.from({ length: WEEKS * 7 }, (_, i) => at(firstDay + i));
   // All of them: the weeks only keep their own, the comparisons need the whole history.
   const workouts = await readWorkouts(db, deviceId, source, 0, Date.now() + 1);
-  const birthYear = await readSetting<number | null>(BIRTH_YEAR_KEY);
+  const birthYear = (await storedProfile())?.birthYear;
   const minutes = await readWorkoutMinutes(db, deviceId, source);
   return {
     weeks: workoutDays(workouts, weekStarts),

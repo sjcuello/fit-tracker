@@ -10,8 +10,17 @@ export interface RangeInfo {
   source: string;
 }
 
+/** The basal metabolism behind the calories ⓘ: its kcal per day, or the profile fields it still needs. */
+export type Basal = { kcal: number } | { missing: string[] };
+
+/** "peso, altura y sexo". */
+const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items.at(-1)}` : (items[0] ?? ''));
+
+/** kcal rounded to tens, as an estimate within ±10 % is written: "1.740". */
+export const roundedKcal = (value: number) => (Math.round(value / 10) * 10).toLocaleString('es-AR');
+
 /** `age` from the birth year in Perfil; without it, the ranges for every age. */
-export function healthRange(kind: RangeKind, age?: number): RangeInfo {
+export function healthRange(kind: RangeKind, age?: number, basal?: Basal): RangeInfo {
   switch (kind) {
     case 'steps':
       return {
@@ -28,8 +37,16 @@ export function healthRange(kind: RangeKind, age?: number): RangeInfo {
         lines: [
           'No hay un rango saludable de calorías de actividad: dependen del cuerpo y de cuánto te movés. Acá se comparan con tu objetivo del anillo de movimiento.',
           'La recomendación es de 150 a 300 minutos de actividad moderada por semana, o de 75 a 150 de vigorosa.',
+          ...(basal === undefined
+            ? []
+            : 'kcal' in basal
+              ? [
+                  `Tu metabolismo basal estimado, lo que gasta el cuerpo en reposo, es de unas ${roundedKcal(basal.kcal)} kcal por día (ecuación de Mifflin-St Jeor con tu peso, altura, edad y sexo).`,
+                  'El gasto total estimado suma el basal de las horas ya pasadas y las calorías de actividad de la pulsera. Puede errar un 10 % para arriba o para abajo.',
+                ]
+              : [`Para estimar tu gasto total hace falta cargar en Yo: ${listed(basal.missing)}.`]),
         ],
-        source: 'OMS, directrices sobre actividad física, 2020.',
+        source: 'OMS, directrices sobre actividad física, 2020; Mifflin y otros, American Journal of Clinical Nutrition, 1990.',
       };
     case 'sleep':
       return {

@@ -1,6 +1,7 @@
 // The weather on the band (change band-weather): the phone's approximate location, Open-Meteo, and a send every
 // 30 min inside the band reading that already runs (background or "Actualizar"). Off until the person turns it on.
 
+import type { Profile } from '@fit-tracker/contracts';
 import { sendWeather, type Capabilities, type HuaweiLink, type WeatherReport, type WeatherStep } from '@fit-tracker/protocols/huawei';
 import { openMeteoUrl, parseOpenMeteo, roundCoordinate, weatherDue } from '@fit-tracker/storage';
 import * as Location from 'expo-location';
@@ -29,12 +30,14 @@ export interface WeatherPush {
 }
 
 const settings = () => openLocalDatabase(DAY_KINDS.band.database);
-/** The account's birth year, kept on the phone by Perfil for the heart rate zones (workout-zones-weeks). */
-export const BIRTH_YEAR_KEY = 'birthYear';
+/** The account's profile, kept on the phone for the heart rate zones and the basal metabolism without a network. */
+export const PROFILE_KEY = 'profile';
 export async function readSetting<T>(key: string): Promise<T | undefined> {
   const [row] = await (await settings()).all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [key]);
   return row && (JSON.parse(row.value) as T);
 }
+/** The profile of the account in session as last read, or undefined when never read (or cleared at a login). */
+export const storedProfile = async () => (await readSetting<Profile | null>(PROFILE_KEY)) ?? undefined;
 export async function writeSetting(key: string, value: unknown): Promise<void> {
   await (await settings()).run(
     'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',

@@ -10,7 +10,7 @@ import { profile, type Session } from './api';
 import { log } from './log';
 import { useTheme } from './theme';
 import { Action, Disclosure, InlineError, Label, Segmented, useNotice } from './ui';
-import { BIRTH_YEAR_KEY, writeSetting } from './weather';
+import { PROFILE_KEY, writeSetting } from './weather';
 
 const SEXES: readonly { value: ProfileForm['sex']; label: string }[] = [
   { value: '', label: 'Sin dato' },
@@ -38,11 +38,11 @@ export function ProfileRow({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; retry: () => void }>();
 
-  /** Shows the saved profile and keeps the birth year on the phone, for the heart rate zones without a network. */
+  /** Shows the saved profile and keeps it on the phone, for the heart rate zones and the basal metabolism. */
   const show = (p: Profile) => {
     setSaved(profileForm(p));
     setForm(profileForm(p));
-    void writeSetting(BIRTH_YEAR_KEY, p.birthYear);
+    void writeSetting(PROFILE_KEY, p);
   };
 
   const read = () => {

@@ -21,7 +21,7 @@ import { DeviceTab, MeTab, SettingsPageScreen, type SettingsTarget } from './Set
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { NoticeHost } from './ui';
-import { BIRTH_YEAR_KEY, refreshLocation, weatherEnabled, writeSetting } from './weather';
+import { PROFILE_KEY, refreshLocation, weatherEnabled, writeSetting } from './weather';
 
 type Tab = 'today' | 'history' | 'workouts' | 'device' | 'me';
 type Screen = Tab | 'login' | SettingsTarget;
@@ -65,11 +65,10 @@ export default function Root() {
     if (current) syncTheme(current).then(setThemeState, (failure: unknown) => log(`Tema: ${errorText(failure)}`));
   };
 
-  /** The birth year on the phone follows the account that just logged in; absent until read, never the previous one's. */
-  const pullBirthYear = (current: Session) =>
-    writeSetting(BIRTH_YEAR_KEY, null)
-      .then(() => profile(current))
-      .then((p) => writeSetting(BIRTH_YEAR_KEY, p.birthYear))
+  /** The profile on the phone follows the account in session: a change made on the web arrives without opening Yo. */
+  const pullProfile = (current: Session) =>
+    profile(current)
+      .then((p) => writeSetting(PROFILE_KEY, p))
       .catch((failure: unknown) => log(`Perfil: ${errorText(failure)}`));
 
   useEffect(() => {
@@ -79,6 +78,7 @@ export default function Root() {
         setSession(stored);
         setScreen(stored ? 'today' : 'login');
         pullTheme(stored);
+        if (stored) void pullProfile(stored);
       },
       () => setScreen('login'),
     );
@@ -131,8 +131,10 @@ export default function Root() {
               if (!opened) return setScreen('today');
               setSession(opened);
               pullTheme(opened);
-              // Hoy reads the birth year when it opens, so it waits for this account's.
-              void pullBirthYear(opened).finally(() => setScreen('today'));
+              // Never the previous account's profile; Hoy reads it when it opens, so it waits for this one's.
+              void writeSetting(PROFILE_KEY, null)
+                .then(() => pullProfile(opened))
+                .finally(() => setScreen('today'));
             }}
           />
         );

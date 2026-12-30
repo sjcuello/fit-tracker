@@ -2,7 +2,8 @@
 // own database. Laid out as openspec/changes/today-ui-redesign, today-no-tiles and today-no-hourly-table: a compact
 // header, today's goals, and the detail in groups (activity, sleep, heart and stress), each with its chart.
 
-import { kcal, workoutDuration, workoutName } from '@fit-tracker/contracts';
+import { mifflinStJeor } from '@fit-tracker/algorithms';
+import { kcal, workoutDuration, workoutName, type Profile } from '@fit-tracker/contracts';
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import {
   errorText,
@@ -36,9 +37,9 @@ import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
 import { DayPicker } from './DayPicker';
 import { GoalsSummary } from './Goals';
-import { healthRange, type RangeKind } from './healthRanges';
+import { healthRange, roundedKcal, type Basal, type RangeKind } from './healthRanges';
 import { useTheme } from './theme';
-import { BIRTH_YEAR_KEY, readSetting } from './weather';
+import { storedProfile } from './weather';
 import { Action, Card, Label, LinkRow, Pill, Screen, SectionHeader, useNotice } from './ui';
 
 /** One value when both ends are equal. */
@@ -51,6 +52,7 @@ const HOUR = 3_600_000;
 /** One column of the heart rate chart. */
 const HEART_SPAN = 15 * 60_000;
 const CHART_HEIGHT = 120;
+const DAY_MS = 86_400_000;
 const HOURS = ['00', '06', '12', '18', '24'];
 /** Below this, the band should be charged soon. */
 const LOW_BATTERY = 20;
@@ -412,6 +414,7 @@ function Metric({
   spoken,
   info,
   age,
+  basal,
 }: {
   title: string;
   color: string;
@@ -423,10 +426,11 @@ function Metric({
   /** The reference ranges behind the ⓘ, if any. */
   info?: RangeKind;
   age?: number;
+  basal?: Basal;
 }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const range = info && healthRange(info, age);
+  const range = info && healthRange(info, age, basal);
   return (
     <Card>
       {/* The card is read as one; the ⓘ stays outside it, so a screen reader can reach it. */}
@@ -668,10 +672,16 @@ function DayDetail({
   onGoals?: () => void;
 }) {
   const { colors } = useTheme();
-  const [age, setAge] = useState<number>();
+  const [profile, setProfile] = useState<Profile>();
   useEffect(() => {
-    void readSetting<number | null>(BIRTH_YEAR_KEY).then((year) => year && setAge(new Date().getFullYear() - year));
+    void storedProfile().then(setProfile);
   }, []);
+  const age = profile?.birthYear ? new Date().getFullYear() - profile.birthYear : undefined;
+  const basalKcal = mifflinStJeor({ weightKg: profile?.weightKg ?? null, heightCm: profile?.heightCm ?? null, age: age ?? null, sex: profile?.sex ?? null });
+  const basal: Basal =
+    basalKcal === undefined
+      ? { missing: (['peso', 'altura', 'año de nacimiento', 'sexo'] as const).filter((_, i) => [profile?.weightKg, profile?.heightCm, age, profile?.sex][i] == null) }
+      : { kcal: basalKcal };
   const { hours, stored, night, pending } = day;
   if (stored.minutes === 0) return <Label muted>{empty}</Label>;
   if (emptyDay && hours.length === 0 && !night) return <Label muted>{emptyDay}</Label>;
@@ -694,6 +704,12 @@ function DayDetail({
   const kcalTotal = calories.length ? kcal(sum(calories.map((h) => h.calories!))) : undefined;
   const stepCount = stepTotal?.toLocaleString('es-AR');
   const kcalCount = kcalTotal?.toLocaleString('es-AR');
+  // The band counts activity only: the basal of the hours already gone is added, never with a day without calories.
+  const dayShare = Math.min(1, (day.until - day.from) / DAY_MS);
+  const totalLine =
+    basalKcal !== undefined && kcalTotal !== undefined
+      ? `Gasto total estimado ${dayShare < 1 ? 'hasta ahora' : 'del día'}: unas ${roundedKcal(basalKcal * dayShare + kcalTotal)} kcal (${roundedKcal(basalKcal * dayShare)} de basal y ${kcalCount} de actividad)`
+      : undefined;
   const stressRange = stress.length ? range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))) : undefined;
   const spo2Range = spo2.length ? `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %` : undefined;
   const heartRange = heart.length ? range(Math.min(...heart.map((h) => h.heartRateMin!)), Math.max(...heart.map((h) => h.heartRateMax!))) : undefined;
@@ -712,7 +728,17 @@ function DayDetail({
             <HourBars day={day} measured={steps} value={(h) => h.steps ?? 0} color={colors.steps} label={stepsSpoken} />
           )}
         </Metric>
-        <Metric title="Calorías" info="calories" age={age} color={colors.steps} {...(kcalCount ? { value: `${kcalCount} kcal`, detail: `según la pulsera · ${plural(calories.length, 'hora con datos', 'horas con datos')}`, spoken: kcalSpoken } : {})}>
+        <Metric
+          title="Calorías"
+          info="calories"
+          age={age}
+          basal={basal}
+          color={colors.steps}
+          {...(kcalCount
+            ? { value: `${kcalCount} kcal`, detail: `de actividad, según la pulsera · ${plural(calories.length, 'hora con datos', 'horas con datos')}`, spoken: [totalLine, kcalSpoken].filter(Boolean).join('. ') }
+            : {})}
+        >
+          {totalLine && <Label size="note">{totalLine}</Label>}
           {calories.length > 0 && (
             <HourBars day={day} measured={calories} value={(h) => kcal(h.calories!)} color={colors.steps} label={kcalSpoken} />
           )}
