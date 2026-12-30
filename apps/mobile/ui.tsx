@@ -272,29 +272,41 @@ export function Tiles({ tiles }: { tiles: Tile[] }) {
   const { colors } = useTheme();
   return (
     <View style={styles.tiles}>
-      {tiles.map((tile) => (
-        <Pressable
-          key={tile.label}
-          accessibilityRole={tile.onPress ? 'button' : 'text'}
-          accessibilityLabel={`${tile.label}: ${tile.value ?? 'sin datos'}${tile.detail ? `, ${tile.detail}` : ''}`}
-          accessibilityHint={tile.onPress ? 'Va al detalle' : undefined}
-          onPress={tile.onPress}
-          disabled={!tile.onPress}
-          style={({ pressed }) => [styles.tile, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text numberOfLines={1} adjustsFontSizeToFit style={[type.title, { color: tile.value ? colors.text : colors.text2 }]}>
-            {tile.value ?? '—'}
-          </Text>
-          <Label size="note" muted>
-            {tile.label}
-          </Label>
-          {tile.detail && (
+      {tiles.map((tile) => {
+        const label = `${tile.label}: ${tile.value ?? 'sin datos'}${tile.detail ? `, ${tile.detail}` : ''}`;
+        const content = (
+          <>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[type.title, { color: tile.value ? colors.text : colors.text2 }]}>
+              {tile.value ?? '—'}
+            </Text>
             <Label size="note" muted>
-              {tile.detail}
+              {tile.label}
             </Label>
-          )}
-        </Pressable>
-      ))}
+            {tile.detail && (
+              <Label size="note" muted>
+                {tile.detail}
+              </Label>
+            )}
+          </>
+        );
+        // A tile without onPress is a plain View: as a Pressable a screen reader would offer to activate it.
+        return tile.onPress ? (
+          <Pressable
+            key={tile.label}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint="Va al detalle"
+            onPress={tile.onPress}
+            style={({ pressed }) => [styles.tile, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View key={tile.label} accessible accessibilityRole="text" accessibilityLabel={label} style={[styles.tile, { backgroundColor: colors.surface }]}>
+            {content}
+          </View>
+        );
+      })}
     </View>
   );
 }

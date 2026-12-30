@@ -7,7 +7,7 @@ import { shortTime } from '@fit-tracker/contracts';
 import { readableError } from '@fit-tracker/storage';
 import type { GoalKind } from '@fit-tracker/protocols/huawei';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { GOAL_KINDS, setGoal, storedGoals, type BandGoals } from './band';
@@ -16,13 +16,13 @@ import { log } from './log';
 import { useTheme } from './theme';
 import { Action, Card, InlineError, Label, Screen, useNotice } from './ui';
 
-/** Name, unit, the range a person could mean (to catch a typo before it reaches the band), the − / + step and where a new goal starts. */
-const GOALS: Record<GoalKind, { name: string; unit: string; min: number; max: number; step: number; start: number; note?: string }> = {
-  calories: { name: 'Calorías', unit: 'kcal', min: 10, max: 5_000, step: 10, start: 300, note: 'Anillo de movimiento' },
-  exercise: { name: 'Ejercicio', unit: 'min', min: 1, max: 600, step: 5, start: 30, note: 'Anillo de ejercicio' },
-  stand: { name: 'De pie', unit: 'h', min: 1, max: 24, step: 1, start: 12, note: 'Anillo de estar de pie' },
+/** Name, unit (and how a screen reader says it), the range a person could mean (to catch a typo before it reaches the band), the − / + step and where a new goal starts. */
+const GOALS: Record<GoalKind, { name: string; unit: string; spoken: string; min: number; max: number; step: number; start: number; note?: string }> = {
+  calories: { name: 'Calorías', unit: 'kcal', spoken: 'kilocalorías', min: 10, max: 5_000, step: 10, start: 300, note: 'Anillo de movimiento' },
+  exercise: { name: 'Ejercicio', unit: 'min', spoken: 'minutos', min: 1, max: 600, step: 5, start: 30, note: 'Anillo de ejercicio' },
+  stand: { name: 'De pie', unit: 'h', spoken: 'horas', min: 1, max: 24, step: 1, start: 12, note: 'Anillo de estar de pie' },
   // The band takes it but shows only its three rings (29/12).
-  steps: { name: 'Pasos', unit: 'pasos', min: 100, max: 100_000, step: 500, start: 8_000, note: 'La pulsera lo guarda, pero no lo muestra' },
+  steps: { name: 'Pasos', unit: 'pasos', spoken: 'pasos', min: 100, max: 100_000, step: 500, start: 8_000, note: 'La pulsera lo guarda, pero no lo muestra' },
 };
 /** Rings first, as the band shows them. */
 const ORDER: GoalKind[] = ['calories', 'exercise', 'stand', 'steps'];
@@ -55,7 +55,7 @@ export function GoalsScreen({ back, onBack }: { back: string; onBack: () => void
 
 function GoalRow({ kind, goals, disabled, onSaved }: { kind: GoalKind; goals: BandGoals; disabled: boolean; onSaved: () => void }) {
   const { colors } = useTheme();
-  const { name, unit, min, max, step, start, note } = GOALS[kind];
+  const { name, spoken, min, max, step, start, note } = GOALS[kind];
   const current = goals[kind];
   const [text, setText] = useState(String(current?.value ?? start));
   const [busy, setBusy] = useState(false);
@@ -67,7 +67,9 @@ function GoalRow({ kind, goals, disabled, onSaved }: { kind: GoalKind; goals: Ba
   // − / + land on the step's multiples, within the range.
   const nudge = (sign: 1 | -1) => {
     const base = valid ? value : (current?.value ?? start);
-    setText(String(Math.min(max, Math.max(min, sign > 0 ? Math.floor(base / step) * step + step : Math.ceil(base / step) * step - step))));
+    const next = Math.min(max, Math.max(min, sign > 0 ? Math.floor(base / step) * step + step : Math.ceil(base / step) * step - step));
+    setText(String(next));
+    AccessibilityInfo.announceForAccessibility(`${next.toLocaleString('es-AR')} ${spoken}`);
   };
 
   const save = () => {
@@ -83,7 +85,7 @@ function GoalRow({ kind, goals, disabled, onSaved }: { kind: GoalKind; goals: Ba
 
   return (
     <Card>
-      <View style={styles.head}>
+      <View style={styles.head} accessible>
         <View style={styles.fill}>
           <Label>{name}</Label>
           {note && (
@@ -100,15 +102,15 @@ function GoalRow({ kind, goals, disabled, onSaved }: { kind: GoalKind; goals: Ba
         </View>
       </View>
       <View style={styles.row}>
-        <Step label="−" name={`Bajar ${name.toLowerCase()}`} onPress={() => nudge(-1)} />
+        <Step label="−" name={`${name}: bajar ${step.toLocaleString('es-AR')}`} onPress={() => nudge(-1)} />
         <TextInput
           style={[styles.input, { backgroundColor: colors.surface2, color: colors.text }]}
-          accessibilityLabel={`Nuevo objetivo de ${name.toLowerCase()}, en ${unit}`}
+          accessibilityLabel={`${name}: nuevo objetivo, en ${spoken}`}
           keyboardType="number-pad"
           value={text}
           onChangeText={setText}
         />
-        <Step label="+" name={`Subir ${name.toLowerCase()}`} onPress={() => nudge(1)} />
+        <Step label="+" name={`${name}: subir ${step.toLocaleString('es-AR')}`} onPress={() => nudge(1)} />
       </View>
       {!valid && (
         <Label size="note" color={colors.error}>
@@ -180,8 +182,8 @@ export function GoalsSummary({ steps, kcal, onPress }: { steps?: number; kcal?: 
   if (!goals) return null;
   const known = goals.calories || goals.steps;
   const spoken = [
-    goals.calories && `Calorías: ${kcal === undefined ? 'sin datos' : kcal} de ${goals.calories.value}`,
-    goals.steps && `Pasos: ${steps === undefined ? 'sin datos' : steps} de ${goals.steps.value}`,
+    goals.calories && `Calorías: ${kcal === undefined ? 'sin datos' : kcal} de ${goals.calories.value} kilocalorías`,
+    goals.steps && `Pasos: ${steps === undefined ? 'sin datos' : steps.toLocaleString('es-AR')} de ${goals.steps.value.toLocaleString('es-AR')}`,
   ]
     .filter(Boolean)
     .join('. ');

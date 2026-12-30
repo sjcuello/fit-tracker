@@ -576,6 +576,10 @@ function startHolding(address: string): void {
               const shown = HuaweiBle.workoutNotification('Ejercicio en curso', `Desde las ${new Date().toTimeString().slice(0, 5)}`, Date.now());
               log(`Ejercicio empezado${shown ? '' : ': sin permiso de notificaciones'}`);
             } else if (m.serviceId === 0x07 && m.commandId === 0x0f) {
+              // 01:08 came at a workout's end, 01:03 after goals changed on the band (29/12), which the 0x37 push
+              // already brings: no reading for it. Any other value still reads, since it may be new data.
+              const kind = m.tlv.find((e) => e.tag === 0x01)?.value.at(-1);
+              if (kind === 0x03) return log('Pulsera: objetivos cambiados (07/0f 01:03), sin lectura');
               readNow();
             }
           });

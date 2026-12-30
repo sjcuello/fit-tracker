@@ -378,7 +378,7 @@ export function DayScreen({
             accessibilityLabel={`Enviar ${plural(unsent, 'dato', 'datos')}`}
             onPress={() => void show(daysAgo, async () => notify(await send(session)))}
             disabled={busy}
-            hitSlop={12}
+            hitSlop={16}
           >
             <Label size="note" color={busy ? colors.text2 : colors.action}>
               Enviar
