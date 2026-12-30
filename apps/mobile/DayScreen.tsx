@@ -36,7 +36,9 @@ import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syncDay, time, type DayKind } from './syncDay';
 import { DayPicker } from './DayPicker';
 import { GoalsSummary } from './Goals';
+import { healthRange, type RangeKind } from './healthRanges';
 import { useTheme } from './theme';
+import { BIRTH_YEAR_KEY, readSetting } from './weather';
 import { Action, Card, Label, LinkRow, Pill, Screen, SectionHeader, useNotice } from './ui';
 
 /** One value when both ends are equal. */
@@ -408,6 +410,8 @@ function Metric({
   detail,
   children,
   spoken,
+  info,
+  age,
 }: {
   title: string;
   color: string;
@@ -416,23 +420,56 @@ function Metric({
   children?: ReactNode;
   /** What `children` say to a screen reader. */
   spoken?: string;
+  /** The reference ranges behind the ⓘ, if any. */
+  info?: RangeKind;
+  age?: number;
 }) {
   const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  const range = info && healthRange(info, age);
   return (
-    <Card accessible accessibilityLabel={`${title}: ${value ?? NO_DATA}${detail ? `, ${detail}` : ''}${spoken ? `. ${spoken}` : ''}`}>
-      <View style={styles.metricTitle}>
-        <View style={[styles.dot, { backgroundColor: color }]} />
-        <Label size="note" muted>
-          {title}
-        </Label>
+    <Card>
+      {/* The card is read as one; the ⓘ stays outside it, so a screen reader can reach it. */}
+      <View accessible accessibilityLabel={`${title}: ${value ?? NO_DATA}${detail ? `, ${detail}` : ''}${spoken ? `. ${spoken}` : ''}`}>
+        <View style={styles.metricTitle}>
+          <View style={[styles.dot, { backgroundColor: color }]} />
+          <Label size="note" muted>
+            {title}
+          </Label>
+        </View>
+        {value ? <Label size="title">{value}</Label> : <Label color={colors.text2}>{NO_DATA}</Label>}
+        {detail && (
+          <Label size="note" muted>
+            {detail}
+          </Label>
+        )}
+        {children}
       </View>
-      {value ? <Label size="title">{value}</Label> : <Label color={colors.text2}>{NO_DATA}</Label>}
-      {detail && (
-        <Label size="note" muted>
-          {detail}
-        </Label>
+      {range && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Valores de referencia de ${title.toLowerCase()}`}
+          accessibilityState={{ expanded: open }}
+          // 18 dp drawn, 48 dp to touch.
+          hitSlop={15}
+          onPress={() => setOpen(!open)}
+          style={[styles.info, { borderColor: open ? colors.action : colors.text2 }]}
+        >
+          <Text style={[styles.infoGlyph, { color: open ? colors.action : colors.text2 }]}>i</Text>
+        </Pressable>
       )}
-      {children}
+      {range && open && (
+        <View accessible style={[styles.infoPanel, { backgroundColor: colors.surface2 }]}>
+          {range.lines.map((line) => (
+            <Label key={line} size="note">
+              {line}
+            </Label>
+          ))}
+          <Label size="note" muted>
+            Fuente: {range.source} Referencias generales, no un diagnóstico.
+          </Label>
+        </View>
+      )}
     </Card>
   );
 }
@@ -631,6 +668,10 @@ function DayDetail({
   onGoals?: () => void;
 }) {
   const { colors } = useTheme();
+  const [age, setAge] = useState<number>();
+  useEffect(() => {
+    void readSetting<number | null>(BIRTH_YEAR_KEY).then((year) => year && setAge(new Date().getFullYear() - year));
+  }, []);
   const { hours, stored, night, pending } = day;
   if (stored.minutes === 0) return <Label muted>{empty}</Label>;
   if (emptyDay && hours.length === 0 && !night) return <Label muted>{emptyDay}</Label>;
@@ -662,6 +703,8 @@ function DayDetail({
       <Group title="Actividad">
         <Metric
           title="Pasos"
+          info="steps"
+          age={age}
           color={colors.steps}
           {...(stepCount ? { value: stepCount, detail: plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos'), spoken: stepsSpoken } : {})}
         >
@@ -669,7 +712,7 @@ function DayDetail({
             <HourBars day={day} measured={steps} value={(h) => h.steps ?? 0} color={colors.steps} label={stepsSpoken} />
           )}
         </Metric>
-        <Metric title="Calorías" color={colors.steps} {...(kcalCount ? { value: `${kcalCount} kcal`, detail: `según la pulsera · ${plural(calories.length, 'hora con datos', 'horas con datos')}`, spoken: kcalSpoken } : {})}>
+        <Metric title="Calorías" info="calories" age={age} color={colors.steps} {...(kcalCount ? { value: `${kcalCount} kcal`, detail: `según la pulsera · ${plural(calories.length, 'hora con datos', 'horas con datos')}`, spoken: kcalSpoken } : {})}>
           {calories.length > 0 && (
             <HourBars day={day} measured={calories} value={(h) => kcal(h.calories!)} color={colors.steps} label={kcalSpoken} />
           )}
@@ -699,6 +742,8 @@ function DayDetail({
       <Group title={day.until - day.from < 24 * HOUR ? 'Sueño · anoche' : 'Sueño'}>
         <Metric
           title="Sueño"
+          info="sleep"
+          age={age}
           color={colors.sleep}
           {...(night
             ? {
@@ -717,6 +762,8 @@ function DayDetail({
       <Group title="Corazón y estrés">
         <Metric
           title="Frecuencia cardíaca"
+          info="heart"
+          age={age}
           color={colors.heart}
           {...(heartRange ? { value: `${heartRange} lpm`, detail: `mínima y máxima · medida en ${coverage.withHeartRate} de ${coverage.elapsed} horas` } : {})}
         >
@@ -733,6 +780,8 @@ function DayDetail({
         </Metric>
         <Metric
           title="Estrés"
+          info="stress"
+          age={age}
           color={colors.sleep}
           {...(stressRange ? { value: stressRange, detail: `nivel según la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}`, spoken: stressSpoken } : {})}
         >
@@ -749,6 +798,8 @@ function DayDetail({
         </Metric>
         <Metric
           title="SpO2"
+          info="spo2"
+          age={age}
           color={colors.heart}
           {...(spo2Range ? { value: spo2Range, detail: `oxígeno en sangre, mínimo y máximo · ${plural(sum(spo2.map((h) => h.spo2Count)), 'medición', 'mediciones')}`, spoken: spo2Spoken } : {})}
         >
@@ -785,6 +836,9 @@ const styles = StyleSheet.create({
   group: { gap: 12 },
   alert: { fontWeight: '600' },
   metricTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  info: { position: 'absolute', top: 18, right: 18, width: 18, height: 18, borderRadius: 9, borderWidth: 1.2, alignItems: 'center', justifyContent: 'center' },
+  infoGlyph: { fontSize: 11, fontWeight: '700', lineHeight: 13 },
+  infoPanel: { borderRadius: 10, padding: 12, gap: 6, marginTop: 8 },
   dot: { width: 10, height: 10, borderRadius: 999 },
   stageBar: { flexDirection: 'row', height: 12, borderRadius: 999, overflow: 'hidden', marginVertical: 6 },
   stageName: { width: 96 },
