@@ -1,5 +1,6 @@
-// Ejercicio: the band's workouts, minutes per week of the last 12 weeks and the days of the chosen one on top, the
-// chosen day below with heart rate zones (openspec/changes/workout-tab, workout-list-compact, workout-zones-weeks). From this phone's database; what the band did not send says so, never 0.
+// Ejercicio: the band's workouts, minutes per week since the first one (at most 12 weeks), the chosen week Monday to
+// Sunday with a bar per day, and its workouts below, or one day's (openspec/changes/workout-tab, workout-list-compact,
+// workout-zones-weeks, workouts-week-view). From this phone's database; what the band did not send says so, never 0.
 
 import {
   edwardsTrimp,
@@ -26,6 +27,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Text as SvgText } from 'react-native-svg';
 
+import { Arrow } from './DayPicker';
 import { time } from './DayScreen';
 import { openLocalDatabase } from './localDatabase';
 import { DAY_KINDS, storedDevice } from './syncDay';
@@ -37,6 +39,7 @@ const WEEKS = 12;
 const MINUTE = 60_000;
 const BAR_HEIGHT = 120;
 const WEEK_HEIGHT = 80;
+const DAY_HEIGHT = 64;
 const NO_DATA = 'Sin datos';
 
 interface Loaded {
@@ -89,6 +92,7 @@ async function loadHeart(deviceId: string, w: StoredWorkout): Promise<HeartRateS
 
 const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
 const dayName = (at: number, weekday: 'long' | 'short') => new Date(at).toLocaleDateString('es-AR', { weekday, day: 'numeric' });
+const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 const shortDate = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' });
 /** Whole minutes of a workout: the last one usually starts a few seconds before the end and has no reading. */
 const wholeMinutes = (w: StoredWorkout) => Math.max(1, Math.floor((w.end_at - w.start_at) / MINUTE));
@@ -149,21 +153,25 @@ const typeSummary = (day: WorkoutDay) => {
 export function Workouts() {
   const { colors } = useTheme();
   const [loaded, setLoaded] = useState<Loaded>();
-  const [chosen, setChosen] = useState(0);
+  /** Index in `loaded.weeks`. */
+  const [week, setWeek] = useState(WEEKS - 1);
+  /** Index in `loaded.days` when the list shows one day; the whole week otherwise. */
+  const [chosenDay, setChosenDay] = useState<number>();
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState<string>();
 
-  /** Choosing a day closes every workout, except a day's only one, which starts open. */
-  const choose = (days: WorkoutDay[], i: number) => {
-    setChosen(i);
-    setOpen(new Set(days[i].workouts.length === 1 ? [days[i].workouts[0].start_at] : []));
+  /** A list with a single workout starts with it open; any other starts closed. */
+  const show = (workouts: StoredWorkout[]) => setOpen(new Set(workouts.length === 1 ? [workouts[0].start_at] : []));
+  const chooseWeek = (data: Loaded, i: number) => {
+    setWeek(i);
+    setChosenDay(undefined);
+    show(data.weeks[i].workouts);
   };
-  /** A week opens on its last day with workouts, or on its Sunday (today for the current week). */
-  const chooseWeek = (data: Loaded, week: number) => {
-    const last = Math.min(week * 7 + 6, data.today);
-    let i = last;
-    while (i > week * 7 && data.days[i].workouts.length === 0) i--;
-    choose(data.days, data.days[i].workouts.length ? i : last);
+  /** Tapping the chosen day again goes back to the whole week. */
+  const chooseDay = (data: Loaded, i: number) => {
+    const again = i === chosenDay;
+    setChosenDay(again ? undefined : i);
+    show(again ? data.weeks[week].workouts : data.days[i].workouts);
   };
   const toggle = (start: number) =>
     setOpen((was) => {
@@ -176,136 +184,149 @@ export function Workouts() {
     load().then(
       (data) => {
         setLoaded(data);
-        choose(data.days, data.today);
+        show(data.weeks[WEEKS - 1].workouts);
       },
       (failure: unknown) => setError(String(failure)),
     );
   }, []);
 
-  const day = loaded?.days[chosen];
-  const week = Math.floor(chosen / 7);
-  const highest = Math.max(1, ...(loaded?.weeks.map((w) => w.seconds ?? 0) ?? []));
-  const weekDays = loaded?.days.slice(week * 7, week * 7 + 7) ?? [];
+  if (!loaded)
+    return (
+      <Screen title="Ejercicio">
+        {error && <Label color={colors.error}>{error}</Label>}
+      </Screen>
+    );
+
+  // The weeks chart starts at the first week with a workout: the empty ones before say nothing.
+  const firstWeek = Math.max(0, loaded.weeks.findIndex((w) => w.workouts.length > 0));
+  const shownWeeks = loaded.weeks.slice(loaded.weeks.some((w) => w.workouts.length) ? firstWeek : WEEKS - 1);
+  const highest = Math.max(1, ...shownWeeks.map((w) => w.seconds ?? 0));
+  const weekDays = loaded.days.slice(week * 7, week * 7 + 7);
   const busiest = Math.max(1, ...weekDays.map((d) => d.seconds ?? 0));
+  const listed = chosenDay === undefined ? loaded.weeks[week] : loaded.days[chosenDay];
+  const thisWeek = week === WEEKS - 1;
   return (
     <Screen title="Ejercicio">
       {error && <Label color={colors.error}>{error}</Label>}
-      {loaded && day && (
-        <>
-          <Card>
-            <View style={styles.row}>
-              <Label size="note" muted>
-                Minutos por semana, últimas {WEEKS}
-              </Label>
-              {highest > 1 && (
-                <Label size="note" muted>
-                  máx. {minutes(highest)}
-                </Label>
-              )}
-            </View>
-            <View style={styles.weeks}>
-              {loaded.weeks.map((w, i) => {
-                const on = i === week;
-                return (
-                  <Pressable
-                    key={w.from}
-                    style={[styles.track, { height: WEEK_HEIGHT }]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={`${weekName(w.from)}: ${daySummary(w)}`}
-                    onPress={() => chooseWeek(loaded, i)}
-                  >
-                    {w.seconds !== undefined && (
-                      <View
-                        style={[
-                          styles.bar,
-                          { height: Math.max(3, (w.seconds / highest) * WEEK_HEIGHT), backgroundColor: on ? colors.action : colors.text2 },
-                        ]}
-                      />
-                    )}
-                    {on && <View style={[styles.mark, { backgroundColor: colors.action }]} />}
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={styles.row}>
-              <Label size="note" muted>
-                {shortDate(loaded.weeks[0].from)}
-              </Label>
-              <Label size="note" muted>
-                esta semana
-              </Label>
-            </View>
-            <Label>
-              {weekName(loaded.weeks[week].from)}: {daySummary(loaded.weeks[week])}
-            </Label>
-            <View style={styles.days}>
-              {weekDays.map((d, i) => {
-                const index = week * 7 + i;
-                const on = index === chosen;
-                const future = index > loaded.today;
-                const size = d.seconds === undefined ? 8 : 14 + (d.seconds / busiest) * 26;
-                return (
-                  <Pressable
-                    key={d.from}
-                    style={styles.day}
-                    disabled={future}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on, disabled: future }}
-                    accessibilityLabel={`${dayName(d.from, 'long')}: ${future ? 'todavía no pasó' : daySummary(d)}`}
-                    onPress={() => choose(loaded.days, index)}
-                  >
-                    <View style={styles.dot}>
-                      {!future && (
-                        <View
-                          style={{
-                            width: size,
-                            height: size,
-                            borderRadius: size / 2,
-                            backgroundColor: d.seconds === undefined ? colors.missing : on ? colors.action : colors.text2,
-                          }}
-                        />
-                      )}
-                    </View>
-                    <Label size="note" color={on ? colors.text : colors.text2} style={on && styles.chosen}>
-                      {dayName(d.from, 'short')}
-                    </Label>
-                  </Pressable>
-                );
-              })}
-            </View>
+      {shownWeeks.length > 1 && (
+        <Card>
+          <View style={styles.row}>
             <Label size="note" muted>
-              Tocá una semana o un día. Círculo más grande, más minutos; punto gris, sin entrenamientos.
+              Minutos por semana
             </Label>
-            {loaded.max && loaded.weeks[week].workouts.length > 0 && (
-              <>
-                <Intensity minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)} max={loaded.max.bpm}>
-                  <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
-                </Intensity>
-              </>
-            )}
-          </Card>
-          <Label size="title">{dayName(day.from, 'long')}</Label>
-          {day.workouts.length === 0 ? (
-            <Label muted>No hay entrenamientos este día.</Label>
-          ) : (
-            <>
-              <Label muted>
-                {daySummary(day)} · {kcalSummary(day)}
-              </Label>
-              <Label size="note" muted>
-                {typeSummary(day)}
-              </Label>
-            </>
-          )}
-          {day.workouts.map((w) => (
-            <WorkoutRow key={w.start_at} workout={w} deviceId={loaded.deviceId} max={loaded.max} comparison={compareWorkout(w, loaded.all)} open={open.has(w.start_at)} onToggle={() => toggle(w.start_at)} />
-          ))}
-          <Label size="note" muted>
-            Lo que informa la pulsera. Un entrenamiento cuenta en el día en que empezó, en la zona del teléfono.
-          </Label>
-        </>
+            <Label size="note" muted>
+              máx. {minutes(highest)}
+            </Label>
+          </View>
+          <View style={styles.weeks}>
+            {shownWeeks.map((w, j) => {
+              const i = firstWeek + j;
+              const on = i === week;
+              return (
+                <Pressable
+                  key={w.from}
+                  style={[styles.track, { height: WEEK_HEIGHT }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${weekName(w.from)}: ${daySummary(w)}`}
+                  onPress={() => chooseWeek(loaded, i)}
+                >
+                  {w.seconds !== undefined && (
+                    <View style={[styles.bar, { height: Math.max(3, (w.seconds / highest) * WEEK_HEIGHT), backgroundColor: colors.steps }]} />
+                  )}
+                  <View style={[styles.mark, { backgroundColor: on ? colors.text : 'transparent' }]} />
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.row}>
+            <Label size="note" muted>
+              {shortDate(shownWeeks[0].from)}
+            </Label>
+            <Label size="note" muted>
+              esta semana
+            </Label>
+          </View>
+        </Card>
       )}
+      <View style={styles.weekHead}>
+        <Arrow glyph="‹" label="Semana anterior" disabled={week <= firstWeek} onPress={() => chooseWeek(loaded, week - 1)} />
+        <Label style={styles.weekTitle}>{thisWeek ? 'Esta semana' : weekName(loaded.weeks[week].from)}</Label>
+        <Arrow glyph="›" label="Semana siguiente" disabled={thisWeek} onPress={() => chooseWeek(loaded, week + 1)} />
+      </View>
+      <Card>
+        <Label>
+          {daySummary(loaded.weeks[week])}
+          {loaded.weeks[week].workouts.length ? ` · ${kcalSummary(loaded.weeks[week])}` : ''}
+        </Label>
+        <View style={styles.days}>
+          {weekDays.map((d, i) => {
+            const index = week * 7 + i;
+            const on = index === chosenDay;
+            const future = index > loaded.today;
+            return (
+              <Pressable
+                key={d.from}
+                style={styles.day}
+                disabled={future}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on, disabled: future }}
+                accessibilityLabel={`${dayName(d.from, 'long')}: ${future ? 'todavía no pasó' : daySummary(d)}`}
+                accessibilityHint={on ? 'Vuelve a toda la semana' : 'Muestra solo este día'}
+                onPress={() => chooseDay(loaded, index)}
+              >
+                <View style={[styles.dayTrack, { height: DAY_HEIGHT }]}>
+                  {d.seconds !== undefined && (
+                    <View style={[styles.bar, { height: Math.max(3, (d.seconds / busiest) * DAY_HEIGHT), backgroundColor: colors.steps, opacity: on || chosenDay === undefined ? 1 : 0.45 }]} />
+                  )}
+                </View>
+                <Label size="note" color={on ? colors.text : colors.text2} style={on && styles.chosen}>
+                  {dayName(d.from, 'short')}
+                </Label>
+              </Pressable>
+            );
+          })}
+        </View>
+        {loaded.max && loaded.weeks[week].workouts.length > 0 && (
+          <Intensity
+            minutes={weekIntensity(loaded.weeks[week], loaded.minutes, loaded.max.bpm)}
+            measured={loaded.weeks[week].workouts.reduce((n, w) => n + minutesOf(w, loaded.minutes).length, 0)}
+            max={loaded.max.bpm}
+          >
+            <WeekLoad data={loaded} max={loaded.max.bpm} from={loaded.weeks[week].from} />
+          </Intensity>
+        )}
+      </Card>
+      <View style={styles.row}>
+        <Label size="title">{chosenDay === undefined ? 'Entrenamientos' : capitalized(dayName(listed.from, 'long'))}</Label>
+        {chosenDay !== undefined && (
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={() => chooseDay(loaded, chosenDay)}>
+            <Label color={colors.action}>Toda la semana</Label>
+          </Pressable>
+        )}
+      </View>
+      {listed.workouts.length === 0 ? (
+        <Label muted>{chosenDay === undefined ? 'No hay entrenamientos esta semana.' : 'No hay entrenamientos este día.'}</Label>
+      ) : (
+        <Label size="note" muted>
+          {typeSummary(listed)}
+        </Label>
+      )}
+      {listed.workouts.map((w) => (
+        <WorkoutRow
+          key={w.start_at}
+          workout={w}
+          deviceId={loaded.deviceId}
+          max={loaded.max}
+          comparison={compareWorkout(w, loaded.all)}
+          open={open.has(w.start_at)}
+          onToggle={() => toggle(w.start_at)}
+          withDay={chosenDay === undefined}
+        />
+      ))}
+      <Label size="note" muted>
+        Lo que informa la pulsera. Un entrenamiento cuenta en el día en que empezó, en la zona del teléfono.
+      </Label>
     </Screen>
   );
 }
@@ -318,6 +339,7 @@ function WorkoutRow({
   comparison,
   open,
   onToggle,
+  withDay,
 }: {
   workout: StoredWorkout;
   deviceId: string;
@@ -325,10 +347,12 @@ function WorkoutRow({
   comparison?: WorkoutComparison;
   open: boolean;
   onToggle: () => void;
+  /** In a week's list, the line starts with the day. */
+  withDay: boolean;
 }) {
   const { colors } = useTheme();
   const name = workoutName(w.activity_code ?? undefined);
-  const line = `${time(w.start_at)} · ${w.duration_seconds === null ? 'duración sin datos' : minutes(w.duration_seconds)} · ${
+  const line = `${withDay ? `${dayName(w.start_at, 'short')} · ` : ''}${time(w.start_at)} · ${w.duration_seconds === null ? 'duración sin datos' : minutes(w.duration_seconds)} · ${
     w.calories_raw === null ? 'kcal sin datos' : `${w.calories_raw} kcal`
   }`;
   return (
@@ -507,12 +531,14 @@ function HeartLine({ workout, heart, max }: { workout: StoredWorkout; heart: Hea
  * A week's intensity minutes with the WHO reference as a fact, not a goal; the week's load (`children`) below; how both
  * are counted, with the thresholds in bpm, folded away.
  */
-function Intensity({ minutes: m, max, children }: { minutes: IntensityMinutes; max: number; children: ReactNode }) {
+function Intensity({ minutes: m, measured, max, children }: { minutes: IntensityMinutes; measured: number; max: number; children: ReactNode }) {
   const bpm = (percent: number) => Math.ceil((max * percent) / 100);
   return (
     <>
       <Label>Minutos de intensidad: {m.equivalent}</Label>
       <Label size="note" muted>
+        {m.equivalent === 0 &&
+          (measured ? `Ningún minuto llegó a ${bpm(MODERATE_PERCENT)} lpm, donde empieza la intensidad moderada. ` : 'Los entrenamientos no tienen FC. ')}
         La OMS sugiere {WHO_WEEKLY_MODERATE} por semana.
       </Label>
       {children}
@@ -551,6 +577,7 @@ function WeekLoad({ data, max, from }: { data: Loaded; max: number; from: number
         {trend ? `, ${TREND_TEXT[trend.trend]}` : ''}
       </Label>
       <Label size="note" muted>
+        {week.load === 0 && !week.incomplete ? `Ningún minuto llegó a la zona 1 (${Math.round((max * ZONE_FLOORS[0]) / 10)} lpm). ` : ''}
         {week.incomplete ? 'Incompleta: algún minuto no tiene FC. ' : ''}
         {trend
           ? `Promedio de tus 4 semanas anteriores: ${Math.round(trend.usual)}.`
@@ -621,13 +648,15 @@ function Zones({ zones, max }: { zones: ZoneMinutes; max: MaxHeartRate }) {
 }
 
 const styles = StyleSheet.create({
+  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  weekTitle: { flex: 1, textAlign: 'center' },
+  dayTrack: { alignSelf: 'stretch', marginHorizontal: 6, justifyContent: 'flex-end' },
   // Twelve weeks on a ~360dp phone: ~22dp each, the full chart height to tap.
   weeks: { flexDirection: 'row', gap: 3, marginTop: 8 },
   track: { flex: 1, justifyContent: 'flex-end' },
   mark: { height: 3, borderRadius: 2, marginTop: 3 },
   days: { flexDirection: 'row', marginTop: 8 },
   day: { flex: 1, alignItems: 'center', gap: 4, minHeight: 48 },
-  dot: { height: 40, justifyContent: 'center', alignItems: 'center' },
   stack: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 10, height: 10, borderRadius: 2 },

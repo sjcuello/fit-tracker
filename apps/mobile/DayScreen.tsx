@@ -1,6 +1,6 @@
 // One day as it is stored on this phone: the readings of the band, or the ones the simulator invents. Each kind has its
-// own database. Laid out as openspec/changes/today-ui-redesign: a compact header, six tiles with the day's numbers, the
-// detail in groups (activity, sleep, heart and stress) and the hourly table folded.
+// own database. Laid out as openspec/changes/today-ui-redesign, today-no-tiles and today-no-hourly-table: a compact
+// header, today's goals, and the detail in groups (activity, sleep, heart and stress), each with its chart.
 
 import { kcal, workoutDuration, workoutName } from '@fit-tracker/contracts';
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
@@ -37,7 +37,7 @@ import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syn
 import { DayPicker } from './DayPicker';
 import { GoalsSummary } from './Goals';
 import { useTheme } from './theme';
-import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, useNotice } from './ui';
+import { Action, Card, Label, LinkRow, Pill, Screen, SectionHeader, useNotice } from './ui';
 
 /** One value when both ends are equal. */
 const range = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`);
@@ -641,10 +641,6 @@ function DayDetail({
   const stress = hours.filter((h) => h.stressCount > 0);
   const spo2 = hours.filter((h) => h.spo2Count > 0);
   const coverage = heartRateCoverage(hours, day.from, day.until);
-  const all = Array.from({ length: Math.ceil((day.until - day.from) / HOUR) }, (_, i) => {
-    const start = day.from + i * HOUR;
-    return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0, spo2Count: 0 };
-  });
 
   const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
   const kcalTop = Math.max(1, ...calories.map((h) => kcal(h.calories!)));
@@ -778,44 +774,6 @@ function DayDetail({
           Un envío se interrumpió sin respuesta: se puede reintentar a los 5 minutos.
         </Label>
       )}
-      <Card>
-        <Disclosure title="Por hora" summary="Pasos y FC mínima–máxima de cada hora">
-          {all.map((h) => (
-            <View
-              key={h.start}
-              style={styles.hour}
-              accessible
-              accessibilityLabel={`${time(h.start)}: ${h.stepMinutes ? `${h.steps} pasos` : NO_DATA}${h.heartRateMinutes ? `, FC ${h.heartRateMin} a ${h.heartRateMax}` : ''}`}
-            >
-              <Label size="note" muted style={styles.label}>
-                {time(h.start)}
-              </Label>
-              <View style={[styles.track, !h.stepMinutes && { backgroundColor: colors.missing, paddingHorizontal: 6 }]}>
-                {h.stepMinutes ? (
-                  <View style={[styles.bar, { backgroundColor: colors.steps, width: `${((h.steps ?? 0) / highest) * 100}%` }]} />
-                ) : (
-                  <Label size="note" muted>
-                    {NO_DATA}
-                  </Label>
-                )}
-              </View>
-              <Label size="note" style={styles.value}>
-                {h.stepMinutes ? h.steps : '—'}
-              </Label>
-              <Label size="note" style={styles.value}>
-                {h.heartRateMinutes ? `${h.heartRateMin}–${h.heartRateMax}` : '—'}
-              </Label>
-            </View>
-          ))}
-          <Label size="note" muted>
-            Columnas: hora, pasos y FC mínima–máxima en lpm.
-          </Label>
-          <Label size="note" muted>
-            Guardado en el teléfono: {plural(stored.minutes, 'minuto', 'minutos')}.
-            {stored.last === null ? '' : ` Último dato: ${new Date(stored.last).toLocaleDateString('es-AR')} ${time(stored.last)}.`}
-          </Label>
-        </Disclosure>
-      </Card>
     </>
   );
 }
@@ -828,11 +786,6 @@ const styles = StyleSheet.create({
   alert: { fontWeight: '600' },
   metricTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 10, height: 10, borderRadius: 999 },
-  hour: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 },
-  label: { width: 44, fontVariant: ['tabular-nums'] },
-  track: { flex: 1, height: 18, justifyContent: 'center', borderRadius: 4 },
-  bar: { height: 14, borderRadius: 4 },
-  value: { width: 60, textAlign: 'right', fontVariant: ['tabular-nums'] },
   stageBar: { flexDirection: 'row', height: 12, borderRadius: 999, overflow: 'hidden', marginVertical: 6 },
   stageName: { width: 96 },
   vitals: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, marginTop: 8 },
