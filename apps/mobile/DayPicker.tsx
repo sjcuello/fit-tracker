@@ -147,7 +147,7 @@ export function DayPicker({ selected, first, disabled, onPick }: { selected: num
   );
 }
 
-function Arrow({ glyph, label, disabled, onPress }: { glyph: string; label: string; disabled: boolean; onPress: () => void }) {
+export function Arrow({ glyph, label, disabled, onPress }: { glyph: string; label: string; disabled: boolean; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={12} style={[styles.arrow, disabled && styles.off]}>

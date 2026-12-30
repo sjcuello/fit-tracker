@@ -25,8 +25,8 @@ import {
   type StoredSegment,
   type StoredWorkout,
 } from '@fit-tracker/storage';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 
 import { storedSession, type Session } from './api';
 import { isHolding, isLinked, readPairedBand, storedBattery, type BatteryReading } from './band';
@@ -37,7 +37,7 @@ import { batched, DAY_KINDS, describeSync, nextUpload, plural, storedDevice, syn
 import { DayPicker } from './DayPicker';
 import { GoalsSummary } from './Goals';
 import { useTheme } from './theme';
-import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, Tiles, useNotice, type Tile } from './ui';
+import { Action, Card, Disclosure, Label, LinkRow, Pill, Screen, SectionHeader, useNotice } from './ui';
 
 /** One value when both ends are equal. */
 const range = (low: number, high: number) => (low === high ? String(low) : `${low}–${high}`);
@@ -291,6 +291,8 @@ export function DayScreen({
       await update(false);
     } catch (failure) {
       log(`Lectura automática: ${errorText(failure)}`);
+      // The link can drop between the check above and the reading: it reads on reconnecting, so it is no error.
+      if (isHolding() && !isLinked()) return;
       setAutoError(readableError(failure));
     }
   };
@@ -394,7 +396,7 @@ export function DayScreen({
           {error}
         </Label>
       )}
-      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} scrollRef={scrollRef} onWorkouts={onWorkouts} onGoals={daysAgo === 0 ? onGoals : undefined} />}
+      {day && <DayDetail day={day} empty={texts.empty} emptyDay={texts.emptyDay} onWorkouts={onWorkouts} onGoals={daysAgo === 0 ? onGoals : undefined} />}
     </Screen>
   );
 }
@@ -528,39 +530,47 @@ function DayChart({ label, top, bottom, children }: { label: string; top: string
 }
 
 /**
- * One column per span of the day, from its lowest to its highest heart rate. A past span without a measurement is grey
- * (no data, never 0); a span that has not happened yet is empty.
+ * One column per span of the day (15 min for heart rate, an hour for stress and SpO2), from its lowest to its highest
+ * value. A past span without a measurement is grey (no data, never 0); a span that has not happened yet is empty.
  */
-function HeartChart({ day }: { day: Day }) {
+function RangeChart({
+  day,
+  spans,
+  span,
+  pad,
+  color,
+  label,
+}: {
+  day: Day;
+  spans: { start: number; min: number; max: number }[];
+  span: number;
+  /** Room above and below, so the extremes do not touch the edges. */
+  pad: number;
+  color: string;
+  label: string;
+}) {
   const { colors } = useTheme();
-  const { heartRate, from, until } = day;
-  const low = Math.min(...heartRate.map((s) => s.min));
-  const high = Math.max(...heartRate.map((s) => s.max));
-  // A little room above and below, so the extremes do not touch the edges.
-  const bottom = low - 5;
-  const range = high + 5 - bottom;
-  const y = (value: number) => ((value - bottom) / range) * CHART_HEIGHT;
-  const spans = Array.from({ length: Math.ceil((24 * HOUR) / HEART_SPAN) }, (_, i) => from + i * HEART_SPAN);
+  const low = Math.min(...spans.map((s) => s.min));
+  const high = Math.max(...spans.map((s) => s.max));
+  const bottom = low - pad;
+  const y = (value: number) => ((value - bottom) / (high + pad - bottom)) * CHART_HEIGHT;
+  const starts = Array.from({ length: Math.ceil((24 * HOUR) / span) }, (_, i) => day.from + i * span);
   return (
-    <DayChart
-      label={`Gráfico de frecuencia cardíaca cada 15 minutos: de ${low} a ${high} lpm, ${heartRate.length} tramos con datos`}
-      top={String(high)}
-      bottom={String(low)}
-    >
-      {spans.map((start) => {
-        const span = heartRate.find((s) => s.start === start);
+    <DayChart label={label} top={String(high)} bottom={String(low)}>
+      {starts.map((start) => {
+        const s = spans.find((x) => x.start === start);
         return (
-          <View key={start} style={[styles.chartColumn, !span && start < until && { backgroundColor: colors.missing }]}>
-            {span && (
+          <View key={start} style={[styles.chartColumn, !s && start < day.until && { backgroundColor: colors.missing }]}>
+            {s && (
               <View
                 style={{
                   position: 'absolute',
                   left: 0,
                   right: 0,
-                  bottom: y(span.min),
-                  height: Math.max(3, y(span.max) - y(span.min)),
+                  bottom: y(s.min),
+                  height: Math.max(3, y(s.max) - y(s.min)),
                   borderRadius: 2,
-                  backgroundColor: colors.heart,
+                  backgroundColor: color,
                 }}
               />
             )}
@@ -571,34 +581,25 @@ function HeartChart({ day }: { day: Day }) {
   );
 }
 
-const describeSteps = (measured: HourSummary[], highest: number) =>
-  `Gráfico de pasos por hora: hasta ${highest.toLocaleString('es-AR')} en una hora, ${plural(measured.length, 'hora con datos', 'horas con datos')}`;
+const describeHours = (name: string, unit: string, measured: number, highest: number) =>
+  `Gráfico de ${name} por hora: hasta ${highest.toLocaleString('es-AR')}${unit} en una hora, ${plural(measured, 'hora con datos', 'horas con datos')}`;
 
 /**
- * One column per hour of the day with its steps (per-minute deltas summed by `readHours`). A past hour without a
- * measured minute is grey (no data, never 0); an hour measured at 0 steps is an empty column; a future hour is empty.
+ * One column per hour of the day with `value` (steps or kcal, summed by `readHours`). A past hour without a measured
+ * minute is grey (no data, never 0); an hour measured at 0 is an empty column; a future hour is empty.
  */
-function StepsChart({ day, measured, highest }: { day: Day; measured: HourSummary[]; highest: number }) {
+function HourBars({ day, measured, value, color, label }: { day: Day; measured: HourSummary[]; value: (h: HourSummary) => number; color: string; label: string }) {
   const { colors } = useTheme();
+  const highest = Math.max(1, ...measured.map(value));
   return (
-    <DayChart label={describeSteps(measured, highest)} top={highest.toLocaleString('es-AR')} bottom="0">
+    <DayChart label={label} top={highest.toLocaleString('es-AR')} bottom="0">
       {Array.from({ length: 24 }, (_, i) => {
         const start = day.from + i * HOUR;
         const hour = measured.find((h) => h.start === start);
         return (
           <View key={start} style={[styles.chartColumn, !hour && start < day.until && { backgroundColor: colors.missing }]}>
             {hour && (
-              <View
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: ((hour.steps ?? 0) / highest) * CHART_HEIGHT,
-                  borderRadius: 2,
-                  backgroundColor: colors.steps,
-                }}
-              />
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: (value(hour) / highest) * CHART_HEIGHT, borderRadius: 2, backgroundColor: color }} />
             )}
           </View>
         );
@@ -607,11 +608,9 @@ function StepsChart({ day, measured, highest }: { day: Day; measured: HourSummar
   );
 }
 
-type GroupKey = 'activity' | 'sleep' | 'heart';
-
-function Group({ title, onLayout, children }: { title: string; onLayout: (event: LayoutChangeEvent) => void; children: ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={styles.group} onLayout={onLayout}>
+    <View style={styles.group}>
       <SectionHeader title={title} />
       {children}
     </View>
@@ -622,20 +621,16 @@ function DayDetail({
   day,
   empty,
   emptyDay,
-  scrollRef,
   onWorkouts,
   onGoals,
 }: {
   day: Day;
   empty: string;
   emptyDay?: string;
-  scrollRef: RefObject<ScrollViewInstance | null>;
   onWorkouts?: () => void;
   onGoals?: () => void;
 }) {
   const { colors } = useTheme();
-  /** Where each group starts in the scroll, for the tiles. */
-  const at = useRef<Partial<Record<GroupKey, number>>>({});
   const { hours, stored, night, pending } = day;
   if (stored.minutes === 0) return <Label muted>{empty}</Label>;
   if (emptyDay && hours.length === 0 && !night) return <Label muted>{emptyDay}</Label>;
@@ -645,13 +640,19 @@ function DayDetail({
   const calories = hours.filter((h) => h.calories !== undefined);
   const stress = hours.filter((h) => h.stressCount > 0);
   const spo2 = hours.filter((h) => h.spo2Count > 0);
-  const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
   const coverage = heartRateCoverage(hours, day.from, day.until);
   const all = Array.from({ length: Math.ceil((day.until - day.from) / HOUR) }, (_, i) => {
     const start = day.from + i * HOUR;
     return hours.find((h) => h.start === start) ?? { start, stepMinutes: 0, heartRateMinutes: 0, stressCount: 0, spo2Count: 0 };
   });
 
+  const highest = Math.max(1, ...steps.map((h) => h.steps ?? 0));
+  const kcalTop = Math.max(1, ...calories.map((h) => kcal(h.calories!)));
+  // The cards are read as one: the chart's description goes in what the screen reader hears.
+  const stepsSpoken = describeHours('pasos', '', steps.length, highest);
+  const kcalSpoken = describeHours('calorías', ' kcal', calories.length, kcalTop);
+  const stressSpoken = `Gráfico de estrés por hora, ${plural(stress.length, 'hora con datos', 'horas con datos')}`;
+  const spo2Spoken = `Gráfico de SpO2 por hora, ${plural(spo2.length, 'hora con datos', 'horas con datos')}`;
   const stepTotal = steps.length ? sum(steps.map((h) => h.steps ?? 0)) : undefined;
   const kcalTotal = calories.length ? kcal(sum(calories.map((h) => h.calories!))) : undefined;
   const stepCount = stepTotal?.toLocaleString('es-AR');
@@ -659,32 +660,24 @@ function DayDetail({
   const stressRange = stress.length ? range(Math.min(...stress.map((h) => h.stressMin!)), Math.max(...stress.map((h) => h.stressMax!))) : undefined;
   const spo2Range = spo2.length ? `${range(Math.min(...spo2.map((h) => h.spo2Min!)), Math.max(...spo2.map((h) => h.spo2Max!)))} %` : undefined;
   const heartRange = heart.length ? range(Math.min(...heart.map((h) => h.heartRateMin!)), Math.max(...heart.map((h) => h.heartRateMax!))) : undefined;
-  const jump = (group: GroupKey) => () => scrollRef.current?.scrollTo({ y: Math.max(0, (at.current[group] ?? 0) - 8), animated: true });
-  const tiles: Tile[] = [
-    { label: 'pasos', value: stepCount, onPress: jump('activity') },
-    { label: night?.sleep_score != null ? `sueño · ${night.sleep_score}` : 'sueño', value: night && duration(night.end_at - night.start_at, true), onPress: jump('sleep') },
-    { label: 'FC lpm', value: heartRange, onPress: jump('heart') },
-    { label: 'kcal', value: kcalCount, onPress: jump('activity') },
-    { label: 'estrés', value: stressRange, onPress: jump('heart') },
-    { label: 'SpO2', value: spo2Range, onPress: jump('heart') },
-  ];
-  const place = (group: GroupKey) => (event: LayoutChangeEvent) => {
-    at.current[group] = event.nativeEvent.layout.y;
-  };
-
   return (
     <>
       {onGoals && <GoalsSummary steps={stepTotal} kcal={kcalTotal} onPress={onGoals} />}
-      <Tiles tiles={tiles} />
-      <Group title="Actividad" onLayout={place('activity')}>
+      <Group title="Actividad">
         <Metric
           title="Pasos"
           color={colors.steps}
-          {...(stepCount ? { value: stepCount, detail: plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos'), spoken: describeSteps(steps, highest) } : {})}
+          {...(stepCount ? { value: stepCount, detail: plural(sum(steps.map((h) => h.stepMinutes)), 'minuto medido', 'minutos medidos'), spoken: stepsSpoken } : {})}
         >
-          {steps.length > 0 && <StepsChart day={day} measured={steps} highest={highest} />}
+          {steps.length > 0 && (
+            <HourBars day={day} measured={steps} value={(h) => h.steps ?? 0} color={colors.steps} label={stepsSpoken} />
+          )}
         </Metric>
-        <Metric title="Calorías" color={colors.steps} {...(kcalCount ? { value: `${kcalCount} kcal`, detail: 'según la pulsera' } : {})} />
+        <Metric title="Calorías" color={colors.steps} {...(kcalCount ? { value: `${kcalCount} kcal`, detail: `según la pulsera · ${plural(calories.length, 'hora con datos', 'horas con datos')}`, spoken: kcalSpoken } : {})}>
+          {calories.length > 0 && (
+            <HourBars day={day} measured={calories} value={(h) => kcal(h.calories!)} color={colors.steps} label={kcalSpoken} />
+          )}
+        </Metric>
         {day.workouts.length > 0 && (
           <Card>
             <View style={styles.metricTitle}>
@@ -707,7 +700,7 @@ function DayDetail({
           </Card>
         )}
       </Group>
-      <Group title={day.until - day.from < 24 * HOUR ? 'Sueño · anoche' : 'Sueño'} onLayout={place('sleep')}>
+      <Group title={day.until - day.from < 24 * HOUR ? 'Sueño · anoche' : 'Sueño'}>
         <Metric
           title="Sueño"
           color={colors.sleep}
@@ -725,24 +718,55 @@ function DayDetail({
           {night && <Vitals night={night} />}
         </Metric>
       </Group>
-      <Group title="Corazón y estrés" onLayout={place('heart')}>
+      <Group title="Corazón y estrés">
         <Metric
           title="Frecuencia cardíaca"
           color={colors.heart}
           {...(heartRange ? { value: `${heartRange} lpm`, detail: `mínima y máxima · medida en ${coverage.withHeartRate} de ${coverage.elapsed} horas` } : {})}
         >
-          {day.heartRate.length > 0 && <HeartChart day={day} />}
+          {day.heartRate.length > 0 && (
+            <RangeChart
+              day={day}
+              spans={day.heartRate}
+              span={HEART_SPAN}
+              pad={5}
+              color={colors.heart}
+              label={`Gráfico de frecuencia cardíaca cada 15 minutos: de ${Math.min(...day.heartRate.map((s) => s.min))} a ${Math.max(...day.heartRate.map((s) => s.max))} lpm, ${day.heartRate.length} tramos con datos`}
+            />
+          )}
         </Metric>
         <Metric
           title="Estrés"
           color={colors.sleep}
-          {...(stressRange ? { value: stressRange, detail: `nivel según la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}` } : {})}
-        />
+          {...(stressRange ? { value: stressRange, detail: `nivel según la pulsera, mínimo y máximo · ${plural(sum(stress.map((h) => h.stressCount)), 'medición', 'mediciones')}`, spoken: stressSpoken } : {})}
+        >
+          {stress.length > 0 && (
+            <RangeChart
+              day={day}
+              spans={stress.map((h) => ({ start: h.start, min: h.stressMin!, max: h.stressMax! }))}
+              span={HOUR}
+              pad={5}
+              color={colors.sleep}
+              label={stressSpoken}
+            />
+          )}
+        </Metric>
         <Metric
           title="SpO2"
           color={colors.heart}
-          {...(spo2Range ? { value: spo2Range, detail: `oxígeno en sangre, mínimo y máximo · ${plural(sum(spo2.map((h) => h.spo2Count)), 'medición', 'mediciones')}` } : {})}
-        />
+          {...(spo2Range ? { value: spo2Range, detail: `oxígeno en sangre, mínimo y máximo · ${plural(sum(spo2.map((h) => h.spo2Count)), 'medición', 'mediciones')}`, spoken: spo2Spoken } : {})}
+        >
+          {spo2.length > 0 && (
+            <RangeChart
+              day={day}
+              spans={spo2.map((h) => ({ start: h.start, min: h.spo2Min!, max: h.spo2Max! }))}
+              span={HOUR}
+              pad={1}
+              color={colors.heart}
+              label={spo2Spoken}
+            />
+          )}
+        </Metric>
       </Group>
       {pending.rejected > 0 && (
         <Label size="note" color={colors.error}>
