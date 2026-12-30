@@ -39,6 +39,10 @@ Rachas
 6. **Período vs racha**: la racha y la mejor se calculan sobre todo lo guardado desde el primer objetivo (hasta un año); la tira muestra solo el período.
 7. **Tira de puntos**, no colores en el gráfico de pasos. Sin marcas en las filas de "Días".
 
+## Cambio posterior (30/12)
+
+Santiago no quiso la tira de puntos ("no me gustan los circulitos azules"): la tarjeta queda con la racha actual y la mejor por objetivo. El mockup y la decisión 7 de arriba quedan como historia.
+
 ## Fuera de alcance
 
 - Rachas en Ejercicio, Hoy o la web. Medallas, premios, notificaciones o puntajes.

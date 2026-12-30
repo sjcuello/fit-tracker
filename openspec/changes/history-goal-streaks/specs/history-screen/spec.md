@@ -2,18 +2,18 @@
 
 ### Requirement: Rachas de objetivos
 
-Arriba de los promedios, Historial MUST mostrar "Rachas": una línea por objetivo conocido de ejercicio, calorías y pasos, con la racha actual en días, la mejor y un punto por día del período.
+Arriba de los promedios, Historial MUST mostrar "Rachas": una línea por objetivo conocido de ejercicio, calorías y pasos, con la racha actual en días y la mejor. Sin tira de puntos por día (Santiago, 30/12).
 - Un día cumple si su valor llega al objetivo que regía al terminar ese día: minutos de los entrenamientos que empezaron ese día, kcal totales del día o pasos totales del día.
-- Un día sin datos MUST NOT cortar ni sumar a la racha y MUST verse gris, nunca como no cumplido.
-- Hoy MUST sumar si ya se cumplió y MUST NOT cortar la racha; si no se cumplió, se ve en curso.
-- Los días antes del primer objetivo conocido MUST NOT contar y su punto queda vacío.
+- Un día sin datos MUST NOT cortar ni sumar a la racha: nunca cuenta como no cumplido.
+- Hoy MUST sumar si ya se cumplió y MUST NOT cortar la racha.
+- Los días antes del primer objetivo conocido MUST NOT contar.
 - La racha y la mejor MUST contar todos los días desde el primer objetivo conocido, no solo el período.
 - Sin ningún objetivo conocido MUST decir "Cargá tus objetivos ›" y abrir Objetivos.
-- El lector de pantalla MUST oír una frase por objetivo con la racha, la mejor y cuántos días del período se cumplieron, no se cumplieron o no tienen datos.
+- El lector de pantalla MUST oír una frase por objetivo con la racha y la mejor.
 
 #### Scenario: Día sin datos en medio
 - **WHEN** el objetivo de pasos es 8.000 y los días fueron 9.000, sin datos, 8.500
-- **THEN** la racha de pasos es de 2 días y el día sin datos se ve gris
+- **THEN** la racha de pasos es de 2 días
 
 #### Scenario: Día no cumplido
 - **WHEN** después de dos días cumplidos un día tiene 7.000 pasos con objetivo 8.000
@@ -25,4 +25,4 @@ Arriba de los promedios, Historial MUST mostrar "Rachas": una línea por objetiv
 
 #### Scenario: Lector de pantalla
 - **WHEN** un lector de pantalla llega a la línea de pasos
-- **THEN** oye "Racha de pasos: 2 días seguidos, la mejor 2. En la semana: 2 cumplidos, 1 sin cumplir, 1 sin datos, hoy en curso"
+- **THEN** oye "Racha de pasos: 2 días seguidos, la mejor 2"

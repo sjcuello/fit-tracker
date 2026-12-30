@@ -2,7 +2,7 @@
 // (openspec/changes/history-ui-redesign, history-month-weeks). Missing days stay "sin datos", never 0; averages only
 // count days with data, and the day in progress stays out of the daily ones, so it does not pull them down.
 
-import { goalAt, goalStreaks, type GoalDay } from '@fit-tracker/algorithms';
+import { goalAt, goalStreaks } from '@fit-tracker/algorithms';
 import { kcal } from '@fit-tracker/contracts';
 import { heartRateCoverage, readHours, readWorkouts, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
@@ -265,13 +265,8 @@ const STREAKS = [
 
 const dayCount = (n: number) => (n === 1 ? '1 día' : `${n} días`);
 
-/**
- * One line per known goal: the current and best streak over every day since the goal is known, and a dot per day of the
- * period (met, missed, no data in grey, today in progress lighter as in the steps chart, empty before the goal was known
- * and for days to come).
- */
-function Streaks({ all, period, month, history, onGoals }: { all: DayRow[]; period: DayRow[]; month: boolean; history: GoalHistory; onGoals: () => void }) {
-  const { colors } = useTheme();
+/** One line per known goal: the current and best streak over every day since the goal is known. */
+function Streaks({ all, history, onGoals }: { all: DayRow[]; history: GoalHistory; onGoals: () => void }) {
   const known = STREAKS.filter((s) => history[s.kind]?.length);
   if (!known.length)
     return (
@@ -281,38 +276,22 @@ function Streaks({ all, period, month, history, onGoals }: { all: DayRow[]; peri
         </Card>
       </Pressable>
     );
-  const size = month ? 8 : 12;
-  const dot = (d: GoalDay): object => {
-    if (d === 'met') return { backgroundColor: colors.steps };
-    if (d === 'missed') return { borderWidth: 1.5, borderColor: colors.steps };
-    if (d === 'absent') return { backgroundColor: colors.missing };
-    if (d === 'pending') return { backgroundColor: colors.steps, opacity: 0.45 };
-    return {};
-  };
   return (
     <Card>
       {known.map((s, i) => {
         const r = goalStreaks(all.map((d) => ({ value: s.value(d), goal: goalAt(history[s.kind]!, d.to), today: d.daysAgo === 0 })));
-        const byDay = new Map(all.map((d, j) => [d.from, r.days[j]]));
-        const shown = period.map((d) => byDay.get(d.from) ?? 'unknown');
-        const count = (d: GoalDay) => shown.filter((x) => x === d).length;
-        const spoken = `Racha de ${s.name.toLowerCase()}: ${dayCount(r.current)} seguidos, la mejor ${r.best}. En ${month ? 'estas semanas' : 'la semana'}: ${count('met')} cumplidos, ${count('missed')} sin cumplir, ${count('absent')} sin datos${
-          count('pending') ? ', hoy en curso' : ''
-        }`;
         return (
-          <View key={s.kind} accessible accessibilityLabel={spoken} style={i > 0 && styles.streak}>
-            <View style={styles.streakHead}>
-              <Label style={styles.streakName}>{s.name}</Label>
-              <Label style={styles.bold}>{dayCount(r.current)}</Label>
-              <Label size="note" muted>
-                mejor {r.best}
-              </Label>
-            </View>
-            <View style={styles.dots}>
-              {shown.map((d, j) => (
-                <View key={j} style={[{ width: size, height: size, borderRadius: size / 2 }, dot(d)]} />
-              ))}
-            </View>
+          <View
+            key={s.kind}
+            accessible
+            accessibilityLabel={`Racha de ${s.name.toLowerCase()}: ${dayCount(r.current)} seguidos, la mejor ${r.best}`}
+            style={[styles.streakHead, i > 0 && styles.streak]}
+          >
+            <Label style={styles.streakName}>{s.name}</Label>
+            <Label style={styles.bold}>{dayCount(r.current)}</Label>
+            <Label size="note" muted>
+              mejor {r.best}
+            </Label>
           </View>
         );
       })}
@@ -420,7 +399,7 @@ export function History({ onOpen, onWorkouts, onGoals }: { onOpen: (daysAgo: num
     <Screen title="Historial">
       {header}
       <SectionHeader title="Rachas" />
-      <Streaks all={all} period={rows} month={month} history={history} onGoals={onGoals} />
+      <Streaks all={all} history={history} onGoals={onGoals} />
       <SectionHeader title={`Promedio por día · ${finished.length} ${finished.length === 1 ? 'día terminado' : 'días terminados'}`} />
       <Tiles
         tiles={[
@@ -495,7 +474,6 @@ const styles = StyleSheet.create({
   streakHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   streakName: { flex: 1 },
   bold: { fontWeight: '700' },
-  dots: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, minHeight: 12 },
   chartRow: { flexDirection: 'row', gap: 8 },
   scale: { width: 52, height: CHART_HEIGHT, justifyContent: 'space-between' },
   spacer: { width: 52 },

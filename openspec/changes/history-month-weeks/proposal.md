@@ -8,7 +8,7 @@ En Mes, la unidad pasa a ser la semana, de lunes a domingo, como en Ejercicio y 
 
 ```
 Historial                 [ Semana | Mes ]
-Rachas                    (sin cambios: un punto por día)
+Rachas                    (sin cambios)
 Promedio por día · 29 días terminados   (sin cambios)
 Pasos por día, por semana
   ▇  ▅  ▆  ▇  ▁        promedio por día con datos de cada semana
@@ -26,7 +26,7 @@ Semanas
 - **Gráficos**: una columna por semana con el **promedio por día con datos** (pasos) o **por noche con datos** (sueño). No es la suma: una semana con días sin pulsera se vería baja, y ausente ≠ 0. La semana en curso se ve más clara. Una semana sin datos se ve gris.
 - **Lista**: "Semanas" en lugar de "Días", una fila por semana con cuántos días tienen datos y los promedios. Las semanas sin datos del principio van en una línea, como hoy los días.
 - **Promedios de arriba**: se siguen calculando con los días, no como promedio de las semanas (media de medias sin ponderar es incorrecta).
-- **Rachas**: sin cambios. Son de días, así que la tira sigue con un punto por día.
+- **Rachas**: sin cambios. Cuentan días desde el primer objetivo, sea cual sea el período. La tira de puntos se sacó en `history-goal-streaks` (30/12).
 
 ## Decisiones (Santiago, 30/12: A y 5 semanas)
 
