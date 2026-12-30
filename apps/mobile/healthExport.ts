@@ -3,10 +3,9 @@
 
 import { errorText, exportToHealth, resetHealthExport, type HealthType } from '@fit-tracker/storage';
 
-import { openLocalDatabase } from './localDatabase';
+import { openLocalDatabase, readSetting, writeSetting } from './localDatabase';
 import { log } from './log';
 import { HealthConnect } from './modules/health-connect';
-import { readSetting, writeSetting } from './weather';
 
 const ENABLED_KEY = 'health.enabled';
 const LAST_KEY = 'health.last';

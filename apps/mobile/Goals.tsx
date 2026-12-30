@@ -10,7 +10,8 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
-import { GOAL_KINDS, setGoal, storedGoals, type BandGoals } from './band';
+import { GOAL_KINDS, storedGoals, type BandGoals } from './band';
+import { setGoal } from './bandLink';
 import { useLinkText, LINKED } from './BandCard';
 import { log } from './log';
 import { useTheme } from './theme';

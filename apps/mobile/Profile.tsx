@@ -6,11 +6,12 @@ import { errorText } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
+import { writeSetting } from './localDatabase';
 import { profile, type Session } from './api';
 import { log } from './log';
 import { useTheme } from './theme';
 import { Action, Disclosure, InlineError, Label, Segmented, useNotice } from './ui';
-import { PROFILE_KEY, writeSetting } from './weather';
+import { PROFILE_KEY } from './weather';
 
 const SEXES: readonly { value: ProfileForm['sex']; label: string }[] = [
   { value: '', label: 'Sin dato' },

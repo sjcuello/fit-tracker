@@ -5,7 +5,7 @@
 import type { ExportFile } from '@fit-tracker/storage';
 import { Directory } from 'expo-file-system';
 
-import { readSetting, writeSetting } from './weather';
+import { readSetting, writeSetting } from './localDatabase';
 
 const FOLDER_KEY = 'export.folder';
 

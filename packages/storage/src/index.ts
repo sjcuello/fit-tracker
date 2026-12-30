@@ -19,3 +19,6 @@ export * from './local-export.ts';
 export * from './weather.ts';
 export * from './weather-alerts.ts';
 export * from './workouts.ts';
+export * from './diagnostic-log.ts';
+export * from './settings.ts';
+export * from './local-days.ts';

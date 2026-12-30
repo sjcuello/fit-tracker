@@ -18,8 +18,9 @@ import {
 import { dayAndHour } from '@fit-tracker/contracts';
 import * as Notifications from 'expo-notifications';
 
+import { readSetting, writeSetting } from './localDatabase';
 import { log } from './log';
-import { readSetting, storedLocation, weatherEnabled, writeSetting } from './weather';
+import { storedLocation, weatherEnabled } from './weather';
 
 const STATE_KEY = 'weather.alerts';
 const CHANNEL = 'weather-alerts';

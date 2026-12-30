@@ -7,16 +7,17 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
+import { writeSetting } from './localDatabase';
 import { profile, storedSession, type Session } from './api';
 import { Diagnostic } from './App';
 import { BandDetailsScreen } from './BandCard';
-import { startPermanentLink } from './band';
+import { startPermanentLink } from './bandLink';
 import { DayScreen } from './DayScreen';
 import { ExportScreen } from './ExportScreen';
 import { HealthConnectScreen } from './HealthConnectScreen';
 import { HealthConnect } from './modules/health-connect';
 import { History } from './History';
-import { log } from './log';
+import { loadLog, log } from './log';
 import { Login } from './Login';
 import { PairScreen } from './PairScreen';
 import { GoalsScreen } from './Goals';
@@ -24,7 +25,7 @@ import { DeviceTab, MeTab, SettingsPageScreen, type SettingsTarget } from './Set
 import { Workouts } from './Workouts';
 import { colorsFor, saveTheme, storedTheme, syncTheme, ThemeContext } from './theme';
 import { NoticeHost } from './ui';
-import { PROFILE_KEY, refreshLocation, weatherEnabled, writeSetting } from './weather';
+import { PROFILE_KEY, refreshLocation, weatherEnabled } from './weather';
 
 type Tab = 'today' | 'history' | 'workouts' | 'device' | 'me';
 type Screen = Tab | 'login' | SettingsTarget;
@@ -77,6 +78,7 @@ export default function Root() {
       .catch((failure: unknown) => log(`Perfil: ${errorText(failure)}`));
 
   useEffect(() => {
+    loadLog();
     storedTheme().then(setThemeState, () => undefined);
     storedSession().then(
       (stored) => {

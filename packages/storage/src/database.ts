@@ -158,6 +158,24 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (device_id, start_at, source)
   ) STRICT;
   `,
+  // Change code-health: the Diagnóstico log, kept on the phone so it survives a restart. Never keys, tokens or full MACs.
+  `
+  CREATE TABLE diagnostic_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL,
+    group_title TEXT NOT NULL,
+    group_at INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    error INTEGER NOT NULL DEFAULT 0 CHECK (error IN (0, 1)),
+    detail TEXT
+  ) STRICT;
+  CREATE INDEX diagnostic_log_at ON diagnostic_log (at);
+  `,
+  // Change code-health: every setting is JSON now; the theme was stored as raw text ("dark", "1").
+  `
+  UPDATE local_settings SET value = json_quote(value) WHERE key IN ('ui.theme', 'ui.theme.unsent');
+  `,
 ];
 
 /** WAL, foreign keys and pending migrations, each in its own transaction. Returns the schema version. */

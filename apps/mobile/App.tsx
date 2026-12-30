@@ -27,8 +27,10 @@ import { errorText, noDataYet, readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { accelerometerTest, configureSteps, disableStress, openSession, pairedBand, readAndStore, requestPermissions, rriTest, withBand } from './band';
-import { clearLog, endLogGroup, log as append, logGroup, useLog } from './log';
+import { configureSteps, openSession, pairedBand, readAndStore, requestPermissions } from './band';
+import { withBand } from './bandLink';
+import { accelerometerTest, disableStress, rriTest } from './bandLab';
+import { clearLog, endLogGroup, log as append, logGroup, logTime, useLog } from './log';
 import { useTheme } from './theme';
 import { Action, Card, Disclosure, Label, Pill, Screen, SectionHeader } from './ui';
 import { HuaweiBle, type ScanResult } from './modules/huawei-ble';
@@ -497,13 +499,13 @@ export function Diagnostic({ onClose }: { onClose: () => void }) {
       {[...groups].reverse().map((group) => (
         <Card key={group.id}>
           <Label style={styles.groupTitle}>
-            {group.time} · {group.title}
+            {logTime(group.at)} · {group.title}
           </Label>
           {group.entries.map((entry, i) => {
             const key = `${group.id}:${i}`;
             const color = entry.error ? colors.error : undefined;
             // Inside an operation its title already has the time.
-            const text = group.title === 'General' ? `${entry.time}  ${entry.text}` : entry.text;
+            const text = group.title === 'General' ? `${logTime(entry.at)}  ${entry.text}` : entry.text;
             return (
               <View key={key}>
                 {entry.detail ? (

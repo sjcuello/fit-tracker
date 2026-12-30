@@ -7,11 +7,11 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
 import { storedSession } from './api';
-import { hasPermissions, readPairedBand } from './band';
-import { openLocalDatabase } from './localDatabase';
+import { hasPermissions } from './band';
+import { readPairedBand } from './bandLink';
+import { openLocalDatabase, readSetting, writeSetting } from './localDatabase';
 import { log } from './log';
 import { batched, DAY_KINDS, describeSync, nextUpload, syncDay } from './syncDay';
-import { readSetting, writeSetting } from './weather';
 
 const TASK = 'band-background-sync';
 const LAST_RUN_KEY = 'background.lastRun';

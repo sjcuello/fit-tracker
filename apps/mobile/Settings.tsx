@@ -10,9 +10,10 @@ import { Alert, AppState, Linking } from 'react-native';
 
 import { logout, type Session } from './api';
 import { INTERVAL_MINUTES, isAvailable, isOn, lastRun, setOn } from './background';
-import { isHolding, permanentLinkOn, setPermanentLink, storedGoals } from './band';
+import { storedGoals } from './band';
+import { isHolding, permanentLinkOn, setPermanentLink } from './bandLink';
 import { automaticSummary, BandCard, useBand } from './BandCard';
-import { log } from './log';
+import { clearLog, log } from './log';
 import { healthEnabled } from './healthExport';
 import { ProfileRow } from './Profile';
 import { nextUpload, time } from './syncDay';
@@ -160,6 +161,8 @@ function Leave({ session, onSession }: { session: Session; onSession: (session?:
     logout(session)
       .then(
         () => {
+          // The log may name what the other account did: it does not outlive the session.
+          clearLog();
           log('Sesión cerrada');
           onSession(undefined);
         },

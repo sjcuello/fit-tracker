@@ -7,19 +7,8 @@ import { readableError } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
-import {
-  bandDetails,
-  isHolding,
-  isLinked,
-  pairedBand,
-  readPairedBand,
-  storedAutomatic,
-  storedBattery,
-  unpairBand,
-  type BandAutomatic,
-  type BandDetails,
-  type BatteryReading,
-} from './band';
+import { bandDetails, pairedBand, storedAutomatic, storedBattery, type BandAutomatic, type BandDetails, type BatteryReading } from './band';
+import { isHolding, isLinked, readPairedBand, unpairBand } from './bandLink';
 import { log } from './log';
 import { useTheme } from './theme';
 import { Action, Card, InlineError, Label, LinkRow, Screen, useNotice } from './ui';

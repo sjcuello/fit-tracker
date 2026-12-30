@@ -7,6 +7,7 @@ import type { SleepStage } from '@fit-tracker/protocols/huawei';
 
 import type { SqlDatabase } from './database.ts';
 import { HUAWEI_SOURCE } from './repositories.ts';
+import { readSetting, writeSetting } from './settings.ts';
 
 /** The data types a person grants one by one. */
 export type HealthType = 'exercise' | 'heart_rate' | 'distance' | 'active_calories' | 'steps' | 'oxygen_saturation' | 'sleep';
@@ -96,17 +97,6 @@ const FRESH: ExportState = { done: 0, snapshot: null, after: -1, types: [] };
 const recordId = (kind: HealthRecord['kind'], deviceId: string, start: number) => `ft:${kind}:${deviceId}:${start}`;
 const versionOf = (generation: number, receivedAt: number) => generation * 1e13 + receivedAt;
 
-async function readSetting<T>(db: SqlDatabase, key: string): Promise<T | undefined> {
-  const [row] = await db.all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [key]);
-  return row && (JSON.parse(row.value) as T);
-}
-
-async function writeSetting(db: SqlDatabase, key: string, value: unknown): Promise<void> {
-  await db.run('INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [
-    key,
-    JSON.stringify(value),
-  ]);
-}
 
 interface WorkoutRow {
   start_at: number;

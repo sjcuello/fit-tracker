@@ -22,7 +22,7 @@ import {
   type ZoneMinutes,
 } from '@fit-tracker/algorithms';
 import { workoutDistance, workoutDuration, workoutName } from '@fit-tracker/contracts';
-import { compareWorkout, readHeartRate, readWorkoutMinutes, readWorkouts, workoutDays, type WorkoutComparison, type HeartRateSpan, type WorkoutDay, type StoredWorkout } from '@fit-tracker/storage';
+import { addDays, compareWorkout, readHeartRate, readWorkoutMinutes, readWorkouts, weekStart, workoutDays, type WorkoutComparison, type HeartRateSpan, type WorkoutDay, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Text as SvgText } from 'react-native-svg';
@@ -63,12 +63,9 @@ async function load(): Promise<Loaded> {
   const db = await openLocalDatabase(database);
   const deviceId = (await storedDevice(db))?.id ?? '';
   const now = new Date();
-  // Local midnights: the day of the month may run below 1, Date rolls it back.
-  const monday = now.getDate() - ((now.getDay() + 6) % 7);
-  const at = (day: number) => new Date(now.getFullYear(), now.getMonth(), day).getTime();
-  const firstDay = monday - 7 * (WEEKS - 1);
-  const weekStarts = Array.from({ length: WEEKS }, (_, i) => at(firstDay + 7 * i));
-  const dayStarts = Array.from({ length: WEEKS * 7 }, (_, i) => at(firstDay + i));
+  const firstDay = addDays(weekStart(now.getTime()), -7 * (WEEKS - 1));
+  const weekStarts = Array.from({ length: WEEKS }, (_, i) => addDays(firstDay, 7 * i));
+  const dayStarts = Array.from({ length: WEEKS * 7 }, (_, i) => addDays(firstDay, i));
   // All of them: the weeks only keep their own, the comparisons need the whole history.
   const workouts = await readWorkouts(db, deviceId, source, 0, Date.now() + 1);
   const birthYear = (await storedProfile())?.birthYear;
@@ -104,10 +101,7 @@ const weekIntensity = (week: WorkoutDay, minutes: readonly MinuteHeartRate[], ma
   intensityMinutes(week.workouts.flatMap((w) => minutesOf(w, minutes)), max);
 
 /** Monday 00:00 of `weeks` weeks before (negative) or after the week starting at `from`. */
-const weekFrom = (from: number, weeks: number) => {
-  const d = new Date(from);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * weeks).getTime();
-};
+const weekFrom = (from: number, weeks: number) => addDays(from, 7 * weeks);
 /** Edwards' load of the workouts that started in [from, to), and whether some minute had no reading. */
 const loadOf = (data: Loaded, max: number, from: number, to: number) => {
   let load = 0;
@@ -567,8 +561,7 @@ function WeekLoad({ data, max, from }: { data: Loaded; max: number; from: number
   const first = data.all[0]?.start_at ?? from;
   const enough = first < weekFrom(from, 1 - TREND_WEEKS);
   const trend = enough ? loadTrend(week.load, previous) : undefined;
-  const day = new Date(first);
-  const firstMonday = new Date(day.getFullYear(), day.getMonth(), day.getDate() - ((day.getDay() + 6) % 7)).getTime();
+  const firstMonday = weekStart(first);
   const since = shortDate(weekFrom(firstMonday, TREND_WEEKS));
   return (
     <>

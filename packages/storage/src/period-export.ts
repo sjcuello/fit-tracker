@@ -6,6 +6,7 @@ import { kcal, workoutName } from '@fit-tracker/contracts';
 
 import type { SqlDatabase } from './database.ts';
 import { mean, summarizeDay } from './day-summary.ts';
+import { addDays, localDate } from './local-days.ts';
 import { readHours, type Source } from './repositories.ts';
 import { readWorkouts } from './workouts.ts';
 
@@ -25,18 +26,10 @@ export function csvLine(cells: readonly Cell[]): string {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** "2026-12-30", in the phone's zone. */
-export const localDate = (t: number) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 /** "2026-12-30 07:15", in the phone's zone. */
 export const localTime = (t: number) => `${localDate(t)} ${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}`;
 const utc = (t: number) => new Date(t).toISOString();
-const nextDay = (t: number) => {
-  const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-};
+const nextDay = (t: number) => addDays(t, 1);
 const oneDecimal = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
 const yesNo = (b: boolean) => (b ? 'sí' : 'no');
 

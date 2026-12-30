@@ -2,6 +2,7 @@
 // that swipes to earlier weeks. Days before the first stored data and after today cannot be chosen. Local midnights
 // throughout: Date rolls a day of the month below 1 or past its end.
 
+import { addDays, dayStart, weekStart } from '@fit-tracker/storage';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -9,15 +10,6 @@ import { useTheme } from './theme';
 import { Label } from './ui';
 
 const LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-const dayStart = (t: number) => {
-  const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-};
-const addDays = (t: number, n: number) => {
-  const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
-};
-const mondayOf = (t: number) => addDays(dayStart(t), -((new Date(t).getDay() + 6) % 7));
 const monthOf = (t: number) => {
   const d = new Date(t);
   return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
@@ -37,7 +29,7 @@ export function DayPicker({ selected, first, disabled, onPick }: { selected: num
   const today = dayStart(Date.now());
   const earliest = Math.min(today, first === undefined ? today : dayStart(first));
   const weeks: number[] = [];
-  for (let monday = mondayOf(earliest); monday <= today; monday = addDays(monday, 7)) weeks.push(monday);
+  for (let monday = weekStart(earliest); monday <= today; monday = addDays(monday, 7)) weeks.push(monday);
   const week = Math.max(0, weeks.findIndex((w) => selected >= w && selected < addDays(w, 7)));
   const [width, setWidth] = useState(0);
   const [open, setOpen] = useState(false);

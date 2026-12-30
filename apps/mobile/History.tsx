@@ -4,7 +4,7 @@
 
 import { goalAt, goalStreaks } from '@fit-tracker/algorithms';
 import { kcal } from '@fit-tracker/contracts';
-import { mean, readHours, readings, readWorkouts, summarizeDay, type DaySummary, type Readings, type StoredWorkout } from '@fit-tracker/storage';
+import { addDays, mean, readHours, readings, readWorkouts, summarizeDay, type DaySummary, type Readings, type StoredWorkout } from '@fit-tracker/storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -44,10 +44,7 @@ interface WeekRow {
 }
 
 /** Local midnight `shift` days from today's. */
-const midnight = (shift: number) => {
-  const today = new Date();
-  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + shift).getTime();
-};
+const midnight = (shift: number) => addDays(Date.now(), shift);
 /** Days from today back to this week's Monday. */
 const sinceMonday = () => (new Date().getDay() + 6) % 7;
 

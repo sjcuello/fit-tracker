@@ -6,6 +6,7 @@ import { mifflinStJeor } from '@fit-tracker/algorithms';
 import { kcal, workoutDuration, workoutName, type Profile } from '@fit-tracker/contracts';
 import { saveSimulation, simulate } from '@fit-tracker/simulator';
 import {
+  addDays,
   errorText,
   getCursor,
   heartRateCoverage,
@@ -30,7 +31,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 
 import { storedSession, type Session } from './api';
-import { isHolding, isLinked, readPairedBand, storedBattery, type BatteryReading } from './band';
+import { storedBattery, type BatteryReading } from './band';
+import { isHolding, isLinked, readPairedBand } from './bandLink';
 import { LINKED, useLinkText } from './BandCard';
 import { localDeviceId, openLocalDatabase } from './localDatabase';
 import { log } from './log';
@@ -113,7 +115,7 @@ async function load(kind: DayKind, daysAgo: number): Promise<Day> {
   const db = await openLocalDatabase(database);
   const deviceId = (await storedDevice(db))?.id ?? '';
   const now = new Date();
-  const midnight = (shift: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo + shift).getTime();
+  const midnight = (shift: number) => addDays(now.getTime(), shift - daysAgo);
   const from = midnight(0);
   const until = Math.min(midnight(1), now.getTime());
   const [stored] = await db.all<Day['stored']>(

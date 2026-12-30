@@ -6,9 +6,8 @@ import { sendWeather, type Capabilities, type HuaweiLink, type WeatherReport, ty
 import { openMeteoUrl, parseOpenMeteo, roundCoordinate, weatherDue } from '@fit-tracker/storage';
 import * as Location from 'expo-location';
 
-import { openLocalDatabase } from './localDatabase';
+import { readSetting, writeSetting } from './localDatabase';
 import { log } from './log';
-import { DAY_KINDS } from './syncDay';
 
 const ENABLED_KEY = 'weather.enabled';
 const LOCATION_KEY = 'weather.location';
@@ -29,21 +28,10 @@ export interface WeatherPush {
   detail: string;
 }
 
-const settings = () => openLocalDatabase(DAY_KINDS.band.database);
 /** The account's profile, kept on the phone for the heart rate zones and the basal metabolism without a network. */
 export const PROFILE_KEY = 'profile';
-export async function readSetting<T>(key: string): Promise<T | undefined> {
-  const [row] = await (await settings()).all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [key]);
-  return row && (JSON.parse(row.value) as T);
-}
 /** The profile of the account in session as last read, or undefined when never read (or cleared at a login). */
 export const storedProfile = async () => (await readSetting<Profile | null>(PROFILE_KEY)) ?? undefined;
-export async function writeSetting(key: string, value: unknown): Promise<void> {
-  await (await settings()).run(
-    'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-    [key, JSON.stringify(value)],
-  );
-}
 
 export const weatherEnabled = async () => (await readSetting<boolean>(ENABLED_KEY)) === true;
 export const setWeatherEnabled = (on: boolean) => writeSetting(ENABLED_KEY, on);

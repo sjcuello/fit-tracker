@@ -6,21 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 
 import { storedSession } from './api';
-import {
-  bandDetails,
-  bindBand,
-  calibrateStress,
-  configureSteps,
-  openSession,
-  pairedBand,
-  readPairedBand,
-  requestPermissions,
-  storedAutomatic,
-  storedBattery,
-  withBand,
-  type ConfigStep,
-  type StepState,
-} from './band';
+import { bandDetails, calibrateStress, configureSteps, openSession, pairedBand, requestPermissions, storedAutomatic, storedBattery, type ConfigStep, type StepState } from './band';
+import { bindBand, readPairedBand, withBand } from './bandLink';
 import { openLocalDatabase } from './localDatabase';
 import { log } from './log';
 import { HuaweiBle, type ScanResult } from './modules/huawei-ble';

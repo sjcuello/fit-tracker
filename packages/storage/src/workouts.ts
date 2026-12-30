@@ -1,5 +1,7 @@
 // Workouts as the band reported them, read back for the screens (openspec/changes/workout-tab, workout-list-compact).
 
+import { HuaweiCodecError, type WorkoutTotals } from '@fit-tracker/protocols/huawei';
+
 import type { SqlDatabase } from './database.ts';
 import type { Source } from './repositories.ts';
 
@@ -93,4 +95,30 @@ export function compareWorkout(workout: StoredWorkout, all: readonly StoredWorko
   if (earlier.length === 0) return { kind: 'first' };
   if (own > Math.max(...earlier)) return { kind: 'longest', total: earlier.length + 1 };
   return { kind: 'average', previous: earlier.length, seconds: own - earlier.reduce((a, b) => a + b, 0) / earlier.length };
+}
+
+/**
+ * The totals of each workout the band listed. The band may refuse one (status 123001 seen on 30/12, a workout still in
+ * progress): that one goes to `skipped` and the rest still count. Any other failure (a timeout, a lost link) stops.
+ */
+export async function readWorkoutTotals(
+  ask: (number: number) => Promise<WorkoutTotals>,
+  numbers: readonly number[],
+): Promise<{ workouts: WorkoutTotals[]; skipped: { number: number; failure: HuaweiCodecError }[] }> {
+  const workouts: WorkoutTotals[] = [];
+  const skipped: { number: number; failure: HuaweiCodecError }[] = [];
+  for (const number of numbers) {
+    try {
+      workouts.push(await ask(number));
+    } catch (failure) {
+      if (!(failure instanceof HuaweiCodecError && failure.code === 'COMMAND_REJECTED')) throw failure;
+      skipped.push({ number, failure });
+    }
+  }
+  return { workouts, skipped };
+}
+
+/** Workouts to notify as finished: ended in the last 15 min and after the last one notified, oldest first. Unix seconds. */
+export function workoutsToNotify(workouts: readonly WorkoutTotals[], lastNotifiedEnd: number, now: number): WorkoutTotals[] {
+  return workouts.filter((w) => now - w.endTime <= 15 * 60 && w.endTime > lastNotifiedEnd).sort((a, b) => a.endTime - b.endTime);
 }

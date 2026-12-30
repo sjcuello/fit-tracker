@@ -3,11 +3,13 @@
 
 import {
   HUAWEI_SOURCE,
+  readSetting,
   SIMULATOR_SOURCE,
   syncDevice,
   SyncStoppedError,
   UPLOAD_EVERY_MS,
   uploadDue,
+  writeSetting,
   type SqlDatabase,
   type SyncSummary,
 } from '@fit-tracker/storage';
@@ -47,10 +49,7 @@ export async function syncDay(kind: DayKind, session: Session): Promise<SyncSumm
     if (!(error instanceof SyncStoppedError)) throw error;
     throw new Error(error.reason === 'rejected' ? explain(error.response!) : STOPPED[error.reason]);
   });
-  await db.run(
-    'INSERT INTO local_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-    [LAST_SENT_KEY, String(Date.now())],
-  );
+  await writeSetting(db, LAST_SENT_KEY, Date.now());
   return summary;
 }
 
@@ -59,8 +58,7 @@ const LAST_SENT_KEY = 'sync.lastSentAt';
 /** When the next automatic send may go, or undefined when it is due now. Manual sends never wait. */
 export async function nextUpload(kind: DayKind): Promise<number | undefined> {
   const db = await openLocalDatabase(DAY_KINDS[kind].database);
-  const [row] = await db.all<{ value: string }>('SELECT value FROM local_settings WHERE key = ?', [LAST_SENT_KEY]);
-  const last = row ? Number(row.value) : undefined;
+  const last = await readSetting<number>(db, LAST_SENT_KEY);
   return uploadDue(last) ? undefined : last! + UPLOAD_EVERY_MS;
 }
 

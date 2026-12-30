@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { migrate } from './database.ts';
 import { openNodeDatabase } from './node-sqlite.ts';
 import { upsertDevice } from './repositories.ts';
-import { compareWorkout, readWorkoutMinutes, readWorkouts, workoutDays, type StoredWorkout } from './workouts.ts';
+import { HuaweiCodecError, type WorkoutTotals } from '@fit-tracker/protocols/huawei';
+
+import { compareWorkout, readWorkoutMinutes, readWorkoutTotals, readWorkouts, workoutDays, workoutsToNotify, type StoredWorkout } from './workouts.ts';
 
 const HOUR = 3_600_000;
 
@@ -119,4 +121,24 @@ test('compareWorkout: first, longest so far, against the plain mean of the earli
   // Another type, and no type.
   assert.deepEqual(compareWorkout(all[5]!, all), { kind: 'first' });
   assert.equal(compareWorkout(walk(8, 30, null), all), undefined);
+});
+
+test('readWorkoutTotals skips a workout the band refuses and stops on any other failure', async () => {
+  const totals = (number: number): WorkoutTotals => ({ number, startTime: number * 100, endTime: number * 100 + 60 });
+  const refused = new HuaweiCodecError('COMMAND_REJECTED', 'status 123001');
+  const read = await readWorkoutTotals((n) => (n === 2 ? Promise.reject(refused) : Promise.resolve(totals(n))), [1, 2, 3]);
+  assert.deepEqual(read.workouts.map((w) => w.number), [1, 3]);
+  assert.deepEqual(read.skipped, [{ number: 2, failure: refused }]);
+  const timeout = new HuaweiCodecError('TIMEOUT', 'No reply');
+  await assert.rejects(readWorkoutTotals((n) => (n === 2 ? Promise.reject(timeout) : Promise.resolve(totals(n))), [1, 2, 3]), timeout);
+});
+
+test('workoutsToNotify gives only new workouts that ended in the last 15 min, oldest first', () => {
+  const now = 10_000;
+  const ended = (number: number, endTime: number): WorkoutTotals => ({ number, startTime: endTime - 600, endTime });
+  const notified = ended(1, now - 300);
+  const old = ended(2, now - 16 * 60);
+  const [newer, older] = [ended(3, now - 60), ended(4, now - 120)];
+  assert.deepEqual(workoutsToNotify([notified, old, newer, older], notified.endTime, now).map((w) => w.number), [4, 3]);
+  assert.deepEqual(workoutsToNotify([notified], notified.endTime, now), []);
 });

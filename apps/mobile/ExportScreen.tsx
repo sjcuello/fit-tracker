@@ -3,7 +3,7 @@
 // band's data: the simulated days stay out.
 
 import { mifflinStJeor } from '@fit-tracker/algorithms';
-import { errorText, exportCounts, exportLocal, periodExport, periodName, type ExportCounts, type ExportPeriod } from '@fit-tracker/storage';
+import { addDays, errorText, exportCounts, exportLocal, periodExport, periodName, type ExportCounts, type ExportPeriod } from '@fit-tracker/storage';
 import { File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { useEffect, useState } from 'react';
@@ -27,14 +27,7 @@ const PERIODS = [
 type Period = (typeof PERIODS)[number]['value'];
 
 /** Local midnight `shift` days from today's. */
-const midnight = (shift: number) => {
-  const today = new Date();
-  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + shift).getTime();
-};
-const nextDay = (t: number) => {
-  const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-};
+const midnight = (shift: number) => addDays(Date.now(), shift);
 
 /** Every period ends with today; undefined when the chosen dates are the wrong way round. */
 function periodOf(period: Period, from: number, to: number): ExportPeriod | undefined {
@@ -47,7 +40,7 @@ function periodOf(period: Period, from: number, to: number): ExportPeriod | unde
     case 'month':
       return { from: new Date(today.getFullYear(), today.getMonth(), 1).getTime(), until: midnight(1) };
     case 'range':
-      return from > to ? undefined : { from, until: nextDay(to) };
+      return from > to ? undefined : { from, until: addDays(to, 1) };
   }
 }
 

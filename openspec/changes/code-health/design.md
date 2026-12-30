@@ -56,6 +56,7 @@ La app hace el pedido por Bluetooth, la notificación y el guardado de `workouts
 - **`band.ts`**: sesión y lectura, sin estado de conexión. Permisos, `openSession`, `readAndStore`, `readOnLink`, `setupNow`, `configureSteps`, `calibrateStress`, `pairedBand`, `bandDetails` y los ajustes guardados de la pulsera (batería, mediciones automáticas, objetivos). No importa los otros dos.
 - **`bandLink.ts`**: el único dueño de la conexión (maestro §3.1). `inUse`, `connectAndRun`, `withBand`, la conexión permanente (`startHolding` con música, clima y eventos de ejercicio, `readHeld`, `readWithBand`, `startPermanentLink`, `stopHolding`, `setPermanentLink`, `isHolding`, `isLinked`), `readPairedBand`, `bindBand`, `unpairBand` y `setGoal` (escribe por la conexión permanente). Importa `band.ts`.
 - **`bandLab.ts`**: los experimentos de Diagnóstico que escriben en la pulsera (`rriTest`, `accelerometerTest`, `dvLiteControl`, `disableStress` y sus ayudas). Importa `band.ts`.
+- Lo que usan dos módulos queda en `band.ts` y se exporta sin cambios: `answerBandRequests`, `readOnLink`, `setupNow`, `saveGoals`, `reportPairing`, `bandDevice`, `authTokenKey`, `AUTOMATIC_KEY`, `emotionCapable`, `answer`, `hex` y `describe` (aplicado el 30/12).
 
 Se mueve código sin cambiarlo; los que importan (`PairScreen`, `Diagnostic`, `BandCard`, `DayScreen`, `background`, `Root`, `Settings`, `Goals`) cambian solo su ruta.
 
