@@ -62,4 +62,4 @@
   - Hecho (17:49): "Clima enviado" en una lectura.
   - Hecho (17:46, con OK de Santiago): Ejercicio pasó a 55 min y el registro dice "Objetivos de la pulsera: exercise 55". Santiago confirmó que la pulsera muestra 55 min.
   - Hecho (17:48): "Otro terminado · 2 min 38 s · 9 kcal · FC 68–85" llegó una vez; la lectura de "Actualizar" a las 17:49 no lo repitió.
-- [ ] 7.2 `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real; `/ponytail-review` del change; `docs/PROGRESS.md` actualizado; mensaje de commit listo, sin commitear
+- [x] 7.2 `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real; `/ponytail-review` del change; `docs/PROGRESS.md` actualizado; mensaje de commit listo, sin commitear
