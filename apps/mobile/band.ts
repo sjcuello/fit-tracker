@@ -153,7 +153,7 @@ export async function readAndStore(link: HuaweiLink, address: string, caps: Capa
   const now = Math.floor(Date.now() / 1000);
   const reading = await readBand(db, id, link, { expandCapabilities, timezone, now });
   await readStress(link, db, id, now);
-  if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) notifyFinishedWorkouts(await readWorkouts(link, db, id, now), now);
+  if (supportsCommand(caps, WORKOUT_SERVICE_ID, WORKOUT_COUNT_ID)) await notifyFinishedWorkouts(await readWorkouts(link, db, id, now), now);
   // Every path to the band stores through here; awaited so a background task does not end mid-write.
   await exportHealth(id);
   return reading;
@@ -192,15 +192,17 @@ async function readWorkouts(link: HuaweiLink, db: LocalDb, id: string, now: numb
   }
 }
 
-/** Start times already notified. ponytail: in memory, a restart within 15 min of the end notifies again. */
-const notifiedWorkouts = new Set<number>();
+/** End time (Unix seconds) of the last workout notified: kept on the phone, so a restart does not notify it again. */
+const NOTIFIED_KEY = 'workouts.notified';
 
 /**
  * "Otro terminado" / "10 min 5 s · 45 kcal · FC 92–141": workouts that ended in the last 15 min, once each
  * (band-live-workout). It replaces the "in progress" notification.
  */
-function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: number): void {
-  const fresh = workouts.filter((w) => now - w.endTime <= 15 * 60 && !notifiedWorkouts.has(w.startTime));
+async function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: number): Promise<void> {
+  const last = (await readSetting<number>(NOTIFIED_KEY)) ?? 0;
+  // Oldest first, so the stored end only moves forward.
+  const fresh = workouts.filter((w) => now - w.endTime <= 15 * 60 && w.endTime > last).sort((a, b) => a.endTime - b.endTime);
   const hr = (v: number | undefined) => (v !== undefined && v >= 1 && v <= 254 ? v : undefined);
   for (const w of fresh) {
     const [low, high] = [hr(w.minHeartRate), hr(w.maxHeartRate)];
@@ -210,7 +212,7 @@ function notifyFinishedWorkouts(workouts: readonly WorkoutTotals[], now: number)
       ...(low !== undefined && high !== undefined ? [`FC ${low}–${high}`] : []),
     ].join(' · ');
     if (!HuaweiBle.workoutNotification(`${workoutName(w.type)} terminado`, body)) return log('Ejercicio terminado: sin permiso de notificaciones');
-    notifiedWorkouts.add(w.startTime);
+    await writeSetting(NOTIFIED_KEY, w.endTime);
     log(`Ejercicio terminado avisado: ${workoutName(w.type)}, ${body}`);
   }
 }
