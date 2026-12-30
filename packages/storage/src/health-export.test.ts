@@ -38,10 +38,10 @@ function fakePort(options: { fail?: number; reject?: string[] } = {}) {
 
 const lifting = { number: 1, startTime: START, endTime: START + 1115, type: 140, calories: 50, distance: 0 };
 
-test('a workout becomes a session with one heart rate sample per measured minute; its kcal and distance stay in the slots', async () => {
+test('a workout becomes a session; its heart rate goes in the hours, one sample per measured minute', async () => {
   const db = await setup();
   await saveWorkouts(db, 'dev-1', [lifting], START + 2000, 5_000);
-  // 19 minutes from the first after the start; 18 fall inside the window, one of them without heart rate.
+  // 19 minutes from the first after the start, one of them without heart rate.
   const minutes = Array.from({ length: 19 }, (_, i) => ({
     timestamp: Math.floor(START / 60) * 60 + 60 * (i + 1),
     steps: 0,
@@ -51,13 +51,8 @@ test('a workout becomes a session with one heart rate sample per measured minute
   await saveStepSamples(db, 'dev-1', minutes, START + 2000, 4_000);
   const { port, calls } = fakePort();
   const result = await exportToHealth(db, 'dev-1', port, ALL);
-  const [records = []] = calls;
-  const by = (kind: string) => records.find((r) => r.kind === kind);
-  assert.deepEqual(
-    records.map((r) => r.id),
-    ['workout', 'workout-hr'].map((k) => `ft:${k}:dev-1:${START * 1000}`),
-  );
-  assert.deepEqual(by('workout'), {
+  const records = calls.flat();
+  assert.deepEqual(records[0], {
     kind: 'workout',
     id: `ft:workout:dev-1:${START * 1000}`,
     version: 1e13 + 5_000,
@@ -66,11 +61,16 @@ test('a workout becomes a session with one heart rate sample per measured minute
     activity: 'strength_training',
     title: 'Levantamiento de pesas',
   });
-  const hr = by('workout-hr');
-  assert.equal(hr?.kind === 'workout-hr' && hr.samples.length, 17);
-  // The minutes have 0 steps and no calories or distance: no slot record.
-  assert.equal(calls.length, 1);
-  assert.equal(result.written, 2);
+  // 13:43 to 14:01 UTC: 16 measured minutes in the first hour, 2 in the next; 0 steps and no calories or distance give
+  // no 15-minute slot.
+  const hours = records.filter((r) => r.kind === 'hr60');
+  assert.deepEqual(
+    hours.map((r) => r.kind === 'hr60' && r.samples.length),
+    [16, 2],
+  );
+  assert.ok(hours.every((r) => r.start % 3_600_000 === 0 && r.end - r.start === 3_600_000));
+  assert.equal(records.length, 3);
+  assert.equal(result.written, 3);
 });
 
 test('a workout without a type is titled so, and simulated workouts give nothing', async () => {
@@ -102,17 +102,6 @@ test('the same data gives the same version, a correction a newer one under the s
   assert.equal(after?.id, before?.id);
   assert.ok((after?.version ?? 0) > (before?.version ?? 0));
   assert.equal(after?.end, (START + 1200) * 1000);
-});
-
-test('a heart rate minute arriving after its workout sends the workout again', async () => {
-  const db = await setup();
-  await saveWorkouts(db, 'dev-1', [lifting], START + 2000, 5_000);
-  await exportToHealth(db, 'dev-1', fakePort().port, ALL);
-  await saveStepSamples(db, 'dev-1', [{ timestamp: START + 120, steps: 0, heartRate: 70, unknown: [] }], START + 2000, 9_000);
-  const { port, calls } = fakePort();
-  await exportToHealth(db, 'dev-1', port, ALL);
-  const hr = calls.flat().find((r) => r.kind === 'workout-hr');
-  assert.equal(hr?.version, 1e13 + 9_000);
 });
 
 test('the history goes in batches, a failed call resumes there, a refused record does not stop the rest', async () => {
@@ -168,7 +157,7 @@ test('the day goes in 15-minute slots: sums of the minutes, cal to kcal, nothing
     ...(i < 208 ? { calories: 1000, distance: 1 } : {}),
     unknown: [],
   }));
-  // A minute that only measured heart rate gives no slot.
+  // A minute that only measured heart rate gives no 15-minute slot.
   minutes.push({ timestamp: DAY + 22 * 3600, heartRate: 60, unknown: [] });
   await saveStepSamples(db, 'dev-1', minutes, DAY + 86_400, 1_000);
   const { port, calls } = fakePort();
@@ -185,7 +174,7 @@ test('the day goes in 15-minute slots: sums of the minutes, cal to kcal, nothing
   assert.ok(slots.every((r) => r.start % (15 * 60_000) === 0 && r.end - r.start === 15 * 60_000));
   assert.equal(slots[0]?.id, `ft:steps15:dev-1:${(DAY + 8 * 3600) * 1000}`);
   const local = (r: HealthRecord) => new Date(r.start - 3 * 3_600_000).getUTCHours();
-  assert.ok(!records.some((r) => local(r) >= 18));
+  assert.ok(!records.some((r) => r.kind !== 'hr60' && local(r) >= 18));
 });
 
 test('a late minute rewrites only its slot, with a newer version', async () => {
@@ -201,7 +190,7 @@ test('a late minute rewrites only its slot, with a newer version', async () => {
   );
 });
 
-test("iteration 1's workout kcal and distance are deleted once by id, each type when it is granted", async () => {
+test("iteration 1's workout kcal, distance and heart rate are deleted once by id, each kind when its type is granted", async () => {
   const db = await setup();
   await saveWorkouts(db, 'dev-1', [lifting, { ...lifting, startTime: START + 7200, endTime: START + 7500 }], START + 8000, 5_000);
   const first = fakePort();
@@ -217,5 +206,48 @@ test("iteration 1's workout kcal and distance are deleted once by id, each type 
   );
   const third = fakePort();
   await exportToHealth(db, 'dev-1', third.port, ALL);
-  assert.deepEqual(third.removed, []);
+  assert.deepEqual(
+    third.removed.map(([type, ids]) => [type, ids[0]]),
+    [['heart_rate', `ft:workout-hr:dev-1:${START * 1000}`]],
+  );
+  const fourth = fakePort();
+  await exportToHealth(db, 'dev-1', fourth.port, ALL);
+  assert.deepEqual(fourth.removed, []);
+});
+
+test('an hour with heart rate in 40 minutes has 40 samples, each SpO2 is its own measurement, a late minute rewrites its hour', async () => {
+  const db = await setup();
+  const hour = DAY + 18 * 3600;
+  const minutes: StepSample[] = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: hour + i * 60,
+    ...(i < 40 ? { heartRate: 70 } : {}),
+    // 15:51 local: 97 %. The other minutes have no SpO2 and give no record.
+    ...(i === 51 ? { spo2: 97 } : {}),
+    unknown: [],
+  }));
+  await saveStepSamples(db, 'dev-1', minutes, hour + 3600, 1_000);
+  const first = fakePort();
+  await exportToHealth(db, 'dev-1', first.port, ['heart_rate', 'oxygen_saturation']);
+  const records = first.calls.flat();
+  assert.deepEqual(
+    records.map((r) => [r.kind, r.kind === 'hr60' ? r.samples.length : r.kind === 'spo2' && r.percent]),
+    [
+      ['hr60', 40],
+      ['spo2', 97],
+    ],
+  );
+  const spo2 = records.find((r) => r.kind === 'spo2');
+  assert.equal(spo2?.start, (hour + 51 * 60) * 1000);
+  assert.equal(spo2?.end, spo2?.start);
+  await saveStepSamples(db, 'dev-1', [{ timestamp: hour + 45 * 60, heartRate: 80, unknown: [] }], hour + 3600, 2_000);
+  const late = fakePort();
+  await exportToHealth(db, 'dev-1', late.port, ['heart_rate', 'oxygen_saturation']);
+  const rewritten = late.calls.flat();
+  assert.deepEqual(
+    rewritten.map((r) => [r.id, r.version, r.kind === 'hr60' && r.samples.length]),
+    [
+      [`ft:hr60:dev-1:${hour * 1000}`, 1e13 + 2_000, 41],
+      [`ft:spo2:dev-1:${(hour + 51 * 60) * 1000}`, 1e13 + 1_000, false],
+    ],
+  );
 });

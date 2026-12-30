@@ -109,6 +109,12 @@ Resultado de la iteración 2 (30/12):
 - Los `workout-kcal` y `workout-distance` de la iteración 1 se borran por `clientRecordId` una sola vez, por tipo, cuando ese tipo tiene permiso. Lo pendiente queda en `health.export.cleanup`.
 - Health Connect cierra su pantalla de permisos si **alguno** de los pedidos está fijado por el usuario (`USER_FIXED`), aunque ya esté concedido. Por eso `requestTypes` pide solo los que faltan.
 
+Resultado de la iteración 3 (30/12):
+
+- Hay tres fuentes: `workouts` (solo las sesiones), `minutes` (pasos, kcal y distancia por tramo de 15 min) y `vitals` (FC y SpO₂). `vitals` recorre las horas con algún minuto nuevo: cada hora da un registro `hr60` con una muestra por minuto con FC y un registro `spo2` por minuto con SpO₂ (inicio = fin).
+- La limpieza de lo que dejó de generarse es una sola, por tipo: `health.export.removed` guarda los tipos de registro ya borrados (`workout-kcal`, `workout-distance`, `workout-hr`) y cada uno se borra una vez, cuando su tipo tiene permiso. `health.export.cleanup` ya no se lee.
+- Borrar por `clientRecordId` un id que no existe no da error: la primera corrida de la iteración 3 volvió a borrar los kcal y la distancia ya borrados sin fallar.
+
 ### 7. Paso de la iteración 1 a la 2 y a la 3: una sola fuente por métrica
 
 - En la iteración 1, las kcal y la distancia de un entrenamiento son las de su resumen (`calories_raw`, `distance_raw`), comprobadas contra la pantalla de la pulsera. La FC del entrenamiento es un registro con las muestras por minuto de su ventana.

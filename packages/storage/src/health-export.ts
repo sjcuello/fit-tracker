@@ -8,7 +8,7 @@ import type { SqlDatabase } from './database.ts';
 import { HUAWEI_SOURCE } from './repositories.ts';
 
 /** The data types a person grants one by one. */
-export type HealthType = 'exercise' | 'heart_rate' | 'distance' | 'active_calories' | 'steps';
+export type HealthType = 'exercise' | 'heart_rate' | 'distance' | 'active_calories' | 'steps' | 'oxygen_saturation';
 
 interface Base {
   /** `ft:<kind>:<deviceId>:<startMs>`: the same data always lands on the same record. */
@@ -22,17 +22,20 @@ interface Base {
 
 export type HealthRecord =
   | (Base & { kind: 'workout'; activity: HealthActivity; title: string })
-  | (Base & { kind: 'workout-hr'; samples: { time: number; bpm: number }[] })
   | (Base & { kind: 'steps15'; count: number })
   | (Base & { kind: 'kcal15'; kcal: number })
-  | (Base & { kind: 'distance15'; meters: number });
+  | (Base & { kind: 'distance15'; meters: number })
+  | (Base & { kind: 'hr60'; samples: { time: number; bpm: number }[] })
+  /** A spot measurement: start is its time, end the same. */
+  | (Base & { kind: 'spo2'; percent: number });
 
 const TYPE_OF: Record<HealthRecord['kind'], HealthType> = {
   workout: 'exercise',
-  'workout-hr': 'heart_rate',
   steps15: 'steps',
   kcal15: 'active_calories',
   distance15: 'distance',
+  hr60: 'heart_rate',
+  spo2: 'oxygen_saturation',
 };
 
 export interface HealthWriteResult {
@@ -66,7 +69,7 @@ export interface ExportResult {
   failure?: unknown;
 }
 
-/** One workout or one 15-minute slot, with its records; it goes whole into one batch. */
+/** One workout or one slot of time, with its records; it goes whole into one batch. */
 interface Item {
   start: number;
   records: HealthRecord[];
@@ -83,6 +86,7 @@ interface Source {
 
 export const BATCH_LIMIT = 1000;
 const SLOT = 15 * 60_000;
+const HOUR = 3_600_000;
 const FRESH: ExportState = { done: 0, snapshot: null, after: -1, types: [] };
 
 const recordId = (kind: HealthRecord['kind'], deviceId: string, start: number) => `ft:${kind}:${deviceId}:${start}`;
@@ -107,59 +111,37 @@ interface WorkoutRow {
   received_at: number;
 }
 
-/** The session, and the heart rate of each measured minute inside it. Its kcal and distance are in the 15-minute slots. */
-async function workoutRecords(db: SqlDatabase, deviceId: string, w: WorkoutRow, generation: number): Promise<HealthRecord[]> {
-  const minutes = await db.all<{ time: number; bpm: number | null; received_at: number }>(
-    `SELECT bucket_start AS time, heart_rate AS bpm, received_at FROM minute_metrics
-     WHERE device_id = ? AND source = ? AND bucket_start >= ? AND bucket_start < ? ORDER BY bucket_start`,
-    [deviceId, HUAWEI_SOURCE, w.start_at, w.end_at],
-  );
-  const base = (kind: HealthRecord['kind'], receivedAt = w.received_at) => ({
-    id: recordId(kind, deviceId, w.start_at),
-    version: versionOf(generation, receivedAt),
-    start: w.start_at,
-    end: w.end_at,
-  });
-  const code = w.activity_code ?? undefined;
-  const records: HealthRecord[] = [{ ...base('workout'), kind: 'workout', activity: healthActivity(code), title: workoutName(code) }];
-  const samples = minutes.flatMap((m) => (m.bpm === null ? [] : [{ time: m.time, bpm: m.bpm }]));
-  if (samples.length) {
-    const newest = Math.max(w.received_at, ...minutes.map((m) => m.received_at));
-    records.push({ ...base('workout-hr', newest), kind: 'workout-hr', samples });
-  }
-  return records;
-}
-
 const WORKOUTS: Source = {
   key: 'health.export.workouts',
   generation: 1,
-  types: ['exercise', 'heart_rate'],
+  types: ['exercise'],
   async newest(db, deviceId) {
-    const [row] = await db.all<{ at: number | null }>(
-      `SELECT max(at) AS at FROM (
-         SELECT max(received_at) AS at FROM workouts WHERE device_id = ? AND source = ?
-         UNION ALL
-         SELECT max(m.received_at) FROM workouts w JOIN minute_metrics m
-           ON m.device_id = w.device_id AND m.source = w.source AND m.bucket_start >= w.start_at AND m.bucket_start < w.end_at
-         WHERE w.device_id = ? AND w.source = ?)`,
-      [deviceId, HUAWEI_SOURCE, deviceId, HUAWEI_SOURCE],
-    );
+    const [row] = await db.all<{ at: number | null }>('SELECT max(received_at) AS at FROM workouts WHERE device_id = ? AND source = ?', [
+      deviceId,
+      HUAWEI_SOURCE,
+    ]);
     return row?.at ?? 0;
   },
-  /** Workouts whose row, or a minute inside them, changed in (done, snapshot]. */
+  /** The session only: its heart rate, kcal and distance are in the day's slots. */
   async changed(db, deviceId, s, generation) {
     const rows = await db.all<WorkoutRow>(
-      `SELECT w.start_at, w.end_at, w.activity_code, w.received_at FROM workouts w
-       WHERE w.device_id = ? AND w.source = ? AND w.start_at > ? AND (
-         (w.received_at > ? AND w.received_at <= ?) OR EXISTS (
-           SELECT 1 FROM minute_metrics m WHERE m.device_id = w.device_id AND m.source = w.source
-             AND m.bucket_start >= w.start_at AND m.bucket_start < w.end_at AND m.received_at > ? AND m.received_at <= ?))
-       ORDER BY w.start_at`,
-      [deviceId, HUAWEI_SOURCE, s.after, s.done, s.snapshot, s.done, s.snapshot],
+      `SELECT start_at, end_at, activity_code, received_at FROM workouts
+       WHERE device_id = ? AND source = ? AND start_at > ? AND received_at > ? AND received_at <= ? ORDER BY start_at`,
+      [deviceId, HUAWEI_SOURCE, s.after, s.done, s.snapshot],
     );
-    const items = [];
-    for (const row of rows) items.push({ start: row.start_at, records: await workoutRecords(db, deviceId, row, generation) });
-    return items;
+    return rows.map((w) => {
+      const code = w.activity_code ?? undefined;
+      const record: HealthRecord = {
+        kind: 'workout',
+        id: recordId('workout', deviceId, w.start_at),
+        version: versionOf(generation, w.received_at),
+        start: w.start_at,
+        end: w.end_at,
+        activity: healthActivity(code),
+        title: workoutName(code),
+      };
+      return { start: w.start_at, records: [record] };
+    });
   },
 };
 
@@ -171,17 +153,19 @@ interface SlotRow {
   received_at: number;
 }
 
+async function newestMinute(db: SqlDatabase, deviceId: string): Promise<number> {
+  const [row] = await db.all<{ at: number | null }>('SELECT max(received_at) AS at FROM minute_metrics WHERE device_id = ? AND source = ?', [
+    deviceId,
+    HUAWEI_SOURCE,
+  ]);
+  return row?.at ?? 0;
+}
+
 const MINUTES: Source = {
   key: 'health.export.minutes',
   generation: 1,
   types: ['steps', 'active_calories', 'distance'],
-  async newest(db, deviceId) {
-    const [row] = await db.all<{ at: number | null }>('SELECT max(received_at) AS at FROM minute_metrics WHERE device_id = ? AND source = ?', [
-      deviceId,
-      HUAWEI_SOURCE,
-    ]);
-    return row?.at ?? 0;
-  },
+  newest: newestMinute,
   /**
    * The whole 15-minute slots (aligned in UTC, so also in Córdoba's whole-hour offset) where a minute changed. Minute
    * values are deltas, so a slot is their sum; a NULL sum (no minute with that value) gives no record.
@@ -216,7 +200,55 @@ const MINUTES: Source = {
   },
 };
 
-const SOURCES = [WORKOUTS, MINUTES];
+interface VitalRow {
+  hour: number;
+  time: number;
+  bpm: number | null;
+  spo2: number | null;
+  received_at: number;
+}
+
+const VITALS: Source = {
+  key: 'health.export.vitals',
+  generation: 1,
+  types: ['heart_rate', 'oxygen_saturation'],
+  newest: newestMinute,
+  /** The whole hours where a minute changed: one heart rate record with a sample per measured minute, and each SpO2. */
+  async changed(db, deviceId, s, generation) {
+    const rows = await db.all<VitalRow>(
+      `WITH changed AS (
+         SELECT DISTINCT bucket_start - bucket_start % ${HOUR} AS hour FROM minute_metrics
+         WHERE device_id = ? AND source = ? AND received_at > ? AND received_at <= ?)
+       SELECT c.hour, m.bucket_start AS time, m.heart_rate AS bpm, m.spo2, m.received_at
+       FROM changed c JOIN minute_metrics m
+         ON m.device_id = ? AND m.source = ? AND m.bucket_start >= c.hour AND m.bucket_start < c.hour + ${HOUR}
+       WHERE c.hour > ? AND (m.heart_rate IS NOT NULL OR m.spo2 IS NOT NULL)
+       ORDER BY m.bucket_start`,
+      [deviceId, HUAWEI_SOURCE, s.done, s.snapshot, deviceId, HUAWEI_SOURCE, s.after],
+    );
+    const items: Item[] = [];
+    for (const r of rows) {
+      if (items.at(-1)?.start !== r.hour) items.push({ start: r.hour, records: [] });
+      const records = items.at(-1)!.records;
+      if (r.spo2 !== null) {
+        const spot = { id: recordId('spo2', deviceId, r.time), version: versionOf(generation, r.received_at), start: r.time, end: r.time };
+        records.push({ ...spot, kind: 'spo2', percent: r.spo2 });
+      }
+      if (r.bpm === null) continue;
+      const hr = records.find((x) => x.kind === 'hr60');
+      if (hr?.kind === 'hr60') {
+        hr.samples.push({ time: r.time, bpm: r.bpm });
+        hr.version = Math.max(hr.version, versionOf(generation, r.received_at));
+      } else {
+        const base = { id: recordId('hr60', deviceId, r.hour), version: versionOf(generation, r.received_at), start: r.hour, end: r.hour + HOUR };
+        records.push({ ...base, kind: 'hr60', samples: [{ time: r.time, bpm: r.bpm }] });
+      }
+    }
+    return items;
+  },
+};
+
+const SOURCES = [WORKOUTS, MINUTES, VITALS];
 
 /** Progress back to zero: the next run sends the whole history ("Quitar de Health Connect"). */
 export async function resetHealthExport(db: SqlDatabase): Promise<void> {
@@ -277,31 +309,32 @@ async function exportSource(
 }
 
 /**
- * Iteration 1 wrote each workout's kcal and distance; the 15-minute slots now hold those minutes, so they are deleted
- * once, by id, and the day does not count them twice. Pending per type: one without permission cannot be deleted yet.
+ * Records of iteration 1 now held by the day's slots: each workout's kcal and distance (iteration 2) and heart rate
+ * (iteration 3). Deleted once by id, so the day does not count them twice; each kind when its type is granted, since
+ * deleting needs the permission.
  */
-const CLEANUP_KEY = 'health.export.cleanup';
-const OLD_KINDS = { active_calories: 'workout-kcal', distance: 'workout-distance' } as const;
+const REMOVED_KEY = 'health.export.removed';
+const OLD_KINDS = [
+  { kind: 'workout-kcal', type: 'active_calories' },
+  { kind: 'workout-distance', type: 'distance' },
+  { kind: 'workout-hr', type: 'heart_rate' },
+] as const;
 
 async function cleanUp(db: SqlDatabase, deviceId: string, port: HealthPort, granted: readonly HealthType[]): Promise<void> {
-  const pending = (await readSetting<(keyof typeof OLD_KINDS)[]>(db, CLEANUP_KEY)) ?? ['active_calories', 'distance'];
-  const now = pending.filter((t) => granted.includes(t));
+  const removed = (await readSetting<string[]>(db, REMOVED_KEY)) ?? [];
+  const now = OLD_KINDS.filter((old) => !removed.includes(old.kind) && granted.includes(old.type));
   if (!now.length) return;
   const starts = await db.all<{ start_at: number }>('SELECT start_at FROM workouts WHERE device_id = ? AND source = ?', [deviceId, HUAWEI_SOURCE]);
-  for (const type of now) {
-    const ids = starts.map((w) => `ft:${OLD_KINDS[type]}:${deviceId}:${w.start_at}`);
+  for (const { kind, type } of now) {
+    const ids = starts.map((w) => `ft:${kind}:${deviceId}:${w.start_at}`);
     for (let i = 0; i < ids.length; i += BATCH_LIMIT) await port.removeIds(type, ids.slice(i, i + BATCH_LIMIT));
   }
-  await writeSetting(
-    db,
-    CLEANUP_KEY,
-    pending.filter((t) => !now.includes(t)),
-  );
+  await writeSetting(db, REMOVED_KEY, [...removed, ...now.map((old) => old.kind)]);
 }
 
 /**
  * Sends what changed since the last run, oldest first, only of the granted types: workouts, then the day's 15-minute
- * slots. Progress moves after each accepted batch; a failed call stops the run and the next one resumes there.
+ * slots, then its hours of heart rate and SpO2. Progress moves after each accepted batch; a failed call stops the run and the next one resumes there.
  */
 export async function exportToHealth(db: SqlDatabase, deviceId: string, port: HealthPort, granted: readonly HealthType[]): Promise<ExportResult> {
   const result: ExportResult = { written: 0, rejected: [], remaining: 0 };

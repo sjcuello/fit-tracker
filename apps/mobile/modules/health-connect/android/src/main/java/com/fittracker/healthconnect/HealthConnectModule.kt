@@ -12,6 +12,7 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Device
@@ -19,6 +20,7 @@ import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
+import androidx.health.connect.client.units.Percentage
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.CodedException
@@ -40,6 +42,7 @@ private val PERMISSIONS = mapOf(
   "distance" to HealthPermission.getWritePermission(DistanceRecord::class),
   "active_calories" to HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
   "steps" to HealthPermission.getWritePermission(StepsRecord::class),
+  "oxygen_saturation" to HealthPermission.getWritePermission(OxygenSaturationRecord::class),
 )
 
 private fun typesOf(granted: Set<String>) = PERMISSIONS.filterValues { it in granted }.keys.toList()
@@ -50,6 +53,7 @@ private val RECORD_CLASSES: Map<String, KClass<out Record>> = mapOf(
   "distance" to DistanceRecord::class,
   "active_calories" to ActiveCaloriesBurnedRecord::class,
   "steps" to StepsRecord::class,
+  "oxygen_saturation" to OxygenSaturationRecord::class,
 )
 
 private val BAND = Device(type = Device.TYPE_FITNESS_BAND, manufacturer = "Huawei", model = "Band 10")
@@ -115,15 +119,14 @@ private fun toRecord(r: Map<String, Any?>): Record {
   val endOffset = ZONE.rules.getOffset(end)
   val id = r["id"] as String
   val version = (r["version"] as Number).toLong()
-  // Workouts are started on the band: actively recorded by it; the day's slots are recorded on their own.
-  val metadata = if (r["kind"] == "workout" || r["kind"] == "workout-hr") Metadata.activelyRecorded(BAND, id, version)
-  else Metadata.autoRecorded(BAND, id, version)
+  // Workouts are started on the band: actively recorded by it; the rest of the day is recorded on its own.
+  val metadata = if (r["kind"] == "workout") Metadata.activelyRecorded(BAND, id, version) else Metadata.autoRecorded(BAND, id, version)
   return when (r["kind"]) {
     "workout" -> ExerciseSessionRecord(
       startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
       exerciseType = exerciseType(r["activity"] as String?), title = r["title"] as String?,
     )
-    "workout-hr" -> HeartRateRecord(
+    "hr60" -> HeartRateRecord(
       startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
       samples = (r["samples"] as List<*>).map {
         val sample = it as Map<*, *>
@@ -141,6 +144,9 @@ private fun toRecord(r: Map<String, Any?>): Record {
     "distance15" -> DistanceRecord(
       startTime = start, startZoneOffset = startOffset, endTime = end, endZoneOffset = endOffset, metadata = metadata,
       distance = Length.meters((r["meters"] as Number).toDouble()),
+    )
+    "spo2" -> OxygenSaturationRecord(
+      time = start, zoneOffset = startOffset, metadata = metadata, percentage = Percentage((r["percent"] as Number).toDouble()),
     )
     else -> throw IllegalArgumentException("Unknown kind ${r["kind"]}")
   }

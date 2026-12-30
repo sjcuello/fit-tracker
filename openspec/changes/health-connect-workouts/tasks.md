@@ -111,15 +111,17 @@
 
 ## 3. Iteración 3: FC y SpO₂ del día
 
-- [ ] 3.1 Agregar a `healthExport.ts` los registros `hr60` (una muestra por minuto con FC, en tramos de 1 h) y `spo2` (uno por medición), y el paso desde la iteración 1: borrar los `workout-hr`. Verificar con tests: 40 minutos con FC en una hora dan 40 muestras; un minuto sin SpO₂ no produce registro; después de la transición no queda ningún `workout-hr`
-- [ ] 3.2 Agregar `WRITE_OXYGEN_SATURATION` al manifest y `OxygenSaturationRecord` en Kotlin, y pedir el permiso nuevo. Verificar: `pnpm install:phone` compila y el manifest fusionado tiene el permiso
+- [x] 3.1 Agregar a `healthExport.ts` los registros `hr60` (una muestra por minuto con FC, en tramos de 1 h) y `spo2` (uno por medición), y el paso desde la iteración 1: borrar los `workout-hr`. Verificar con tests: 40 minutos con FC en una hora dan 40 muestras; un minuto sin SpO₂ no produce registro; después de la transición no queda ningún `workout-hr`
+- [x] 3.2 Agregar `WRITE_OXYGEN_SATURATION` al manifest y `OxygenSaturationRecord` en Kotlin, y pedir el permiso nuevo. Verificar: `pnpm install:phone` compila y el manifest fusionado tiene el permiso
 - [ ] 3.3 **Física (moto g84), `blocked/unverified` hasta hacerla.**
   - la FC de una hora en Health Connect coincide con el gráfico de la app;
   - una medición de SpO₂ de la tarde aparece con su hora y su valor;
   - el entrenamiento no muestra muestras de FC repetidas.
 
   Anotar en `docs/DEVICE_CAPABILITIES.md`
-- [ ] 3.4 Actualizar `docs/DEVICE_CAPABILITIES.md` y `docs/PROGRESS.md`. Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real. Dejar el mensaje de commit listo
+
+  30/12, parcial: "Pedir permisos" mostró solo Saturación de oxígeno; concedido, 935 registros. En Health Connect, la FC del 22/12 aparece por hora (13:00–14:00: 65–78; 14:00–15:00: 65–110) y ya no está el registro de FC del entrenamiento (13:42–14:00), así que no hay muestras repetidas. Las SpO₂ de la tarde aparecen con su hora (14:40 97 %, 14:50 99 %, 15:10 99 %, 15:21 96 %), dentro del rango del día de la app (94–99 %). Falta comparar una hora de FC y una SpO₂ puntual minuto a minuto contra la app
+- [x] 3.4 Actualizar `docs/DEVICE_CAPABILITIES.md` y `docs/PROGRESS.md`. Correr `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real. Dejar el mensaje de commit listo
 
 ## 4. Iteración 4: sueño
 

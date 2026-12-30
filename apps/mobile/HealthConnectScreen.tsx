@@ -19,13 +19,14 @@ const SETTINGS_ACTION =
 const NAMES: Record<HealthType, string> = {
   exercise: 'ejercicio',
   heart_rate: 'frecuencia cardíaca',
+  oxygen_saturation: 'oxígeno en sangre',
   steps: 'pasos',
   active_calories: 'calorías activas',
   distance: 'distancia',
 };
 
 export const POLICY = [
-  'Con esto encendido, la app copia a Health Connect, en este teléfono, lo que midió tu pulsera: tus entrenamientos con su frecuencia cardíaca, y los pasos, las calorías activas y la distancia de todo el día.',
+  'Con esto encendido, la app copia a Health Connect, en este teléfono, lo que midió tu pulsera: tus entrenamientos, y de todo el día los pasos, las calorías activas, la distancia, la frecuencia cardíaca y el oxígeno en sangre.',
   'Las apps que autorices en Health Connect (por ejemplo Google Health o Strava), y el backup de Health Connect si lo activaste, pueden copiar esos datos a sus nubes, fuera del control de esta app.',
   'Apagarlo no borra lo ya copiado. "Quitar de Health Connect" borra solo lo que escribió esta app, no las copias que otras apps ya hayan tomado.',
   'La app solo escribe: no lee nada de Health Connect.',
