@@ -34,8 +34,8 @@ Toda acción de Ajustes MUST responder igual: mientras corre, su botón MUST dec
 - **THEN** el botón dice "Leyendo…" mientras dura, después aparece el aviso "Pulsera leída" y la línea de estado dice "leída hace un momento"
 
 #### Scenario: Exportar falla
-- **WHEN** Exportar falla
-- **THEN** el error aparece en Tus datos, no en Cuenta, y "Cerrar sesión" sigue habilitado durante la exportación
+- **WHEN** guardar la exportación falla
+- **THEN** el error aparece en la página Exportar datos, junto a "Guardar en el teléfono", con "Reintentar"
 
 #### Scenario: Buscar alertas falla
 - **WHEN** "Buscar ahora" de las alertas falla
