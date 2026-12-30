@@ -9,7 +9,7 @@ import { AppState, BackHandler, Pressable, StyleSheet, Text, useColorScheme, Vie
 
 import { writeSetting } from './localDatabase';
 import { profile, storedSession, type Session } from './api';
-import { Diagnostic } from './App';
+import { Diagnostic } from './Diagnostic';
 import { BandDetailsScreen } from './BandCard';
 import { startPermanentLink } from './bandLink';
 import { DayScreen } from './DayScreen';

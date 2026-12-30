@@ -13,7 +13,6 @@ import {
   login,
   logout,
   openSession,
-  preferences,
   sleepNights,
   timeseries,
   workouts,
@@ -34,10 +33,10 @@ import {
   shiftPeriod,
   type Period,
 } from './period.ts';
-import { DEV, readRoute, routeHash, type Route, type Section } from './route.ts';
+import { useRoute, useTheme } from './hooks.ts';
+import { DEV, routeHash, type Section } from './route.ts';
 import { PeriodView, type PeriodData } from './PeriodView.tsx';
 import { BASELINE_DAYS } from './sleep.ts';
-import { applyTheme, localTheme } from './theme.ts';
 
 type Source = TimeseriesQuery['source'];
 type View = 'day' | Period;
@@ -218,15 +217,7 @@ function Dashboard(props: {
   const { onLogout } = props;
   const expired = () => onLogout('La sesión venció. Volvé a entrar.');
   const today = localDate(Date.now(), me.timezone);
-  const [route, setRoute] = useState(() => readRoute(location.hash));
-  useEffect(() => {
-    const follow = () => setRoute(readRoute(location.hash));
-    addEventListener('hashchange', follow);
-    return () => removeEventListener('hashchange', follow);
-  }, []);
-  const go = (next: Route) => {
-    location.hash = routeHash(next);
-  };
+  const { route, go } = useRoute();
   const date = route.date && route.date < today ? route.date : today;
   const view: View = route.section === 'tendencias' ? route.period : 'day';
   const [deviceId, setDeviceId] = useState(() => {
@@ -251,32 +242,7 @@ function Dashboard(props: {
   const [error, setError] = useState<unknown>();
   const [loading, setLoading] = useState(false);
   const [leaveError, setLeaveError] = useState<unknown>();
-  const [theme, setTheme] = useState(localTheme);
-  const [themeError, setThemeError] = useState<unknown>();
-
-  // The choice saved in the account wins over the copy of this browser.
-  useEffect(() => {
-    preferences(token).then(
-      saved => {
-        if (!saved) return;
-        applyTheme(saved.theme);
-        setTheme(saved.theme);
-      },
-      // The local copy is good enough; the data below reports a broken session or API.
-      () => undefined,
-    );
-  }, [token]);
-
-  const chooseTheme = (next: Theme) => {
-    applyTheme(next);
-    setTheme(next);
-    setThemeError(undefined);
-    preferences(token, { theme: next }).catch((failure: unknown) => {
-      if (failure instanceof ApiFailure && failure.kind === 'unauthenticated')
-        return expired();
-      setThemeError(failure);
-    });
-  };
+  const { theme, themeError, chooseTheme } = useTheme(token, expired);
 
   useEffect(() => {
     if (!deviceId || (route.section !== 'hoy' && route.section !== 'tendencias')) return;

@@ -22,7 +22,7 @@
 
 ## 3. `band.ts` en tres módulos (decisión 3)
 
-- [x] 3.1 Mover a `bandLink.ts` todo lo que toca la conexión, y a `bandLab.ts` los experimentos, sin cambiar el código movido; actualizar los imports (`PairScreen`, `App`, `BandCard`, `DayScreen`, `background`, `Root`, `Settings`, `Goals`). Verificar: `band.ts` no importa `bandLink.ts` ni `bandLab.ts`, typecheck y lint pasan, y Metro no avisa ciclos al cargar el bundle. Hecho: el código movido es idéntico línea por línea y el grafo de imports de `apps/mobile` no tiene ciclos; Metro en el teléfono queda para la 7.1
+- [x] 3.1 Mover a `bandLink.ts` todo lo que toca la conexión, y a `bandLab.ts` los experimentos, sin cambiar el código movido; actualizar los imports (`PairScreen`, `App`, `BandCard`, `DayScreen`, `background`, `Root`, `Settings`, `Goals`). Verificar: `band.ts` no importa `bandLink.ts` ni `bandLab.ts`, typecheck y lint pasan, y Metro no avisa ciclos al cargar el bundle. Hecho: el código movido es idéntico línea por línea y el grafo de imports de `apps/mobile` no tiene ciclos; en el moto g84 (30/12 17:40) la app arranca sin avisos de ciclos ni errores
 
 ## 4. Ajustes en un solo lugar (decisión 4)
 
@@ -37,8 +37,8 @@
 
 ## 6. Nombres y web (decisiones 6 y 7)
 
-- [ ] 6.1 `mv apps/mobile/App.tsx apps/mobile/Diagnostic.tsx` (no `git mv`) y cambiar el import de `Root.tsx`. Verificar: typecheck
-- [ ] 6.2 `apps/web/src/hooks.ts` con `useRoute` y `useTheme`; el panel los usa. Verificar: `pnpm --filter @fit-tracker/web test` y recorrer con el MCP de Playwright el cambio de sección, de tema y de día
+- [x] 6.1 `mv apps/mobile/App.tsx apps/mobile/Diagnostic.tsx` (no `git mv`) y cambiar el import de `Root.tsx`. Verificar: typecheck
+- [x] 6.2 `apps/web/src/hooks.ts` con `useRoute` y `useTheme`; el panel los usa. Verificar: `pnpm --filter @fit-tracker/web test` y recorrer con el MCP de Playwright el cambio de sección, de tema y de día
 
 ## 7. Verificación y cierre
 
@@ -50,4 +50,16 @@
   - Un objetivo cambiado llega a la pulsera.
   - Un entrenamiento corto avisa una sola vez.
   - El tema guardado antes de instalar se mantiene.
+
+  Resultado del 30/12, 17:40–17:43, moto g84:
+  - Hecho: el registro sobrevive al cierre forzado, en orden y con la ejecución nueva en su propio grupo.
+  - Hecho: "Limpiar" más cierre forzado deja solo las líneas nuevas.
+  - Hecho: "Actualizar" lee por la conexión permanente y envía el lote.
+  - Hecho: la conexión permanente conecta.
+  - Hecho: el tema "Claro" se mantiene.
+  - Hecho: los objetivos guardados se leen.
+  - Pendiente: la fecha en líneas de otro día (se ve mañana).
+  - Pendiente: el clima, que no tocaba enviarse.
+  - Pendiente: cambiar un objetivo, porque escribe en la pulsera.
+  - Pendiente: un entrenamiento corto.
 - [ ] 7.2 `pnpm lint`, `pnpm typecheck` y `pnpm test` con la salida real; `/ponytail-review` del change; `docs/PROGRESS.md` actualizado; mensaje de commit listo, sin commitear
